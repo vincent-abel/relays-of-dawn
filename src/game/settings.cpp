@@ -16,17 +16,17 @@ namespace wx {
 namespace {
 
 // GLFW key codes used here (GLFW/glfw3.h): letters and digits are their ASCII codes.
-constexpr int kSpace = 32, kLeftBracket = 91, kRightBracket = 93, kTab = 258, kPageUp = 266, kPageDown = 267, kF1 = 290, kLeftShift = 340;
+constexpr int kSpace = 32, kLeftBracket = 91, kRightBracket = 93, kTab = 258, kArrowRight = 262, kArrowLeft = 263, kPageUp = 266, kPageDown = 267, kF1 = 290, kLeftShift = 340;
 
 const ActionInfo kActions[kActionCount] = {
     {"forward", "Forward", 'W'},
     {"back", "Back", 'S'},
-    {"left", "Left", 'A'},
-    {"right", "Right", 'D'},
+    {"left", "Turn left / step left", 'A'},
+    {"right", "Turn right / step right", 'D'},
     {"up", "Up", 'R'},
     {"down", "Down", 'F'},
-    {"roll_left", "Roll left", 'Q'},
-    {"roll_right", "Roll right", 'E'},
+    {"roll_left", "Roll left", kArrowLeft},
+    {"roll_right", "Roll right", kArrowRight},
     {"fast", "Ten times faster / run", kLeftShift},
     {"jump", "Hyperspace jump", 'J'},
     {"abort", "Abort jump / clear target", 'X'},
@@ -156,7 +156,7 @@ bool writeSettings(const std::string& path, const Settings& s, std::string& erro
         error = "cannot write " + path;
         return false;
     }
-    out << "relays-of-dawn settings 1\n";
+    out << "relays-of-dawn settings 2\n";
     out << "volume_master " << s.master << "\n";
     out << "volume_music " << s.music << "\n";
     out << "volume_effects " << s.effects << "\n";
@@ -185,11 +185,17 @@ bool readSettings(const std::string& path, Settings& s, std::string& error) {
         return false;
     }
     auto level = [](double v) { return float(v < 0 ? 0 : (v > 1 ? 1 : v)); };
+    int version = 1;
     std::string line;
     while (std::getline(in, line)) {
         std::istringstream words(line);
         std::string name;
         if (!(words >> name)) continue;
+        if (name == "relays-of-dawn") {
+            std::string word;
+            words >> word >> version;
+            continue;
+        }
         if (name == "ship_design") {
             std::string id;
             words >> id;
@@ -215,6 +221,9 @@ bool readSettings(const std::string& path, Settings& s, std::string& error) {
         else if (name == "music_radio") {
             if (value == std::floor(value) && value >= kRadioOff && value < kMusicThemes) s.radio = int(value);
         }
+        // The first version rolled with Q and E, E being also the key of the door: those defaults, written
+        // with the rest whether chosen or not, give way to the new ones.
+        else if (version < 2 && ((name == "key_roll_left" && value == 'Q') || (name == "key_roll_right" && value == 'E'))) continue;
         else if (name.rfind("key_", 0) == 0 && value >= 32 && value <= 348) {
             for (int i = 0; i < kActionCount; ++i)
                 if (name.substr(4) == kActions[i].id) s.key[i] = int(value);

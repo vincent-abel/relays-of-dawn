@@ -50,12 +50,11 @@ int main() {
         if (i != int(Action::BookmarksList)) CHECK(d.key[i] != d.key[int(Action::BookmarksList)]);
     CHECK(keyName('W') == "W" && keyName(290) == "F1" && keyName(340) == "Left Shift" && keyName(999) == "Key 999");
 
-    // No key does two things at once: only the roll and the hand share one, and the ship rolls in
-    // flight only while the hand is for the ground. Nor is a key of the build mode, whose places are
+    // No key does two things. Nor is a key of the build mode, whose places are
     // fixed, one of those that walk or that build mode leaves to the others.
     for (int i = 0; i < kActionCount; ++i)
         for (int j = i + 1; j < kActionCount; ++j)
-            CHECK(d.key[i] != d.key[j] || (Action(i) == Action::RollRight && Action(j) == Action::Interact));
+            CHECK(d.key[i] != d.key[j]);
     for (const int fixed : {'Q', 'R', 'M', 'Y', '-', '='})
         for (const Action a : {Action::Forward, Action::Back, Action::Left, Action::Right, Action::Fast, Action::Interact, Action::BuildMode,
                                Action::ClaimParcel, Action::Chat, Action::Directory, Action::BookmarksList, Action::CallShip, Action::MouseLook})
@@ -78,7 +77,7 @@ int main() {
             default: return std::string(1, char(std::tolower(key)));
         }
     });
-    CHECK(keyName(d.key[int(Action::Forward)]) == "Z" && keyName(d.key[int(Action::Left)]) == "Q" && keyName(d.key[int(Action::RollLeft)]) == "A");
+    CHECK(keyName(d.key[int(Action::Forward)]) == "Z" && keyName(d.key[int(Action::Left)]) == "Q" && keyName(d.key[int(Action::RollLeft)]) == "Left" && keyName('Q') == "A");
     CHECK(keyName(d.key[int(Action::Back)]) == "S" && keyName(d.key[int(Action::Contracts)]) == "," && keyName(';') == "M");
     CHECK(keyName(d.key[int(Action::Darker)]) == "^" && keyName(d.key[int(Action::Brighter)]) == "$");
     CHECK(keyName('1') == "1" && keyName(39) == "U grave" && keyName(96) == "Square" && keyName('\\') == "US \\" && keyName(32) == "Space" && keyName(290) == "F1");
@@ -116,6 +115,18 @@ int main() {
     CHECK(p.music == 1.0f && p.master == 1.0f);
     CHECK(p.ship == ShipDesign::Modern);      // a design it does not know keeps the default
     CHECK(p.key[int(Action::Jump)] == 75 && p.key[int(Action::BookmarksList)] == 77 && p.key[int(Action::Back)] == 'S' && p.key[int(Action::Left)] == 'A');
+
+    // A file of the first version, whose roll shared E with the door: its old defaults give way, a key
+    // the player chose stays, and so does the same key in a file written since.
+    std::ofstream(fsPath(path), std::ios::trunc) << "relays-of-dawn settings 1\nkey_roll_left 81\nkey_roll_right 69\nkey_left 65\n";
+    Settings old;
+    CHECK(readSettings(path, old, error) && old.key[int(Action::RollLeft)] == 263 && old.key[int(Action::RollRight)] == 262);
+    std::ofstream(fsPath(path), std::ios::trunc) << "relays-of-dawn settings 1\nkey_roll_left 59\nkey_roll_right 69\n";
+    CHECK(readSettings(path, old, error) && old.key[int(Action::RollLeft)] == 59 && old.key[int(Action::RollRight)] == 262);
+    old.key[int(Action::RollRight)] = 'E';
+    CHECK(writeSettings(path, old, error));
+    Settings kept;
+    CHECK(readSettings(path, kept, error) && kept.key[int(Action::RollRight)] == 'E');
 
     // The radio: every choice comes back, and what is not one keeps the default.
     for (int choice : {kRadioOff, kRadioAuto, 0, 7}) {

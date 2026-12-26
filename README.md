@@ -76,7 +76,7 @@ You can also connect directly from **Title Menu → Multiplayer**.
 
 | Context | Key | Action |
 |---|---|---|
-| **Flight** | `W/S`, `A/D`, `Q/E`, Mouse | Thrust, strafe, roll, steer |
+| **Flight** | `W/S`, `A/D`, `R/F`, `←/→`, Mouse | Thrust, turn, rise / sink, roll, steer |
 | | `J` / `V` | Hyperdrive jump / Toggle 3D cockpit |
 | | `Y` / `U` / `I` | D-Scan / Launch probes / Analyze triangulation |
 | | `M` / `N` / `O` | Contracts & Market / Bookmark / Bookmarks list |

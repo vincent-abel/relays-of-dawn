@@ -217,8 +217,7 @@ void Game::updateShip(double dt) {
     if (!typing()) {
         if (held(Action::Forward)) dir += b.fwd;
         if (held(Action::Back)) dir -= b.fwd;
-        if (held(Action::Right)) dir += b.right;
-        if (held(Action::Left)) dir -= b.right;
+        // Left and right turn the ship (handleInput): only a walker steps aside.
         if (held(Action::Up) || keyDown(GLFW_KEY_SPACE)) dir += b.up;
         if (held(Action::Down)) dir -= b.up;      // Ctrl is kept for the camera (Ctrl + wheel)
     }

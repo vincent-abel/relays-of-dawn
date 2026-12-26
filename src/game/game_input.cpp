@@ -213,7 +213,7 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
     if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9 && !g->onFoot_ && !g->dialUi_) g->targetBody(key - GLFW_KEY_0);
     if ((key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) && g->dialUi_ && !g->siteLit()) g->installCore();
     if (key == GLFW_KEY_BACKSPACE && g->dialUi_) g->gate_.eraseLastSign();
-    // A key may be bound to several actions (E rolls the ship in flight and opens its door on the ground).
+    // A key may be bound to several actions, if the player wants it so.
     for (int i = 0; i < kActionCount; ++i)
         if (g->settings_.key[i] == key) g->press(Action(i));
 }
@@ -362,7 +362,7 @@ void Game::handleInput(double dt) {
         // and to die down: quick enough to aim, without the jolt of a turn that starts at full rate.
         const double rate = 1.2;
         const bool upDown = !bookmarkListOpen();      // the open bookmarks list takes Up and Down
-        const dvec3 wanted((down(GLFW_KEY_LEFT) ? rate : 0.0) - (down(GLFW_KEY_RIGHT) ? rate : 0.0),
+        const dvec3 wanted((held(Action::Left) ? rate : 0.0) - (held(Action::Right) ? rate : 0.0),
                            upDown ? (down(GLFW_KEY_UP) ? rate : 0.0) - (down(GLFW_KEY_DOWN) ? rate : 0.0) : 0.0,
                            landed_ ? 0.0 : (held(Action::RollLeft) ? rate : 0.0) - (held(Action::RollRight) ? rate : 0.0));
         turnRate_ += (wanted - turnRate_) * (1.0 - std::exp(-11.0 * dt));
@@ -380,7 +380,7 @@ void Game::handleInput(double dt) {
         }
         return;
     }
-    if (landed_) roll = 0;   // E leaves the ship when it stands on the ground
+    if (landed_) roll = 0;
     rot_ = (rot_ * Quat::axisAngle({0, 1, 0}, yaw) * Quat::axisAngle({1, 0, 0}, pitch) * Quat::axisAngle({0, 0, 1}, roll)).normalized();
 }
 

@@ -821,7 +821,7 @@ void Game::drawControls() {
     using ui::Type;
     const float lh = ui.lineHeight(), lhSmall = ui.lineHeight(Type::Small), H = float(fbH_), cx = std::round(float(fbW_) / 2);
     const std::vector<std::string> mouse = {
-        "Right drag or arrows: steer    Left drag: look round the ship    Ctrl + wheel: camera distance",
+        "Right drag: steer    Up / Down arrows: nose up, down    Left drag: look round the ship    Ctrl + wheel: camera distance",
         "Mouse wheel: throttle    Hover a star, planet, nebula or galaxy for details, click to target",
         "In a system: 0 targets its star, 1-9 its planets; the jump key then goes there"};
     const float pad = ui.px(26), colGap = ui.px(40), step = lhSmall + ui.px(11);

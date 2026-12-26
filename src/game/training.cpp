@@ -135,7 +135,7 @@ StepText stepText(Step step, const Settings& settings) {
     auto k = [&](Action a) { return keyName(settings.key[int(a)]); };
     switch (step) {
         case Step::Turn:
-            return {"Turn the ship", {"Hold the right mouse button and move the", "mouse, or use the arrows."}};
+            return {"Turn the ship", {"Hold " + k(Action::Left) + " or " + k(Action::Right) + ", or hold the right mouse", "button and move the mouse."}};
         case Step::Thrust:
             return {"Start the engines", {"Hold " + k(Action::Forward) + " to fly ahead. The speed follows the", "distance to the nearest thing."}};
         case Step::Boost:
