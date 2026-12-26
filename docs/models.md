@@ -289,7 +289,8 @@ python3 tools/pack_models.py assets/models
 It moves the pictures into a folder `_shared` beside the models, one of each, and makes the `.glb` files
 name them there (needs Pillow). Nothing visible is lost: the geometry and the JPEG pictures keep their
 bytes, the PNG ones their pixels. A packed `.glb` needs its `_shared` folder: keep them together when you
-copy it elsewhere.
+copy it elsewhere. The tool takes `.glb` only and stops at a `.gltf`: `build_medieval_buildings.py` and
+`build_industrial_buildings.py` write that format, so export their models as `.glb` first.
 
 Commit `.glb`, `.wxprefab` and `_shared` only. Git keeps every version of such files for ever, so commit a
 model when it is finished, not at every try.

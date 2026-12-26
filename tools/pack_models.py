@@ -11,18 +11,21 @@ decodes to the very same pixels.
     python3 tools/pack_models.py assets/models          # in place, after a tools/build_*.py run
     python3 tools/pack_models.py FROM TO                # a packed copy of FROM (.glb and .wxprefab)
 
-Running it again on packed files changes nothing. Needs Pillow for the PNG step only (--no-png skips it).
+Running it again on packed files changes nothing. Only .glb is packed: a .gltf export stops it before
+anything is written. Needs Pillow for the PNG step only (--no-png skips it).
 """
 import argparse
 import hashlib
 import io
 import json
 import os
+import re
 import struct
 import sys
 from pathlib import Path
 
 SHARED = "_shared"
+OUR_NAME = re.compile(r"[0-9a-f]{16}\.(png|jpg)")
 GLB_MAGIC, JSON_CHUNK, BIN_CHUNK = 0x46546C67, 0x4E4F534A, 0x004E4942
 
 
@@ -56,6 +59,8 @@ def tighter_png(data):
     """The same picture in fewer bytes, or the bytes as they came."""
     from PIL import Image
 
+    if data[24] > 8:        # Pillow reads 16 bits a channel as 8
+        return data
     before = Image.open(io.BytesIO(data))
     before.load()
     if set(before.info) - {"dpi"}:      # a colour profile, a gamma...: not ours to drop
@@ -135,6 +140,16 @@ def pack(path, pictures):
     return write_glb(doc, binary), used
 
 
+def pictures_named(folder):
+    """The shared pictures that the .glb files of a folder name."""
+    names = set()
+    for path in folder.iterdir():
+        if path.suffix.lower() == ".glb":
+            doc, _ = read_glb(path)
+            names |= {image["uri"].rpartition("/")[2] for image in doc.get("images", []) if "uri" in image}
+    return names
+
+
 def write_if_new(path, data):
     if path.is_file() and path.read_bytes() == data:
         return
@@ -152,7 +167,7 @@ def main():
     args = parser.parse_args()
     target = args.target or args.source
     pictures, shared, before, after = Pictures(not args.no_png), {}, 0, 0
-    models = []
+    models, prefabs = [], []
     for folder, folders, files in os.walk(args.source, followlinks=True):
         folders[:] = sorted(f for f in folders if not f.startswith((".", "_")))
         for name in sorted(files):
@@ -163,8 +178,10 @@ def main():
                 models.append((to, data))
                 shared.setdefault(to.parent / SHARED, {}).update(used)
                 before += path.stat().st_size
+            elif name.lower().endswith(".gltf"):
+                raise ValueError(f"{path}: export it as .glb, which is what this packs")
             elif name.endswith(".wxprefab") and args.target:
-                write_if_new(to, path.read_bytes())
+                prefabs.append((to, path.read_bytes()))
     # The pictures first: a model never names one that is not there.
     for folder, used in shared.items():
         for name, data in used.items():
@@ -173,12 +190,21 @@ def main():
     for to, data in models:
         write_if_new(to, data)
         after += len(data)
-    for folder, used in shared.items():
-        for old in folder.iterdir():
-            if old.name not in used and old.suffix in (".png", ".jpg"):
-                old.unlink()
+    for to, data in prefabs:
+        write_if_new(to, data)
+    # What no model of the folder names any more, those that were already there included, goes; a file
+    # that does not bear one of the names given here is somebody else's.
+    for folder in shared:
+        if folder.is_dir():
+            named = pictures_named(folder.parent)
+            for old in folder.iterdir():
+                if old.name not in named and OUR_NAME.fullmatch(old.name):
+                    old.unlink()
     print(f"{len(models)} models, {sum(map(len, shared.values()))} shared pictures: {before / 1e6:.1f} MB of .glb -> {after / 1e6:.1f} MB in all")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except ValueError as error:
+        sys.exit(str(error))
