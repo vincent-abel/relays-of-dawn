@@ -117,12 +117,12 @@ std::string keyName(int key) {
 std::string defaultSettingsPath() {
     std::string base;
 #ifdef _WIN32
-    if (const std::string appData = environment("APPDATA"); !appData.empty()) return appData + "/wormhole-xtrem/settings.txt";
+    if (const std::string appData = environment("APPDATA"); !appData.empty()) return appData + "/relays-of-dawn/settings.txt";
 #endif
     if (const std::string config = environment("XDG_CONFIG_HOME"); !config.empty()) base = config;
     else if (const std::string home = environment("HOME"); !home.empty()) base = home + "/.config";
     else base = ".";
-    return base + "/wormhole-xtrem/settings.txt";
+    return base + "/relays-of-dawn/settings.txt";
 }
 
 bool writeSettings(const std::string& path, const Settings& s, std::string& error) {
@@ -134,7 +134,7 @@ bool writeSettings(const std::string& path, const Settings& s, std::string& erro
         error = "cannot write " + path;
         return false;
     }
-    out << "wormhole-xtrem settings 1\n";
+    out << "relays-of-dawn settings 1\n";
     out << "volume_master " << s.master << "\n";
     out << "volume_music " << s.music << "\n";
     out << "volume_effects " << s.effects << "\n";

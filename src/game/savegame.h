@@ -43,7 +43,7 @@ struct SaveGame {
     Quat parkedBodyRot;
 };
 
-// Where positions are saved unless told otherwise: wormhole-xtrem/position.txt in the user's data
+// Where positions are saved unless told otherwise: relays-of-dawn/position.txt in the user's data
 // directory ($XDG_DATA_HOME, or .local/share in the home directory).
 std::string defaultSavePath();
 // A file beside the default save (the known places, the bookmarks), written with the same separators

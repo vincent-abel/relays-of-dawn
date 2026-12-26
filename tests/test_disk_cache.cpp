@@ -29,7 +29,7 @@ static std::string utf8(const std::filesystem::path& p) { return utf8Path(p); }
 
 int main() {
     namespace fs = std::filesystem;
-    const fs::path dir = testDirectory("wormhole-xtrem-test-cache");
+    const fs::path dir = testDirectory("relays-of-dawn-test-cache");
     fs::remove_all(dir);
     setCacheDirectory(utf8(dir / "user"));
 

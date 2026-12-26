@@ -36,7 +36,7 @@ black holes.
 - Multiplayer, from the title menu or from the game's menu: type the server's address
   (`host` or `host:port`, port 7777 by default) and your name, then Connect; Disconnect leaves the
   server and you keep playing alone. A server is started with
-  `./build/wormhole-server --port 7777 --db wormhole-server.db`; it and the players must use the
+  `./build/relays-of-dawn-server --port 7777 --db relays-of-dawn-server.db`; it and the players must use the
   same seed (42 unless `--seed` is given to both), and be of the same version. The server keeps the
   names of the worlds, the gates lit and the resources taken (gone for everyone for a day), and tells
   every player at once; what you did alone stays in your own file and is not sent to it. There are no
@@ -72,7 +72,7 @@ black holes.
   modern courier, faceted and armoured, the classic one with an engine in each wing, or the runic one, a
   hammer-headed hull of brushed alloy with blue drives and a cockpit of its own; it changes at once), sound levels (master, music, effects), key bindings (click an action, press its new key), save,
   load, a new galaxy from a seed you type or draw at random, and quit. The sound levels, the keys, the
-  ship's design, the last server and your name are kept in `wormhole-xtrem/settings.txt` in your
+  ship's design, the last server and your name are kept in `relays-of-dawn/settings.txt` in your
   configuration directory.
 - Leave the ship on foot once landed: the pilot walks out from the hull. Walk around, and call the
   ship to you when it is far: it flies in and lands on open ground. Engines raise dust near the ground,
@@ -186,12 +186,12 @@ ctest --test-dir build --output-on-failure
 ### Windows
 
 Every push to `main` builds the game for Windows on GitHub Actions (`.github/workflows/windows.yml`)
-and runs the tests there. The build's page on GitHub offers a `wormhole-xtrem-windows` archive to
-download: unzip it and start `wormhole.exe`. It holds the game, the server
-(`wormhole-server.exe`), the libraries they need, the people's files and the models. The photographed
+and runs the tests there. The build's page on GitHub offers a `relays-of-dawn-windows` archive to
+download: unzip it and start `relays-of-dawn.exe`. It holds the game, the server
+(`relays-of-dawn-server.exe`), the libraries they need, the people's files and the models. The photographed
 materials and skies are not in it; with Python 3, numpy and
 Pillow installed, `python tools/fetch_assets.py` and `python tools/fetch_sky.py` run in the unzipped
-folder download and convert them. Without them the game uses its own materials and sky. Settings and the saved position go to `%APPDATA%\wormhole-xtrem`.
+folder download and convert them. Without them the game uses its own materials and sky. Settings and the saved position go to `%APPDATA%\relays-of-dawn`.
 Every path may hold letters outside ASCII, as for a user named José or a game unzipped into
 `C:\Users\José\Jeux`: the game reads its arguments, the environment and its files as UTF-8 through
 the wide Windows functions (`src/core/paths.h`), and the build on GitHub runs the tests and a start of
@@ -213,7 +213,7 @@ Sound (a soft generated music and effects) needs the PulseAudio client library a
 PulseAudio and PipeWire desktops provide; without it the game runs silently.
 
 ```bash
-./build/wormhole
+./build/relays-of-dawn
 ```
 
 | Option | Effect |
@@ -237,14 +237,14 @@ PulseAudio and PipeWire desktops provide; without it the game runs silently.
 | `--trace-place` | For scripted checks: print every second where the pilot and the parked ship stand on the turning ground of the nearest planet. |
 | `--portrait-view WHO,D` | In the `portrait` scene, stand D metres in front of figure WHO (0 to 3). |
 | `--portrait-first N` | In the `portrait` scene, the figure of the cast that stands first in the row (0 to 9). |
-| `--assets DIR` | Where the game's files are. Default: `$WORMHOLE_ASSETS`, or the `assets` directory next to the program, one level above it, or in the current directory. |
+| `--assets DIR` | Where the game's files are. Default: `$RELAYS_ASSETS`, or the `assets` directory next to the program, one level above it, or in the current directory. |
 | `--ship-view E,N` | Where the `ship` scene stands, in metres east and north of the ship (default `26,24`). |
 | `--ship DESIGN` | The ship's design for this run, `modern`, `classic` or `runic`, whatever the settings say (they keep theirs). Default: the settings, `modern`. |
 | `--load` | Start from the saved position, in the universe of its seed. |
-| `--save-file PATH` | File where `F5` saves the position and `F9` or `--load` reads it. Default: `wormhole-xtrem/position.txt` in your data directory (`$XDG_DATA_HOME`, or `~/.local/share`). |
+| `--save-file PATH` | File where `F5` saves the position and `F9` or `--load` reads it. Default: `relays-of-dawn/position.txt` in your data directory (`$XDG_DATA_HOME`, or `~/.local/share`). |
 | `--save-at S` | For scripted checks: save the position S seconds after the start. |
 | `--gate-view E,N,YAW,PITCH` | In the scenes on foot, stand E metres east and N metres north of the gate, looking YAW degrees east of north and PITCH degrees up. |
-| `--settings-file PATH` | File where the sound levels and the keys are kept. Default: `wormhole-xtrem/settings.txt` in your configuration directory (`$XDG_CONFIG_HOME`, or `~/.config`). |
+| `--settings-file PATH` | File where the sound levels and the keys are kept. Default: `relays-of-dawn/settings.txt` in your configuration directory (`$XDG_CONFIG_HOME`, or `~/.config`). |
 | `--lesson N` | Play lesson N of the tutorial (1 to 6). |
 | `--menu NAME` | For scripted checks: start with a menu open (`title`, `main`, `audio`, `keys`, `galaxy`, `multiplayer`, `bookmarks`, `tutorial`, `guide` or `guide:N`; `hud-bookmarks` opens the bookmarks list of the HUD). |
 | `--panels LIST` | For scripted checks: start with these panels shown, separated by commas: `help` (the controls), `details` (the flight details), `directory` (the public beacons), `discoverers` (its second tab), `naming` (the field that names the world the ship is near), `chat` (a sample conversation), `console` (on foot: the dialling console), `install` (on foot, with `--play-rules`: the cores of the hold are set in the gate) and `dscan` (the directional scanner). |
@@ -257,7 +257,7 @@ PulseAudio and PipeWire desktops provide; without it the game runs silently.
 | `--walk SPEED` | For scripted checks: on foot, walk straight ahead at SPEED metres per second. |
 | `--fly SPEED` | For scripted checks: the ship flies straight ahead at SPEED metres per second (for instance into a building, with `--scene surface --planet city`). |
 | `--record DIR` | Save every frame into `DIR` as PPM images, 30 per simulated second, each one taken once everything in view has loaded, with the soundtrack in `DIR/sound.wav`. `--record-seconds S` sets the length (default 40). |
-| `--frame-log FILE` | Write one line per frame to FILE: its number, the time since the previous frame and the time of its own work, in milliseconds, then the parts of the frame above a tenth of a millisecond, the longest first (`planets=3.1 site=1.2 ...`). The GPU is waited for at the end of each frame, so a frame's cost is its own. `$WORMHOLE_FRAME_LOG` does the same. `python3 tools/frame_stats.py FILE` prints the histogram and the slowest frames. |
+| `--frame-log FILE` | Write one line per frame to FILE: its number, the time since the previous frame and the time of its own work, in milliseconds, then the parts of the frame above a tenth of a millisecond, the longest first (`planets=3.1 site=1.2 ...`). The GPU is waited for at the end of each frame, so a frame's cost is its own. `$RELAYS_FRAME_LOG` does the same. `python3 tools/frame_stats.py FILE` prints the histogram and the slowest frames. |
 | `--size WxH` | Window size (default 1600x900). |
 | `--fullscreen` | Use the whole primary monitor. |
 | `--cockpit` | Start in the cockpit view instead of the chase view. |
@@ -271,12 +271,12 @@ PulseAudio and PipeWire desktops provide; without it the game runs silently.
 The materials, the gate's surfaces and the pictures of the people take seconds to decode, generate
 and compress, and the shaders to compile. The game does it once, in the background from the moment
 it starts (the title menu shows meanwhile), and keeps the result, ready for the graphics card, in a
-cache directory: `~/.cache/wormhole-xtrem` (or `$XDG_CACHE_HOME/wormhole-xtrem`) on Linux,
-`%LOCALAPPDATA%\wormhole-xtrem\cache` on Windows. Later starts read it, and Play takes about a
+cache directory: `~/.cache/relays-of-dawn` (or `$XDG_CACHE_HOME/relays-of-dawn`) on Linux,
+`%LOCALAPPDATA%\relays-of-dawn\cache` on Windows. Later starts read it, and Play takes about a
 second. It holds about 500 MB. Each entry is checked against the files and the version of the code it
 was made from, and made again when they changed; a shader is compiled again after a driver update.
-Deleting the directory is always safe: it is filled again at the next start. `WORMHOLE_CACHE=DIR`
-uses another directory, `WORMHOLE_CACHE=off` none. `tools/fetch_assets.py` runs the game once with
+Deleting the directory is always safe: it is filled again at the next start. `RELAYS_CACHE=DIR`
+uses another directory, `RELAYS_CACHE=off` none. `tools/fetch_assets.py` runs the game once with
 `--precompile` when it is built, so even the first start is quick; entries found in `assets/cache`
 are read too, for a copy of the game that ships them.
 
@@ -329,7 +329,7 @@ To make a film of the demonstration (the folder must exist; the recording stops 
 demonstration ends, after a little under two minutes):
 
 ```bash
-./build/wormhole --hidden --scene tour --record frames --record-seconds 200
+./build/relays-of-dawn --hidden --scene tour --record frames --record-seconds 200
 ```
 
 ```bash
@@ -514,8 +514,8 @@ Offline it stays your own.
   only when the picture is remade round the ship (hyperspace, a black hole's lensing) is it drawn over
   the finished picture. The hull leans into its turns, flares and settles on its
   gear when it lands, and glows when it meets air at speed. For a scripted check of the flames,
-  `WORMHOLE_SHIP_ENGINES=THRUST[,AIR[,hyper]]` (each from 0 to 1) lights the engines of every ship
-  drawn, even a parked one, and `WORMHOLE_SHIP_STATS=1` prints the size of the two meshes.
+  `RELAYS_SHIP_ENGINES=THRUST[,AIR[,hyper]]` (each from 0 to 1) lights the engines of every ship
+  drawn, even a parked one, and `RELAYS_SHIP_STATS=1` prints the size of the two meshes.
 - **Cockpit.** The inside of that canopy is a mesh built from code too, clad in the hull's
   plating and drawn over the finished picture with a depth buffer of its own. Its screens are drawn
   every frame into a small texture; the sun reaches a point of the room if the line to it passes
@@ -621,7 +621,7 @@ When the game is built, the script then runs it with `--precompile` to compress 
 graphics card into the cache directory (`--no-precompile` skips this).
 
 `assets/materials/materials.txt` lists each material, the metres one repetition covers and its source
-page. The game finds the directory like the figures (`$WORMHOLE_ASSETS`, or `assets` near the
+page. The game finds the directory like the figures (`$RELAYS_ASSETS`, or `assets` near the
 program); without it, it uses its generated materials. On the graphics card the materials are
 block-compressed texture arrays with mipmaps and anisotropic filtering, tiled at their real size; the
 grounds without a pattern blend in a second, turned sample to hide the repetition, and slabs and

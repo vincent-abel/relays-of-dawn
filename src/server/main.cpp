@@ -73,14 +73,14 @@ int main(int argc, char** argv) {
     }
 
     const wx::PlanetKey& hub = server.hubPlanet();
-    std::printf("wormhole-server listening on %s:%u (seed=%llu, db=%s, hub cell=%d,%d,%d planet=%d)\n",
+    std::printf("relays-of-dawn-server listening on %s:%u (seed=%llu, db=%s, hub cell=%d,%d,%d planet=%d)\n",
                 cfg.bindHost.c_str(), server.localPort(), static_cast<unsigned long long>(cfg.seed), cfg.dbPath.c_str(),
                 hub.star.cell.x, hub.star.cell.y, hub.star.cell.z, hub.planet);
     std::fflush(stdout);
 
     while (gRunning) server.step(20);
 
-    std::printf("Shutting down wormhole-server...\n");
+    std::printf("Shutting down relays-of-dawn-server...\n");
     server.stop();
     return 0;
 }

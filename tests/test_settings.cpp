@@ -23,7 +23,7 @@ static int failures = 0;
     } while (0)
 
 int main() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-settings-José-ж");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-settings-José-ж");
     std::filesystem::remove_all(dir);
     const std::string path = utf8Path(dir / "deep" / "settings.txt");
 
@@ -71,7 +71,7 @@ int main() {
     CHECK(parseShipDesign(shipDesignId(r.ship), runic.ship) && runic.ship == ShipDesign::Runic);
 
     // A file that says little, and some nonsense: the rest keeps its defaults, levels stay in range.
-    std::ofstream(fsPath(path), std::ios::trunc) << "wormhole-xtrem settings 1\nvolume_music 7\nkey_jump 75\nkey_bookmarks_list 77\nkey_nothing 80\nkey_back 5\ngarbage\nkey_left x\nship_design spaceliner\n";
+    std::ofstream(fsPath(path), std::ios::trunc) << "relays-of-dawn settings 1\nvolume_music 7\nkey_jump 75\nkey_bookmarks_list 77\nkey_nothing 80\nkey_back 5\ngarbage\nkey_left x\nship_design spaceliner\n";
     Settings p;
     CHECK(readSettings(path, p, error));
     CHECK(p.music == 1.0f && p.master == 1.0f);
@@ -92,22 +92,22 @@ int main() {
 #else
         CHECK(setEnvironment("XDG_CONFIG_HOME", home));
 #endif
-        CHECK(defaultSettingsPath() == home + "/wormhole-xtrem/settings.txt");
+        CHECK(defaultSettingsPath() == home + "/relays-of-dawn/settings.txt");
         CHECK(writeSettings(defaultSettingsPath(), s, error));
-        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "wormhole-xtrem" / "settings.txt"));
+        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "relays-of-dawn" / "settings.txt"));
         Settings again;
         CHECK(readSettings(defaultSettingsPath(), again, error) && again.playerName == "Nova" && again.master == 0.5f);
     }
 
 #ifdef _WIN32
     _putenv_s("APPDATA", "C:/Users/user/AppData/Roaming");
-    CHECK(defaultSettingsPath() == "C:/Users/user/AppData/Roaming/wormhole-xtrem/settings.txt");
+    CHECK(defaultSettingsPath() == "C:/Users/user/AppData/Roaming/relays-of-dawn/settings.txt");
 #else
     setenv("XDG_CONFIG_HOME", "/config/home", 1);
-    CHECK(defaultSettingsPath() == "/config/home/wormhole-xtrem/settings.txt");
+    CHECK(defaultSettingsPath() == "/config/home/relays-of-dawn/settings.txt");
     unsetenv("XDG_CONFIG_HOME");
     setenv("HOME", "/home/user", 1);
-    CHECK(defaultSettingsPath() == "/home/user/.config/wormhole-xtrem/settings.txt");
+    CHECK(defaultSettingsPath() == "/home/user/.config/relays-of-dawn/settings.txt");
 #endif
 
     std::filesystem::remove_all(dir);

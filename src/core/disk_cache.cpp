@@ -128,10 +128,10 @@ int processId() {
 
 std::string defaultCacheDirectory() {
 #ifdef _WIN32
-    if (const std::string local = environment("LOCALAPPDATA"); !local.empty()) return local + "/wormhole-xtrem/cache";
+    if (const std::string local = environment("LOCALAPPDATA"); !local.empty()) return local + "/relays-of-dawn/cache";
 #endif
-    if (const std::string cache = environment("XDG_CACHE_HOME"); !cache.empty()) return cache + "/wormhole-xtrem";
-    if (const std::string home = environment("HOME"); !home.empty()) return home + "/.cache/wormhole-xtrem";
+    if (const std::string cache = environment("XDG_CACHE_HOME"); !cache.empty()) return cache + "/relays-of-dawn";
+    if (const std::string home = environment("HOME"); !home.empty()) return home + "/.cache/relays-of-dawn";
     return {};
 }
 
@@ -147,7 +147,7 @@ std::string cacheDirectory() {
     std::lock_guard<std::mutex> lock(d.mutex);
     if (!d.set) {
         d.set = true;
-        const std::string env = environment("WORMHOLE_CACHE");
+        const std::string env = environment("RELAYS_CACHE");
         if (!env.empty()) d.write = env == "off" ? std::string() : env;
         else d.write = defaultCacheDirectory();
     }

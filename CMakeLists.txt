@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(WormholeXtrem LANGUAGES CXX)
+project(RelaysOfDawn LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -160,7 +160,7 @@ endif()
 if(WX_BUILD_GAME)
   pkg_check_modules(GLFW REQUIRED IMPORTED_TARGET glfw3)
   pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)
-  add_executable(wormhole
+  add_executable(relays-of-dawn
     src/render/gl_util.cpp
     src/render/text.cpp
     src/ui/hud_style.cpp
@@ -241,9 +241,9 @@ if(WX_BUILD_GAME)
     src/game/world_naming_view.cpp
     src/game/training_view.cpp
     src/game/main.cpp)
-  target_link_libraries(wormhole PRIVATE wx_net wx_image PkgConfig::GLFW PkgConfig::EPOXY Threads::Threads ${CMAKE_DL_LIBS})
+  target_link_libraries(relays-of-dawn PRIVATE wx_net wx_image PkgConfig::GLFW PkgConfig::EPOXY Threads::Threads ${CMAKE_DL_LIBS})
   if(WIN32)
-    target_link_libraries(wormhole PRIVATE winmm)
+    target_link_libraries(relays-of-dawn PRIVATE winmm)
   endif()
 endif()
 
@@ -435,8 +435,8 @@ if(WX_BUILD_SERVER)
     src/server/server.cpp)
   target_link_libraries(wx_server PUBLIC wx_net PkgConfig::SQLITE3)
 
-  add_executable(wormhole-server src/server/main.cpp)
-  target_link_libraries(wormhole-server PRIVATE wx_server)
+  add_executable(relays-of-dawn-server src/server/main.cpp)
+  target_link_libraries(relays-of-dawn-server PRIVATE wx_server)
 
   add_executable(test_net tests/test_net.cpp)
   target_link_libraries(test_net PRIVATE wx_server)
@@ -455,7 +455,7 @@ if(WX_BUILD_GAME AND WX_SMOKE_TESTS)
     if(NOT scene STREQUAL "title")
       list(APPEND smoke_args --scene ${scene})
     endif()
-    add_test(NAME smoke_exit_${scene} COMMAND wormhole ${smoke_args})
+    add_test(NAME smoke_exit_${scene} COMMAND relays-of-dawn ${smoke_args})
     set_tests_properties(smoke_exit_${scene} PROPERTIES RUN_SERIAL TRUE TIMEOUT 300)
   endforeach()
 endif()

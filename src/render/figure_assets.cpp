@@ -238,7 +238,7 @@ std::string findAssetsDirectory(const std::string& given) {
     std::error_code ec;
     auto there = [&](const fs::path& p) { return fs::is_directory(p, ec); };
     if (!given.empty()) return there(fsPath(given)) ? given : std::string();
-    if (const std::string env = environment("WORMHOLE_ASSETS"); !env.empty()) return there(fsPath(env)) ? env : std::string();
+    if (const std::string env = environment("RELAYS_ASSETS"); !env.empty()) return there(fsPath(env)) ? env : std::string();
     const fs::path program = programPath(ec);
     if (!ec && program.has_parent_path()) {
         const fs::path beside = program.parent_path() / "assets", above = program.parent_path().parent_path() / "assets";

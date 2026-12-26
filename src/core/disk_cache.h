@@ -14,11 +14,11 @@
 
 namespace wx {
 
-// wormhole-xtrem in the user's cache directory: %LOCALAPPDATA% on Windows, $XDG_CACHE_HOME or
+// relays-of-dawn in the user's cache directory: %LOCALAPPDATA% on Windows, $XDG_CACHE_HOME or
 // ~/.cache elsewhere. Empty when none of these is set.
 std::string defaultCacheDirectory();
 // The directory entries are written to and read from first; an empty one turns the cache off.
-// Until set, the WORMHOLE_CACHE environment variable ("off" turns the cache off), or the default.
+// Until set, the RELAYS_CACHE environment variable ("off" turns the cache off), or the default.
 void setCacheDirectory(const std::string& directory);
 std::string cacheDirectory();
 // Another directory entries are read from (never written to), after the user's.

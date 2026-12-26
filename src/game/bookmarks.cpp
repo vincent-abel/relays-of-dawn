@@ -12,7 +12,7 @@
 namespace wx {
 
 namespace {
-constexpr const char* kHeader = "wormhole-xtrem bookmarks 1";
+constexpr const char* kHeader = "relays-of-dawn bookmarks 1";
 }  // namespace
 
 bool samePlace(const Bookmark& a, const Bookmark& b) {

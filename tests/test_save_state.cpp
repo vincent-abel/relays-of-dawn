@@ -171,7 +171,7 @@ void testBeforeClock(const std::string& path) {
         CHECK(at != std::string::npos);
         if (at != std::string::npos) text.erase(at + 1, text.find('\n', at + 1) - at);
     };
-    text.replace(0, std::string("wormhole-xtrem position 2").size(), "wormhole-xtrem position 1");
+    text.replace(0, std::string("relays-of-dawn position 2").size(), "relays-of-dawn position 1");
     dropLine("clock");
     dropLine("ship_on_planet_km");
     dropLine("ship_on_planet_attitude");
@@ -193,7 +193,7 @@ void testBeforeClock(const std::string& path) {
 }
 
 int main() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-save-state");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-save-state");
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     testCapture();

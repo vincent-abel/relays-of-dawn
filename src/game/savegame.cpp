@@ -19,8 +19,8 @@ namespace wx {
 namespace {
 
 // Format 2 added the world's clock and the parked ship's place on its turning planet.
-constexpr const char* kHeader = "wormhole-xtrem position 2";
-constexpr const char* kHeaderBeforeClock = "wormhole-xtrem position 1";
+constexpr const char* kHeader = "relays-of-dawn position 2";
+constexpr const char* kHeaderBeforeClock = "relays-of-dawn position 1";
 
 // Numbers are written with 17 significant digits: enough to read back the very same double.
 std::string numbers(std::initializer_list<double> values) {
@@ -72,12 +72,12 @@ bool readIntegers(const std::string& text, size_t count, std::vector<long long>&
 std::string defaultSavePath() {
     std::string base;
 #ifdef _WIN32
-    if (const std::string appData = environment("APPDATA"); !appData.empty()) return appData + "/wormhole-xtrem/position.txt";
+    if (const std::string appData = environment("APPDATA"); !appData.empty()) return appData + "/relays-of-dawn/position.txt";
 #endif
     if (const std::string data = environment("XDG_DATA_HOME"); !data.empty()) base = data;
     else if (const std::string home = environment("HOME"); !home.empty()) base = home + "/.local/share";
     else base = ".";
-    return base + "/wormhole-xtrem/position.txt";
+    return base + "/relays-of-dawn/position.txt";
 }
 
 bool writeSave(const std::string& path, const SaveGame& s, std::string& error) {
@@ -237,7 +237,7 @@ void KnownPlaces::clear() {
 }
 
 namespace {
-constexpr const char* kKnownHeader = "wormhole-xtrem known 1";
+constexpr const char* kKnownHeader = "relays-of-dawn known 1";
 }
 
 std::string besideSavePath(const std::string& name) {

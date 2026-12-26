@@ -24,7 +24,7 @@ static int failures = 0;
     } while (0)
 
 void testFile() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-bookmarks-José-ж");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-bookmarks-José-ж");
     std::filesystem::remove_all(dir);
     const std::string path = utf8Path(dir / "deep" / "bookmarks.txt");
 
@@ -66,7 +66,7 @@ void testFile() {
     CHECK(!readBookmarks(utf8Path(dir / "absent.txt"), kept, error) && kept.size() == 1);
     {
         std::ofstream out(fsPath(path), std::ios::trunc);
-        out << "wormhole-xtrem bookmarks 1\nbookmark 1 2 3\n";
+        out << "relays-of-dawn bookmarks 1\nbookmark 1 2 3\n";
     }
     CHECK(!readBookmarks(path, kept, error) && kept.size() == 1);
     {
@@ -86,9 +86,9 @@ void testFile() {
 #else
         CHECK(setEnvironment("XDG_DATA_HOME", home));
 #endif
-        CHECK(defaultBookmarksPath() == home + "/wormhole-xtrem/bookmarks.txt");
+        CHECK(defaultBookmarksPath() == home + "/relays-of-dawn/bookmarks.txt");
         CHECK(writeBookmarks(defaultBookmarksPath(), {star}, error));
-        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "wormhole-xtrem" / "bookmarks.txt"));
+        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "relays-of-dawn" / "bookmarks.txt"));
         std::vector<Bookmark> again;
         CHECK(readBookmarks(defaultBookmarksPath(), again, error) && again.size() == 1 && again[0].name == star.name);
     }
@@ -311,7 +311,7 @@ void testList() {
 
 int main() {
     testFile();
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-bookmark-list");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-bookmark-list");
     std::filesystem::remove_all(dir);
     testAdd(dir);
     testTarget();

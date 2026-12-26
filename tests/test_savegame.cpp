@@ -24,7 +24,7 @@ static bool same(const dvec3& a, const dvec3& b) { return a.x == b.x && a.y == b
 static bool same(const Quat& a, const Quat& b) { return a.w == b.w && a.x == b.x && a.y == b.y && a.z == b.z; }
 
 int main() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-save-José-ж");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-save-José-ж");
     std::filesystem::remove_all(dir);
     const std::string path = utf8Path(dir / "deep" / "position.txt");
 
@@ -107,9 +107,9 @@ int main() {
             CHECK(at != std::string::npos);
             if (at != std::string::npos) text.erase(at + 1, text.find('\n', at + 1) - at);
         };
-        const std::string header = "wormhole-xtrem position 2";
+        const std::string header = "relays-of-dawn position 2";
         CHECK(text.compare(0, header.size(), header) == 0);
-        text.replace(0, header.size(), "wormhole-xtrem position 1");
+        text.replace(0, header.size(), "relays-of-dawn position 1");
         dropLine("clock");
         dropLine("ship_on_planet_km");
         dropLine("ship_on_planet_attitude");
@@ -141,12 +141,12 @@ int main() {
 #else
         CHECK(setEnvironment("XDG_DATA_HOME", home));
 #endif
-        CHECK(defaultSavePath() == home + "/wormhole-xtrem/position.txt");
+        CHECK(defaultSavePath() == home + "/relays-of-dawn/position.txt");
         CHECK(writeSave(defaultSavePath(), s, error));
-        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "wormhole-xtrem" / "position.txt"));
+        CHECK(std::filesystem::is_regular_file(dir / fsPath("José") / "relays-of-dawn" / "position.txt"));
         SaveGame again;
         CHECK(readSave(defaultSavePath(), again, error) && again.seed == s.seed);
-        CHECK(defaultKnownPath() == home + "/wormhole-xtrem/known.txt");
+        CHECK(defaultKnownPath() == home + "/relays-of-dawn/known.txt");
         KnownPlaces known, back;
         CHECK(known.add({42, {0, 0, 0}, {{1, 406, 0, 0}, 0}, 2}));
         CHECK(writeKnownPlaces(defaultKnownPath(), known, error));
@@ -156,13 +156,13 @@ int main() {
     // The default place is under the user's data directory.
 #ifdef _WIN32
     _putenv_s("APPDATA", "C:/Users/user/AppData/Roaming");
-    CHECK(defaultSavePath() == "C:/Users/user/AppData/Roaming/wormhole-xtrem/position.txt");
+    CHECK(defaultSavePath() == "C:/Users/user/AppData/Roaming/relays-of-dawn/position.txt");
 #else
     setenv("XDG_DATA_HOME", "/data/home", 1);
-    CHECK(defaultSavePath() == "/data/home/wormhole-xtrem/position.txt");
+    CHECK(defaultSavePath() == "/data/home/relays-of-dawn/position.txt");
     unsetenv("XDG_DATA_HOME");
     setenv("HOME", "/home/user", 1);
-    CHECK(defaultSavePath() == "/home/user/.local/share/wormhole-xtrem/position.txt");
+    CHECK(defaultSavePath() == "/home/user/.local/share/relays-of-dawn/position.txt");
 #endif
 
     // What the pilot found survives a restart: written, read back the same, damage refused.

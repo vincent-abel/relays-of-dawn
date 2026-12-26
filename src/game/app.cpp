@@ -7,7 +7,7 @@
 namespace wx {
 
 namespace {
-// With $WORMHOLE_GL_DEBUG set, the driver checks every call and reports what it finds wrong: on the
+// With $RELAYS_GL_DEBUG set, the driver checks every call and reports what it finds wrong: on the
 // thread of the faulty call, so that a debugger stops in it.
 void APIENTRY onGlMessage(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei, const GLchar* message, const void*) {
     if (severity == GL_DEBUG_SEVERITY_NOTIFICATION) return;
@@ -39,7 +39,7 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_VISIBLE, opt_.hidden ? GLFW_FALSE : GLFW_TRUE);
-    const bool glDebug = !environment("WORMHOLE_GL_DEBUG").empty();
+    const bool glDebug = !environment("RELAYS_GL_DEBUG").empty();
     if (glDebug) glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
     GLFWmonitor* monitor = nullptr;
     if (opt_.fullscreen) {
@@ -397,7 +397,7 @@ int Game::run() {
     };
     {
         std::string log = opt_.frameLog;
-        if (log.empty()) log = environment("WORMHOLE_FRAME_LOG");
+        if (log.empty()) log = environment("RELAYS_FRAME_LOG");
         if (!log.empty() && !frameTrace.open(log)) std::fprintf(stderr, "cannot write the frame log to '%s'\n", log.c_str());
     }
     while (!glfwWindowShouldClose(window_)) {
@@ -540,7 +540,7 @@ int Game::run() {
             // nothing in view needed them yet.
             builtTextures();
             const std::string dir = cacheDirectory();
-            std::printf("%s\n", dir.empty() ? "the cache is off (WORMHOLE_CACHE=off): nothing was kept" : ("textures and shaders kept in " + dir).c_str());
+            std::printf("%s\n", dir.empty() ? "the cache is off (RELAYS_CACHE=off): nothing was kept" : ("textures and shaders kept in " + dir).c_str());
             return 0;
         }
 

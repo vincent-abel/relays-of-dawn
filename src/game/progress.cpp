@@ -18,7 +18,7 @@ namespace wx {
 
 namespace {
 
-constexpr const char* kHeader = "wormhole-xtrem progress 1";
+constexpr const char* kHeader = "relays-of-dawn progress 1";
 
 void writeKey(std::ostream& out, const PlanetKey& k) {
     out << ' ' << k.galaxy.x << ' ' << k.galaxy.y << ' ' << k.galaxy.z << ' ' << k.star.cell.level << ' ' << k.star.cell.x << ' '

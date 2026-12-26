@@ -140,13 +140,13 @@ def fetch_polyhaven_maps(slug, maps=("Diffuse", "nor_gl", "arm"), res="2k"):
     try:
         req = urllib.request.Request(
             f"https://api.polyhaven.com/files/{slug}",
-            headers={"User-Agent": "wormhole-xtrem-cockpit-builder"},
+            headers={"User-Agent": "relays-of-dawn-cockpit-builder"},
         )
         with urllib.request.urlopen(req, timeout=15) as resp:
             meta = json.loads(resp.read().decode("utf-8"))
         for m in missing:
             url = meta[m][res]["jpg"]["url"]
-            dreq = urllib.request.Request(url, headers={"User-Agent": "wormhole-xtrem-cockpit-builder"})
+            dreq = urllib.request.Request(url, headers={"User-Agent": "relays-of-dawn-cockpit-builder"})
             with urllib.request.urlopen(dreq, timeout=30) as r:
                 data = r.read()
             with open(paths[m], "wb") as f:

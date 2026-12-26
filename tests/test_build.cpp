@@ -427,7 +427,7 @@ void testParcelStylePersistence() {
     const std::string legacyPath = utf8Path(dir / "legacy_progress.txt");
     {
         std::ofstream out(fsPath(legacyPath));
-        out << "wormhole-xtrem progress 1\n";
+        out << "relays-of-dawn progress 1\n";
         out << "universe 42\n";
         out << "parcel 0 0 0 2 1 -1 3 7 2 11 99 1 0 0 0.25 128 1 12345 Legacy Base | PilotOne\n";
     }

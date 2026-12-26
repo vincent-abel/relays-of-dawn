@@ -57,7 +57,7 @@ def fetch(url, path, md5):
     if os.path.exists(path) and (not md5 or hashlib.md5(open(path, "rb").read()).hexdigest() == md5):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "wormhole-xtrem-fetch-props"})
+    req = urllib.request.Request(url, headers={"User-Agent": "relays-of-dawn-fetch-props"})
     with urllib.request.urlopen(req, timeout=120) as r:
         data = r.read()
     if md5 and hashlib.md5(data).hexdigest() != md5:
@@ -70,7 +70,7 @@ def fetch(url, path, md5):
 def download(job):
     asset, root = job
     folder = os.path.join(root, asset)
-    req = urllib.request.Request(API.format(id=asset), headers={"User-Agent": "wormhole-xtrem-fetch-props"})
+    req = urllib.request.Request(API.format(id=asset), headers={"User-Agent": "relays-of-dawn-fetch-props"})
     with urllib.request.urlopen(req, timeout=60) as r:
         files = json.load(r)
     gltf = files["gltf"][RES]["gltf"]

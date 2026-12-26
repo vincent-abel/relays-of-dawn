@@ -260,7 +260,7 @@ void testGuide() {
 }  // namespace
 
 int main() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-menu");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-menu");
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
     testTitle();

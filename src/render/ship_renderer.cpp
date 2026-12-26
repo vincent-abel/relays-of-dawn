@@ -733,7 +733,7 @@ std::string liveryDefinitions(const shipmesh::ShipModel& model, ShipDesign desig
     return out;
 }
 
-// For scripted checks: WORMHOLE_SHIP_ENGINES=THRUST[,AIR[,hyper]] makes the engines of every ship drawn
+// For scripted checks: RELAYS_SHIP_ENGINES=THRUST[,AIR[,hyper]] makes the engines of every ship drawn
 // burn at that thrust (0 to 1) in that air (0 to 1), even parked, so that the flames can be looked at
 // from the ground.
 struct EngineTest {
@@ -743,7 +743,7 @@ struct EngineTest {
 const EngineTest& engineTest() {
     static const EngineTest test = [] {
         EngineTest t;
-        if (const std::string engines = environment("WORMHOLE_SHIP_ENGINES"); !engines.empty()) {
+        if (const std::string engines = environment("RELAYS_SHIP_ENGINES"); !engines.empty()) {
             char word[16] = "";
             const int read = std::sscanf(engines.c_str(), "%lf,%lf,%15s", &t.thrust, &t.air, word);
             t.on = read >= 1;
@@ -1082,7 +1082,7 @@ ShipRenderer::ShipRenderer(const std::string& assetsDirectory) {
             const std::string file = std::string("ship_") + shipDesignId(design) + ".glb";
             loadShipGlb(assetsDirectory + "/models/" + file, file.c_str(), look.glbBatches);
         }
-        if (!environment("WORMHOLE_SHIP_STATS").empty())
+        if (!environment("RELAYS_SHIP_STATS").empty())
             std::printf("ship (%s): %d triangles, %d seen from far, %d glows, %zu glb batches\n", shipDesignId(design), int(look.count[0] / 3),
                         int(look.count[1] / 3), int(lamps.size()), look.glbBatches.size());
     }

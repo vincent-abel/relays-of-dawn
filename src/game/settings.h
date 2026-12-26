@@ -51,7 +51,7 @@ struct Settings {
 // Name of a key as shown in the menu: "W", "Left Shift", "Page Up"...
 std::string keyName(int key);
 
-// Where the settings are kept unless told otherwise: wormhole-xtrem/settings.txt in the user's
+// Where the settings are kept unless told otherwise: relays-of-dawn/settings.txt in the user's
 // configuration directory ($XDG_CONFIG_HOME, or .config in the home directory; %APPDATA% on Windows).
 std::string defaultSettingsPath();
 

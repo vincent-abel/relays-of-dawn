@@ -211,8 +211,8 @@ A model or a prefab alone on the plaza, 120 m north of the gate, its front to th
 camera:
 
 ```bash
-./build/wormhole --model assets/models/my_tower.glb
-./build/wormhole --prefab my_yard --model-camera 0,1.7,40,0,10,60
+./build/relays-of-dawn --model assets/models/my_tower.glb
+./build/relays-of-dawn --prefab my_yard --model-camera 0,1.7,40,0,10,60
 ```
 
 `--model` shows the first prefab written in the file, or its first model when it holds none, and names

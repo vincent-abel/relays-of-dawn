@@ -54,7 +54,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p package
-          cp build/wormhole.exe build/wormhole-server.exe build/wx_model_check.exe package/
+          cp build/relays-of-dawn.exe build/relays-of-dawn-server.exe build/wx_model_check.exe package/
           # The libraries the programs load from the MSYS2 tree (GLFW, epoxy, SQLite...).
           for exe in package/*.exe; do
             ldd "$exe" | awk '/\/ucrt64\// {print $3}' | xargs -r -I{} cp -n {} package/
@@ -67,7 +67,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wormhole-xtrem-windows
+          name: relays-of-dawn-windows
           path: package
           retention-days: 14
 
@@ -86,12 +86,12 @@ jobs:
           pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-mesa
           cp /ucrt64/bin/opengl32.dll build/
           cache="$(cygpath -u "$RUNNER_TEMP")/wx-cache-é"
-          export WORMHOLE_CACHE="$(cygpath -w "$cache")"
+          export RELAYS_CACHE="$(cygpath -w "$cache")"
           game="$(cygpath -u "$RUNNER_TEMP")/Jeux-José"
           mkdir -p "$game"
           cp -r assets "$game/"
           assets="$(cygpath -w "$game/assets")"
-          ./build/wormhole.exe --precompile --assets "$assets" 2> first.log; cat first.log
+          ./build/relays-of-dawn.exe --precompile --assets "$assets" 2> first.log; cat first.log
           # The people's files were read from there.
           if grep -q "no modelled figures" first.log; then exit 1; fi
           # The textures are always kept; the programs only when the driver offers a binary format
@@ -103,6 +103,6 @@ jobs:
             test -n "$(ls "$cache/programs")"
           fi
           first=$(find "$cache" -type f | wc -l)
-          ./build/wormhole.exe --precompile --assets "$assets"
+          ./build/relays-of-dawn.exe --precompile --assets "$assets"
           test "$(find "$cache" -type f | wc -l)" -eq "$first"
           echo "$first files kept in the cache and read back"

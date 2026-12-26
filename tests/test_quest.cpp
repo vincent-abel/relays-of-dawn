@@ -228,7 +228,7 @@ void testProgressRoundTrip(const std::string& path) {
 }  // namespace
 
 int main() {
-    const std::filesystem::path dir = testDirectory("wormhole-xtrem-test-quest");
+    const std::filesystem::path dir = testDirectory("relays-of-dawn-test-quest");
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
 

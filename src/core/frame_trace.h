@@ -1,5 +1,5 @@
 // A trace of the time each frame takes, and of the parts of the frame that took most of it, for finding
-// the frames that stutter. Off unless a file is given (`--frame-log FILE` or $WORMHOLE_FRAME_LOG): then
+// the frames that stutter. Off unless a file is given (`--frame-log FILE` or $RELAYS_FRAME_LOG): then
 // each frame writes one line, "frame wall_ms work_ms  part=ms part=ms ...", the parts above a tenth of a
 // millisecond, the longest first.
 #pragma once

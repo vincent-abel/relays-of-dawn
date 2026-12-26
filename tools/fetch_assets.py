@@ -14,7 +14,7 @@ and `materials.txt`, one line per material: name, metres covered by one repetiti
 the source. The game runs without these files: it then uses the materials it generates from code.
 Needs Python 3 with numpy and Pillow.
 
-At the end, if the game is built (build/wormhole, or wormhole.exe beside the tools directory), it is run
+At the end, if the game is built (build/relays-of-dawn, or relays-of-dawn.exe beside the tools directory), it is run
 once with --precompile: it compresses the materials for the graphics card and keeps them in the user's
 cache directory, so the first start of the game does not have to.
 
@@ -163,7 +163,7 @@ def download(asset, which, folder, print_hashes):
     if not os.path.exists(path):
         url = SOURCE.format(id=asset, map=which)
         print("downloading", url, flush=True)
-        request = urllib.request.Request(url, headers={"User-Agent": "wormhole-xtrem-assets/1.0"})
+        request = urllib.request.Request(url, headers={"User-Agent": "relays-of-dawn-assets/1.0"})
         with urllib.request.urlopen(request, timeout=120) as reply, open(path + ".part", "wb") as out:
             while block := reply.read(1 << 20):
                 out.write(block)
@@ -197,7 +197,7 @@ def convert(job):
 def precompile(root):
     """Runs the game once with --precompile, if it is built; a failure (no display...) only costs the
     first start of the game the time it would have taken here."""
-    for program in (os.path.join(root, "build", "wormhole"), os.path.join(root, "wormhole.exe"), os.path.join(root, "build", "wormhole.exe")):
+    for program in (os.path.join(root, "build", "relays-of-dawn"), os.path.join(root, "relays-of-dawn.exe"), os.path.join(root, "build", "relays-of-dawn.exe")):
         if os.path.isfile(program):
             print("preparing the textures for the graphics card:", program, "--precompile", flush=True)
             try:

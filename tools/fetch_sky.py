@@ -48,7 +48,7 @@ def download(asset, folder):
     if not os.path.exists(path):
         url = SOURCE.format(id=asset)
         print("downloading", url)
-        request = urllib.request.Request(url, headers={"User-Agent": "wormhole-xtrem-assets/1.0"})
+        request = urllib.request.Request(url, headers={"User-Agent": "relays-of-dawn-assets/1.0"})
         with urllib.request.urlopen(request) as response, open(path + ".part", "wb") as out:
             out.write(response.read())
         os.replace(path + ".part", path)

@@ -19,7 +19,7 @@ struct ServerConfig {
     std::string bindHost = "0.0.0.0";
     uint16_t port = 7777;
     uint64_t seed = kOfficialSeed;
-    std::string dbPath = "wormhole-server.db";
+    std::string dbPath = "relays-of-dawn-server.db";
 };
 
 class GameServer {
