@@ -230,10 +230,21 @@ void natural() {
     CHECK(beaches > 0 && sandy * 10 >= beaches * 8);
 }
 
+// The pace of the feet is a person's, from a stroll to the run of the game, and never slows as he hurries.
+void cadence() {
+    const auto rate = [](double paceMS) { return paceMS / stepLengthM(paceMS); };
+    CHECK(rate(1.4) > 1.4 && rate(1.4) < 2.0);
+    CHECK(rate(5.0) > 2.7 && rate(5.0) < 3.3);
+    CHECK(rate(11.0) > 4.0 && rate(11.0) < 5.0);
+    for (double v = 0.1; v < 20.0; v += 0.1) CHECK(rate(v + 0.1) > rate(v) && stepLengthM(v + 0.1) >= stepLengthM(v));
+    CHECK(stepLengthM(0.0) > 0.4);
+}
+
 }  // namespace
 
 int main() {
     sounds();
+    cadence();
     built();
     natural();
     std::printf(failures ? "%d failures\n" : "ok\n", failures);

@@ -133,6 +133,8 @@ bool townSurface(const Site& site, double x, double z, PlanetType type, StepSurf
     return true;
 }
 
+double stepLengthM(double paceMS) { return 0.74 * std::sqrt(std::max(paceMS, 0.5)); }
+
 StepSurface naturalSurface(const Terrain& terrain, uint64_t planetSeed, const dvec3& dir) {
     const SettlementMap& towns = terrain.settlements();
     const SettlementGround ground = towns.groundAt(dir);

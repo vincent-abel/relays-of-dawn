@@ -377,12 +377,12 @@ void Game::updateOnFoot(double dt) {
     speedKmS_ = dt > 0 ? walked / 1000.0 / dt : 0.0;
     walkedM_ += walked;
     footVelKmS_ = dt > 0 ? (sysKm_ - before) / dt : dvec3();
-    // The view rises and falls with the steps, one every 0.8 m, and each is heard as the view is at its
-    // lowest, when the phase passes a quarter or three quarters of a turn. The phase goes round twice
-    // that so that the sway, one way for each foot, never jumps. Standing, it waits a quarter of a
-    // stride short of a footfall, so that the first step comes at once.
+    // The view rises and falls with the steps, which are longer the faster he goes, and each is heard
+    // as the view is at its lowest, when the phase passes a quarter or three quarters of a turn. The
+    // phase goes round twice that so that the sway, one way for each foot, never jumps. Standing, it
+    // waits a quarter of a step short of a footfall, so that the first one comes at once.
     const double paceMS = dt > 0 ? walked / dt : 0.0, was = footBob_;
-    footBob_ += walked / 0.8 * kPi;
+    footBob_ += walked / stepLengthM(paceMS) * kPi;
     const bool fell = std::floor((footBob_ - kPi / 2) / kPi) > std::floor((was - kPi / 2) / kPi);
     footBob_ = std::fmod(footBob_, 4.0 * kPi);
     if (paceMS < 0.05 && footBobAmount_ < 0.05) footBob_ = kPi / 4;

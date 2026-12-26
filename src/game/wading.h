@@ -56,7 +56,7 @@ public:
 private:
     Footing footing_ = Footing::Dry;
     double depthM_ = 0, stroke_ = 0, stroking_ = 0, swimming_ = 0, treading_ = 0, time_ = 0;
-    double stepM_ = 0, treadS_ = 0;
+    double step_ = 0, treadS_ = 0;
     double diveM_ = 0, diveMS_ = 0;                         // a plunge, and the water bringing him up again
     int side_ = 1;
     std::vector<WaterBeat> beats_;

@@ -26,4 +26,9 @@ bool townSurface(const Site& site, double x, double z, PlanetType type, StepSurf
 // fields of the settlements.
 StepSurface naturalSurface(const Terrain& terrain, uint64_t planetSeed, const dvec3& dir);
 
+// How far apart the steps fall, in metres, at a pace in metres a second. The legs answer a faster pace
+// half by longer steps and half by quicker ones: 1.4 steps a second at a stroll, 3 at the walk of the
+// game (5 m/s), 4.5 at its run (11 m/s).
+double stepLengthM(double paceMS);
+
 }  // namespace wx

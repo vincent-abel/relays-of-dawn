@@ -4,13 +4,13 @@
 #include <cmath>
 
 #include "core/math.h"
+#include "planet/step_surface.h"
 
 namespace wx {
 
 namespace {
 constexpr double kEyesOverM = 0.4;           // of a swimmer at rest, over the surface
 constexpr double kWetM = 0.04;               // less than this only wets the soles
-constexpr double kWadingStepM = 0.75;
 constexpr double kTreadSeconds = 1.7;
 constexpr double kRise = 2.2;                // 1/s: how quickly the water brings a diver up
 }  // namespace
@@ -60,9 +60,9 @@ const std::vector<WaterBeat>& Wader::update(const Input& in) {
             beats_.push_back({WaterBeat::Kind::Tread, 0.35, side_});
         }
     } else if (footing_ == Footing::Wading) {
-        stepM_ += in.movedM;
-        if (stepM_ > kWadingStepM) {
-            stepM_ = 0;
+        step_ += in.movedM / stepLengthM(speed);
+        if (step_ > 1.0) {
+            step_ = std::fmod(step_, 1.0);
             side_ = -side_;
             beats_.push_back({WaterBeat::Kind::Step, 0.35 + 0.65 * saturate(depthM_ / 0.8) * saturate(speed / 4.0), side_});
         }
