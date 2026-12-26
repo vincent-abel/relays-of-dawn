@@ -1,0 +1,11 @@
+# kind, model, Poly Haven asset, source (CC0 1.0). Written by tools/fetch_props.py.
+tree tree_broad_0.wxm island_tree_02 https://polyhaven.com/a/island_tree_02
+tree tree_oak_0.wxm island_tree_01 https://polyhaven.com/a/island_tree_01
+tree tree_slim_0.wxm tree_small_02 https://polyhaven.com/a/tree_small_02
+tree tree_quiver_0.wxm quiver_tree_02 https://polyhaven.com/a/quiver_tree_02
+shrub shrub_bush_0.wxm searsia_burchellii https://polyhaven.com/a/searsia_burchellii
+shrub shrub_bush_1.wxm searsia_burchellii https://polyhaven.com/a/searsia_burchellii
+shrub shrub_rooibos_0.wxm wild_rooibos_bush https://polyhaven.com/a/wild_rooibos_bush
+shrub shrub_rooibos_1.wxm wild_rooibos_bush https://polyhaven.com/a/wild_rooibos_bush
+rock rock_a_0.wxm rock_07 https://polyhaven.com/a/rock_07
+rock rock_b_0.wxm namaqualand_boulder_04 https://polyhaven.com/a/namaqualand_boulder_04
