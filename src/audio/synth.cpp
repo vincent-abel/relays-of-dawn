@@ -1,7 +1,9 @@
 #include "audio/synth.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <iterator>
 
 #include "core/math.h"
 
@@ -10,35 +12,161 @@ namespace wx {
 namespace {
 
 constexpr double kTau = 2.0 * kPi;
-constexpr double kChordSeconds = 18.0, kChordFade = 6.5;
-// Eight evolving cinematic chords (D Dorian / F Lydian cosmic arc):
-// Dm9, Bbmaj9, Fmaj9, C6/9, Gm9, Ebmaj9, Dm11, Asus4
-constexpr int kChords[8][5] = {
-    {38, 45, 53, 60, 64},  // Dm9
-    {34, 41, 50, 57, 60},  // Bbmaj9
-    {41, 48, 57, 64, 67},  // Fmaj9
-    {36, 43, 52, 57, 62},  // C6/9
-    {43, 50, 58, 65, 69},  // Gm9
-    {39, 46, 55, 62, 65},  // Ebmaj9
-    {38, 45, 55, 60, 64},  // Dm11
-    {45, 52, 57, 62, 64},  // Asus4
-};
-// Expressive upper-register melodic intervals (semitones above root/scale) for felt-piano motifs.
-constexpr int kMotifNotes[8] = {62, 64, 65, 69, 72, 74, 76, 81};
+constexpr double kFadeSeconds = 3.0;      // one piece hands over to the next
+constexpr int kLoopChords = 8;            // calm pieces loop after one round of their chords
+constexpr int kLoopBars = 96;             // electronic ones after three rounds (a chord lasts 4 bars)
+constexpr double kBpm[6] = {136.0, 142.0, 148.0, 124.0, 123.0, 120.0};   // themes 6..11
 
-double midiHz(int note) { return 440.0 * std::pow(2.0, (note - 69) / 12.0); }
+struct MusicTheme {
+    double chordSec;
+    double chordFade;
+    double baseCut;      // warm pad lowpass center Hz
+    double cutRange;     // breathing filter sweep Hz
+    double detune;       // stereo chorus detune ratio
+    double motifGapMin;  // seconds between melodic phrases
+    double motifGapMax;
+    double arpStepMin;
+    double arpStepMax;
+    double bellDur;      // felt-piano / celesta decay
+    float h2, h3;        // analog pad harmonic warmth
+    int chords[8][5];    // 8 evolving 5-note chords (MIDI)
+    int scale[8];        // upper-register melodic motif notes (MIDI)
+};
+
+constexpr MusicTheme kThemes[kMusicThemes] = {
+    // 0: Dawn Over Sol (D Dorian / F Lydian — warm, hopeful cosmic sunrise)
+    {16.5, 6.0, 900.0, 520.0, 1.0038, 3.0, 6.2, 0.55, 1.05, 2.8, 0.24f, 0.08f,
+     {{38, 45, 53, 60, 64}, {34, 41, 50, 57, 60}, {41, 48, 57, 64, 67}, {36, 43, 52, 57, 62},
+      {43, 50, 58, 65, 69}, {39, 46, 55, 62, 65}, {38, 45, 55, 60, 64}, {45, 52, 57, 62, 64}},
+     {62, 64, 65, 69, 72, 74, 76, 81}},
+
+    // 1: Frontier Pulse (A Minor / F Lydian — nostalgic, sweeping frontier wonder)
+    {18.0, 6.8, 820.0, 480.0, 1.0042, 3.4, 6.8, 0.62, 1.18, 3.1, 0.28f, 0.10f,
+     {{33, 40, 48, 55, 59}, {29, 36, 45, 52, 55}, {36, 43, 52, 59, 62}, {31, 38, 47, 52, 57},
+      {38, 45, 53, 60, 64}, {29, 36, 45, 53, 57}, {33, 40, 48, 57, 60}, {40, 47, 52, 57, 59}},
+     {60, 64, 67, 69, 71, 72, 76, 79}},
+
+    // 2: Basalt Cathedral (C Minor / Eb Major — deep, monumental, sacred ancient portals)
+    {20.0, 7.5, 680.0, 420.0, 1.0032, 4.0, 7.8, 0.72, 1.35, 3.5, 0.20f, 0.06f,
+     {{36, 43, 51, 58, 62}, {32, 39, 48, 55, 58}, {39, 46, 55, 62, 65}, {34, 41, 50, 55, 60},
+      {41, 48, 56, 63, 67}, {32, 39, 46, 55, 58}, {36, 43, 53, 58, 62}, {43, 50, 55, 60, 62}},
+     {60, 62, 63, 67, 70, 72, 74, 79}},
+
+    // 3: Campfire and Stars (G Dorian — shimmering, weightless deep-space meditation)
+    {19.0, 7.2, 1050.0, 560.0, 1.0046, 2.8, 5.8, 0.48, 0.95, 3.3, 0.22f, 0.09f,
+     {{43, 50, 58, 65, 69}, {39, 46, 55, 62, 65}, {41, 48, 57, 62, 67}, {36, 43, 52, 58, 62},
+      {45, 52, 60, 67, 71}, {39, 46, 53, 62, 65}, {43, 50, 60, 65, 69}, {38, 45, 53, 57, 62}},
+     {65, 67, 69, 70, 74, 77, 79, 82}},
+
+    // 4: Orbital Metropolis (E Minor / C Lydian — expansive, bright explorer's pulse)
+    {15.5, 5.5, 960.0, 540.0, 1.0036, 2.6, 5.4, 0.46, 0.88, 2.5, 0.26f, 0.11f,
+     {{40, 47, 55, 62, 66}, {36, 43, 52, 59, 62}, {43, 50, 59, 66, 69}, {38, 45, 54, 59, 64},
+      {45, 52, 60, 67, 71}, {36, 43, 50, 59, 62}, {40, 47, 57, 62, 66}, {47, 54, 59, 64, 66}},
+     {64, 66, 67, 71, 74, 76, 78, 83}},
+
+    // 5: Into the Abyss (F# Minor / A Major — luminous, triumphant cosmic horizon)
+    {17.5, 6.4, 920.0, 510.0, 1.0040, 3.1, 6.0, 0.52, 1.00, 3.0, 0.25f, 0.09f,
+     {{42, 49, 57, 64, 68}, {38, 45, 54, 61, 64}, {45, 52, 61, 68, 71}, {40, 47, 56, 61, 66},
+      {47, 54, 62, 69, 73}, {38, 45, 52, 61, 64}, {42, 49, 59, 64, 68}, {49, 56, 61, 66, 68}},
+     {66, 68, 69, 73, 76, 78, 80, 85}},
+
+    // 6: Hyperdrive Overdrive (136 BPM Melodic Dark Techno — F Minor)
+    {7.0588, 1.2, 1200.0, 750.0, 1.0055, 1.6, 3.2, 0.22, 0.44, 0.45, 0.35f, 0.16f,
+     {{29, 36, 44, 51, 56}, {29, 36, 44, 53, 56}, {25, 32, 41, 48, 53}, {27, 34, 43, 51, 55},
+      {29, 36, 44, 51, 56}, {32, 39, 48, 55, 58}, {25, 32, 41, 49, 53}, {24, 31, 40, 48, 52}},
+     {53, 56, 58, 60, 63, 65, 68, 72}},
+
+    // 7: Gravity Collapse (142 BPM Half-Time Sci-Fi Dubstep — D Minor)
+    {6.7606, 1.0, 950.0, 800.0, 1.0060, 1.8, 3.6, 0.21, 0.42, 0.55, 0.38f, 0.18f,
+     {{26, 33, 41, 48, 53}, {26, 33, 41, 50, 53}, {22, 29, 38, 45, 50}, {24, 31, 40, 48, 52},
+      {26, 33, 41, 48, 53}, {29, 36, 45, 52, 57}, {22, 29, 38, 46, 50}, {21, 28, 37, 45, 49}},
+     {50, 53, 55, 57, 60, 62, 65, 69}},
+
+    // 8: Neon Relay Rush (148 BPM Industrial Cyber-Techno — E Minor)
+    {6.4865, 0.9, 1350.0, 850.0, 1.0065, 1.4, 2.8, 0.20, 0.40, 0.40, 0.36f, 0.18f,
+     {{28, 35, 43, 50, 55}, {28, 35, 43, 52, 55}, {24, 31, 40, 47, 52}, {26, 33, 42, 50, 54},
+      {28, 35, 43, 50, 55}, {31, 38, 47, 54, 59}, {24, 31, 40, 48, 52}, {23, 30, 39, 47, 51}},
+     {52, 55, 57, 59, 62, 64, 67, 71}},
+
+    // 9: Slipstream Fugue (124 BPM French house with a running counterpoint, B minor / D major)
+    {7.7419, 0.8, 1500.0, 900.0, 1.0045, 1.8, 3.4, 0.24, 0.48, 0.35, 0.32f, 0.14f,
+     {{35, 42, 50, 57, 62}, {28, 35, 43, 50, 55}, {33, 40, 49, 55, 61}, {38, 45, 54, 61, 66},
+      {31, 38, 47, 54, 59}, {28, 35, 43, 52, 55}, {30, 37, 46, 54, 61}, {30, 37, 46, 52, 58}},
+     {59, 62, 66, 69, 71, 74, 78, 81}},
+
+    // 10: Relay Runner (123 BPM French electro-funk with a vowel synth, F# minor)
+    {7.8049, 0.8, 1400.0, 850.0, 1.0048, 1.5, 3.0, 0.24, 0.49, 0.38, 0.34f, 0.15f,
+     {{30, 37, 45, 52, 57}, {38, 45, 54, 57, 61}, {35, 42, 50, 57, 62}, {28, 35, 44, 50, 56},
+      {37, 44, 52, 59, 64}, {30, 37, 45, 54, 61}, {38, 45, 54, 61, 66}, {28, 35, 44, 52, 59}},
+     {54, 57, 59, 61, 64, 66, 69, 73}},
+
+    // 11: Mirrorball Orbit (120 BPM French touch disco, D minor / F major)
+    {8.0, 1.0, 1300.0, 950.0, 1.0042, 1.6, 3.2, 0.25, 0.50, 0.42, 0.30f, 0.12f,
+     {{38, 45, 53, 60, 64}, {31, 38, 46, 53, 57}, {36, 43, 52, 58, 62}, {29, 36, 45, 52, 57},
+      {34, 41, 50, 57, 62}, {31, 38, 46, 50, 58}, {33, 40, 49, 55, 62}, {33, 40, 49, 55, 61}},
+     {62, 65, 67, 69, 72, 74, 77, 81}},
+};
+
+// The level of each piece: the calm ones near -29 dB rms, the electronic ones near -25 dB.
+constexpr float kGain[kMusicThemes] = {1.15f, 1.91f, 1.70f, 1.19f, 1.12f, 1.58f, 0.86f, 0.47f, 0.83f, 0.63f, 0.63f, 0.65f};
+
+// Looked up, since the music asks for several notes at every sample.
+double midiHz(int note) {
+    static const auto table = [] {
+        std::array<double, 128> t{};
+        for (int i = 0; i < 128; ++i) t[size_t(i)] = 440.0 * std::pow(2.0, (i - 69) / 12.0);
+        return t;
+    }();
+    return table[size_t(std::clamp(note, 0, 127))];
+}
 float softClip(float x) { return std::tanh(x); }
 // One-pole low-pass: `memory` follows `in`, faster for a higher cutoff.
 float lowpass(float& memory, float in, double cutoffHz, double dt) {
     memory += float(1.0 - std::exp(-kTau * cutoffHz * dt)) * (in - memory);
     return memory;
 }
+// The same with the coefficient worked out beforehand, where the cutoff does not move.
+float onePole(double cutoffHz, double dt) { return float(1.0 - std::exp(-kTau * cutoffHz * dt)); }
+float follow(float& memory, float in, float k) {
+    memory += k * (in - memory);
+    return memory;
+}
+// How much the kick pushes the rest down, `since` seconds after it: down within 4 ms (a jump would
+// click), then back up.
+double duck(double since, double floor, double recover) {
+    if (since < 0.004) return 1.0 - (1.0 - floor) * since / 0.004;
+    return floor + (1.0 - floor) * saturate((since - 0.004) / recover);
+}
+// A struck or plucked note lasts until it is past hearing, `most` seconds at the longest, and is faded
+// out over the last part of that so that it is never cut while it sounds.
+double noteLife(double dur, double most) { return std::min(most, 9.0 * dur + 0.4); }
+double noteTail(double time, double life) { return saturate((life - time) / std::min(0.6, 0.25 * life)); }
+// Turns made after `t` seconds by a note of `hz` with a vibrato of `depth` at `rate` hertz.
+double vibrato(double hz, double depth, double rate, double phase, double t) {
+    return hz * t - hz * depth / (kTau * rate) * std::cos(kTau * rate * t + phase);
+}
 
 }  // namespace
 
+const char* musicThemeName(int theme) {
+    static constexpr const char* kNames[kMusicThemes] = {
+        "Dawn over Sol", "Frontier Pulse", "Basalt Cathedral", "Campfire and Stars", "Orbital Metropolis", "Into the Abyss",
+        "Hyperdrive Overdrive", "Gravity Collapse", "Neon Relay Rush", "Slipstream Fugue", "Relay Runner", "Mirrorball Orbit"};
+    return theme >= 0 && theme < kMusicThemes ? kNames[theme] : "";
+}
+
 Synth::Synth(uint64_t seed, int sampleRate) : rate_(sampleRate), dt_(1.0 / sampleRate), rng_(hashCombine(seed, 0x534F554Eull)) {
-    delayL_.assign(size_t(sampleRate * 0.47), 0.0f);
-    delayR_.assign(size_t(sampleRate * 0.61), 0.0f);
+    seed_ = seed;
+    for (Music& m : music_) {
+        m.delayL.assign(size_t(sampleRate * 0.47), 0.0f);
+        m.delayR.assign(size_t(sampleRate * 0.61), 0.0f);
+        m.bells.reserve(32);
+    }
+    // The filters of the music whose cutoff does not move.
+    brightDamp_ = onePole(2800.0, dt_), brightOut_ = onePole(6800.0, dt_), warmDamp_ = onePole(2100.0, dt_), warmOut_ = onePole(3400.0, dt_);
+    kickLp_ = onePole(3200.0, dt_), rollLp_ = onePole(5600.0, dt_), rollHp_ = onePole(500.0, dt_), hatLp_ = onePole(5800.0, dt_);
+    snareLp_ = onePole(4400.0, dt_), dubSnareLp_ = onePole(5400.0, dt_), snareHp_ = onePole(450.0, dt_), subHp_ = onePole(125.0, dt_);
+    airLp_ = onePole(900.0, dt_), airHp_ = onePole(340.0, dt_), fullEase_ = onePole(16.0, dt_);
     // Mutually prime lengths, so that the combs do not ring on one note.
     early_.data.assign(size_t(sampleRate * 0.0213), 0.0f);
     const double combs[4] = {0.0297, 0.0371, 0.0411, 0.0437}, passes[2] = {0.0050, 0.0017};
@@ -79,6 +207,43 @@ float Synth::echoes(float in, float& left, float& right) {
 void Synth::setState(const AudioState& state) {
     std::lock_guard<std::mutex> lock(mutex_);
     target_ = state;
+}
+
+void Synth::setMusicTheme(int theme) {
+    wanted_.store(theme >= 0 && theme < kMusicThemes ? theme : kMusicCycle, std::memory_order_relaxed);
+}
+
+double Synth::loopSeconds(int theme) {
+    return theme >= 6 ? kLoopBars * 240.0 / kBpm[theme - 6] : kLoopChords * kThemes[theme].chordSec;
+}
+
+// Puts a piece back at its beginning, with nothing left over of what it played before.
+void Synth::startMusic(Music& m, int theme) {
+    m.theme = theme;
+    m.time = 0;
+    m.nextBell = 1.2;
+    m.nextArp = 0;
+    m.motifLeft = m.motifStep = m.arpStep = m.pass = 0;
+    m.bells.clear();
+    m.rng = Rng(hashCombine(hashCombine(seed_, 0x4D555349ull), uint64_t(theme)));
+    m.noise = 0x2545F491u + uint32_t(theme);
+    std::fill(m.delayL.begin(), m.delayL.end(), 0.0f);
+    std::fill(m.delayR.begin(), m.delayR.end(), 0.0f);
+    m.delayPos = 0;
+    std::fill(std::begin(m.filter), std::end(m.filter), 0.0f);
+    std::fill(std::begin(m.osc), std::end(m.osc), 0.0);
+    m.full = 0;
+}
+
+void Synth::seekMusic(double seconds) {
+    Music& m = music_[current_];
+    const double step = m.theme >= 6 ? 15.0 / kBpm[m.theme - 6] : m.theme == 1 ? 30.0 / 108.0 : m.theme == 3 ? 30.0 / 88.0 : m.theme == 4 ? 30.0 / 96.0 : 0.0;
+    const double length = loopSeconds(m.theme);
+    m.time = seconds;
+    m.pass = int(seconds / length);
+    m.nextArp = step > 0 ? std::ceil(seconds / step) * step : seconds;
+    m.arpStep = step > 0 ? int((m.nextArp - m.pass * length) / step + 0.5) : 0;
+    m.nextBell = seconds + 0.2;
 }
 
 Synth::Voice Synth::voice(Sound sound, float pan, float pitch, float level, float dull) {
@@ -230,24 +395,35 @@ float Synth::oneShot(Voice& v, bool& alive) {
             return thud + grit + hiss;
         }
         case Sound::Step: {
-            // Realistic two-stage Foley footstep: heel impact + toe roll & granular earth/stone grit.
-            alive = t < 0.16;
-            const double p = double(v.pitch) * (1.0 + 0.06 * v.vary[0]);
-            const double toeAt = 0.058 + 0.014 * v.vary[1];
-            const float heelEnv = float(saturate(t * 320.0)) * float(std::exp(-t / (0.018 + 0.004 * v.vary[2])));
-            const float toeEnv = hump(toeAt, 0.022 + 0.005 * v.vary[3]);
-            // Pitch-swept boot sole thump (115 Hz -> 48 Hz, low-passed so it never beeps).
-            const float sole = float(std::sin(kTau * (115.0 * t - 340.0 * t * t) * p)) *
-                               float(saturate(t * 280.0)) * float(std::exp(-t / 0.026));
-            // Band-passed earth/gravel/stone crunch with micro-grain modulation.
-            const float raw = noise();
-            const float lp1 = lowpass(v.low[0], raw, (1450.0 + 550.0 * v.vary[2]) * p, dt_);
-            const float grit = lp1 - lowpass(v.low[1], lp1, 290.0, dt_);
-            const float grain = 0.55f + 0.45f * std::fabs(lowpass(v.low[2], noise(), 95.0, dt_)) * 8.0f;
-            const float heelGrit = grit * heelEnv * std::min(grain, 1.55f);
-            const float lpToe = lowpass(v.low[3], raw, (2350.0 + 450.0 * v.vary[0]) * p, dt_);
-            const float toeScuff = (lpToe - lp1 * 0.45f) * toeEnv;
-            return sole * 0.13f + heelGrit * 0.24f + toeScuff * 0.11f;
+            // Natural dry Foley footstep on earth/gravel/stone:
+            // Zero sine waves (no synth-drum tone) and zero continuous white-noise hiss.
+            // Uses (1) heavily low-passed noise for non-tonal heel weight, (2) dry mid-low
+            // damped earth thud, and (3) sparse discrete granular pebble/dirt micro-cracks
+            // across heel strike (0..48ms) and toe push-off (65..145ms).
+            alive = t < 0.17;
+            const double p = double(v.pitch) * (1.0 + 0.05 * v.vary[0]);
+            const double heelLen = 0.022 + 0.005 * v.vary[1];
+            const double toeAt = 0.088 + 0.014 * v.vary[2];
+            const float heelAtk = float(saturate(t / 0.007));
+            const float heelEnv = heelAtk * float(std::exp(-t / heelLen));
+            const float toeEnv = hump(toeAt, 0.024 + 0.005 * v.vary[3]);
+
+            const float n1 = noise();
+            // 1) Non-tonal low-end boot weight (< 120 Hz filtered noise, warm & weighty).
+            const float weight = lowpass(v.low[0], n1, 115.0 * p, dt_) * heelEnv * 1.35f;
+            // 2) Dry damped ground-body thud (160..520 Hz band-passed noise).
+            const float midLp = lowpass(v.low[1], n1, 520.0 * p, dt_);
+            const float body = (midLp - weight * 0.45f) * (heelEnv * 0.65f + toeEnv * 0.30f);
+
+            // 3) Sparse discrete granular earth/gravel crunch (stochastic micro-impulses,
+            //    not steady hiss) band-passed to 750..3200 Hz.
+            const float u = v.bubbles.chance();
+            const float grainProb = (heelEnv * 0.14f + toeEnv * 0.11f);
+            const float crack = u < grainProb ? (v.bubbles.chance() * 2.0f - 1.0f) * (0.45f + 0.55f * v.bubbles.chance()) : 0.0f;
+            const float gritLp = lowpass(v.low[2], crack, (2600.0 + 500.0 * v.vary[0]) * p, dt_);
+            const float grit = gritLp - lowpass(v.low[3], gritLp, 720.0, dt_);
+
+            return weight * 0.55f + body * 0.24f + grit * 0.62f;
         }
         case Sound::Board: {
             alive = t < 0.7;
@@ -418,87 +594,583 @@ float Synth::oneShot(Voice& v, bool& alive) {
     return 0.0f;
 }
 
-// One stereo sample of the music: 8-chord lush cosmic pad with slow filter movement,
-// warm sub-bass pedal, and expressive felt-piano / celesta melodic motifs in stereo shimmer delay.
+// One stereo sample of the music. It follows what the game asks for: a change of piece is an
+// equal-power crossfade, the new one from its beginning.
 void Synth::music(float& left, float& right) {
-    const double position = time_ / kChordSeconds;
-    const int index = int(position);
-    const double within = (position - index) * kChordSeconds;
-    const double fade = saturate((within - (kChordSeconds - kChordFade)) / kChordFade);
-    float padL = 0, padR = 0;
-    for (int layer = 0; layer < 2; ++layer) {
-        const int* chord = kChords[(index + layer) % 8];
-        const double level = layer == 0 ? std::cos(fade * kPi / 2) : std::sin(fade * kPi / 2);
-        if (level < 1e-4) continue;
-        // Deep warm sub-bass root pedal (one octave below lowest chord note).
-        const double subHz = midiHz(chord[0] - 12);
-        const double sub = std::sin(kTau * subHz * time_) * 0.42 * level;
-        padL += float(sub * 0.5);
-        padR += float(sub * 0.5);
-        for (int n = 0; n < 5; ++n) {
-            const double hz = midiHz(chord[n]);
-            const double breathe = 0.62 + 0.38 * std::sin(kTau * (0.029 + 0.013 * n) * time_ + n * 1.7);
-            // Warm analog-style harmonic blend (fundamental + gentle 2nd & 3rd harmonics, detuned stereo pair).
-            const double pA = kTau * hz * time_;
-            const double pB = kTau * hz * 1.0038 * time_ + 0.9 + n * 0.4;
-            const double voiceA = std::sin(pA) + 0.24 * std::sin(2.0 * pA) + 0.08 * std::sin(3.0 * pA);
-            const double voiceB = std::sin(pB) + 0.24 * std::sin(2.0 * pB) + 0.08 * std::sin(3.0 * pB);
-            const double w = breathe * level / (1.0 + n * 0.38);
-            const double pan = 0.5 + 0.36 * std::sin(n * 2.3 + 0.4);
-            padL += float((voiceA * (1.0 - pan) + voiceB * pan * 0.35) * w * 0.44);
-            padR += float((voiceB * pan + voiceA * (1.0 - pan) * 0.35) * w * 0.44);
+    const int wanted = wanted_.load(std::memory_order_relaxed);
+    if (!musicStarted_) {
+        startMusic(music_[current_], wanted >= 0 ? wanted : cycleTheme_);
+        musicStarted_ = true;
+    }
+    const Music& now = music_[current_];
+    if (now.theme < 6) cycleTheme_ = now.theme;
+    int next = wanted;
+    if (wanted < 0) {
+        // The cycle moves on as a calm piece comes to the end of its loop.
+        const double length = loopSeconds(now.theme);
+        next = cycleTheme_;
+        if (now.theme < 6 && fade_ >= 1.0 && std::fmod(now.time, length) >= length - kFadeSeconds) next = (now.theme + 1) % 6;
+    }
+    if (next != now.theme) {
+        if (fade_ >= 1.0) {
+            current_ ^= 1;
+            startMusic(music_[current_], next);
+            fade_ = 0;
+        } else if (next == music_[current_ ^ 1].theme) {
+            // Asked back for the one that is leaving: the fade turns round where it stands. Any other
+            // request waits for this fade to end.
+            current_ ^= 1;
+            fade_ = 1.0 - fade_;
         }
     }
-    // Slow breathing low-pass filter sweep across the analog pad (480 Hz .. 1550 Hz).
-    const double padCut = 880.0 + 520.0 * std::sin(kTau * 0.023 * time_) + 150.0 * std::sin(kTau * 0.061 * time_ + 1.1);
-    padL = lowpass(filter_[15], padL, padCut, dt_);
-    padR = lowpass(filter_[16], padR, padCut, dt_);
+    playMusic(music_[current_], left, right);
+    if (fade_ >= 1.0) return;
+    float oldL = 0, oldR = 0;
+    playMusic(music_[current_ ^ 1], oldL, oldR);
+    const float in = float(std::sin(fade_ * kPi / 2)), out = float(std::cos(fade_ * kPi / 2));
+    left = left * in + oldL * out;
+    right = right * in + oldR * out;
+    fade_ += dt_ / kFadeSeconds;
+}
 
-    // Expressive felt-piano / celesta melodic phrases (3-4 note arpeggios locked to current chord harmony).
-    if (time_ >= nextBell_) {
-        const int* activeChord = kChords[index % 8];
-        if (motifLeft_ <= 0) {
-            motifLeft_ = rng_.rangeInt(2, 4);
-            motifStep_ = rng_.rangeInt(0, 4);
+// One stereo sample of one piece. Twelve of them, each with its own instruments, rhythm and mood:
+//   0: Dawn over Sol         (cathedral pipe organ and felt piano, a majestic sunrise)
+//   1: Frontier Pulse        (108 BPM driving analog bass arpeggio and bright lead)
+//   2: Basalt Cathedral      (bowed cello drone, bronze bowls and breathy flute, dark ancient mystery)
+//   3: Campfire and Stars    (3/4 plucked harp and guitar with electric piano tremolo, warmth)
+//   4: Orbital Metropolis    (synth brass swells and glass marimba pulse, a science-fiction city)
+//   5: Into the Abyss        (formant choir, deep sub pulse and high strings, mysterious deep space)
+//   6: Hyperdrive Overdrive  (melodic dark techno)
+//   7: Gravity Collapse      (half-time dubstep)
+//   8: Neon Relay Rush       (industrial techno)
+//   9..11: Slipstream Fugue, Relay Runner, Mirrorball Orbit (French house and disco)
+void Synth::playMusic(Music& m, float& left, float& right) {
+    const int themeIdx = m.theme;
+    const MusicTheme& th = kThemes[themeIdx];
+    const double now = m.time;       // the clock of this piece: every phase comes from it
+    m.time += dt_;
+    const double length = loopSeconds(themeIdx);
+    const int pass = int(now / length);
+    // A new time round the loop: the patterns are counted from the top again (48 holds each of their lengths).
+    if (pass != m.pass) m.pass = pass, m.arpStep %= 48;
+    const double themeTime = now - pass * length;       // where it is in its loop
+    const double arcPhase = std::clamp(themeTime / length, 0.0, 1.0);
+    const double arc = 0.72 + 0.36 * std::sin(kPi * arcPhase);
+    auto noise = [&m] {
+        m.noise = m.noise * 1664525u + 1013904223u;
+        return float(m.noise >> 8) * (2.0f / 16777216.0f) - 1.0f;
+    };
+    // Turns an oscillator on by one sample; its phase carries over when its note changes.
+    auto turn = [this](double& phase, double hz) {
+        phase += hz * dt_;
+        phase -= std::floor(phase);
+        return phase;
+    };
+    float* f = m.filter;
+
+    // High-energy electronic themes (6..8 techno and dubstep, 9..11 French house)
+    if (themeIdx >= 6) {
+        const double bpm = kBpm[themeIdx - 6];
+        const double beatSec = 60.0 / bpm;
+        const double barSec = beatSec * 4.0;
+        const double stepSec = beatSec * 0.25;   // 16th note
+        // Everything is counted from the bar, so that beats, sections and chords change on one sample.
+        const int bars = int(now / barSec);
+        const double barPos = now - bars * barSec;
+        const double beatPos = std::fmod(barPos, beatSec);
+        const int barIdx = bars % kLoopBars;
+        const int* activeChord = th.chords[(bars / 4) % 8];
+        // Arrangement by bar; the last four bars thin out into the intro that follows them.
+        const bool isIntro = (barIdx < 6) || (barIdx >= kLoopBars - 4);
+        const bool fastDub = themeIdx == 7 && ((barIdx >= 36 && barIdx < 72) || (barIdx >= 78 && !isIntro));
+        const bool dubBuild = (themeIdx == 7 && barIdx >= 32 && barIdx < 36);
+        const bool house = (themeIdx >= 9);
+        // House sections (the groove changes every 8 to 16 bars):
+        //   bars 0..5: intro, 6..21: main groove, 22..29: half-time funk bridge,
+        //   30..31: snare fill, 32..53: double-hat syncopated drop,
+        //   54..59: half-time break, 60..61: fill, 62..91: climax, 92..95: back to the intro
+        const bool houseHalf = house && ((barIdx >= 22 && barIdx < 30) || (barIdx >= 54 && barIdx < 60));
+        const bool houseFill = house && ((barIdx >= 30 && barIdx < 32) || (barIdx >= 60 && barIdx < 62));
+        const bool houseClimax = house && !isIntro && ((barIdx >= 32 && barIdx < 54) || (barIdx >= 62));
+        const bool isBreak = (themeIdx == 7) ? (barIdx >= 72 && barIdx < 78)
+                             : house         ? false
+                                             : ((barIdx >= 32 && barIdx < 40) || (barIdx >= 72 && barIdx < 78));
+        const bool dropFull = !isIntro && !isBreak && !dubBuild && !houseHalf && !houseFill;
+        const bool halfTime = (themeIdx == 7 && !fastDub) || houseHalf;
+        // Sidechain ducking curve (classic house and techno pumping)
+        const double scCurve = halfTime ? duck(std::fmod(barPos, beatSec * 2.0), 0.0, 0.14)     // half-time duck
+                                        : duck(beatPos, 0.28, beatSec * 0.42);                 // 4-on-the-floor pump
+
+        // 1) Drums (kick, snare or clap, crisp hi-hat). Each hit is faded out before its end or the
+        // next one, so that none is cut while it still sounds.
+        float drum = 0.0f;
+        const float wn = noise();
+        if (dubBuild || houseFill) {
+            // Accelerating snare roll into the next groove.
+            const double rollDiv = dubBuild ? ((barIdx < 34) ? 2.0 : (barIdx == 34 ? 4.0 : 8.0))
+                                            : ((barIdx % 2 == 0) ? 2.0 : 4.0);
+            const double rt = std::fmod(barPos, beatSec / rollDiv);
+            const double len = std::min(0.09, beatSec / rollDiv);
+            const float buildGain = dubBuild ? float(0.45 + 0.55 * saturate((barIdx - 32 + barPos / barSec) / 4.0)) : 0.85f;
+            if (rt < len) {
+                const float snTone = float(std::sin(kTau * 215.0 * rt) * std::exp(-rt / 0.028));
+                const float snLp = follow(f[5], wn, rollLp_);
+                const float snNoise = (snLp - follow(f[6], snLp, rollHp_)) * float(std::exp(-rt / 0.045));
+                drum += (snTone * 0.14f + snNoise * 0.28f) * buildGain * float(saturate((len - rt) / 0.008));
+            }
+        } else if (!isBreak) {
+            // Kick: where it falls in the bar, in beats (syncopated in the climax and the half-time parts)
+            static constexpr double kFour[] = {0, 1, 2, 3}, kGhost[] = {0, 1, 2, 3, 3.75}, kHalf[] = {0, 2.5},
+                                    kFast[] = {0, 1.25, 2, 3.25, 3.5};
+            const double* hits = kFour;
+            int count = 4;
+            double window = 0.20;
+            if (fastDub) hits = kFast, count = 5, window = 0.18;
+            else if (themeIdx == 7 || houseHalf) hits = kHalf, count = 2, window = 0.21;
+            else if (houseClimax) hits = kGhost, count = 5, window = 0.18;
+            const double beats = barPos / beatSec;
+            int hit = count - 1;
+            while (hit > 0 && beats < hits[hit]) --hit;
+            const double kt = (beats - hits[hit]) * beatSec;
+            const double len = std::min(window, ((hit + 1 < count ? hits[hit + 1] : 4.0) - hits[hit]) * beatSec);
+            if (kt < len) {
+                const double fSweep = (themeIdx >= 9) ? (145.0 * kt - 360.0 * kt * kt) : (165.0 * kt - 440.0 * kt * kt);
+                const float kBody = float(std::sin(kTau * std::max(fSweep, 38.0 * kt)) * std::exp(-kt / 0.068) * saturate(kt * 800.0));
+                const float kClick = follow(f[4], wn, kickLp_) * float(std::exp(-kt / 0.005)) * 0.30f;
+                drum += (kBody * 0.32f + kClick * 0.20f) * float(saturate((len - kt) / 0.012));
+            }
+            // Snare / Clap
+            const double snAt1 = halfTime ? (beatSec * 2.0) : beatSec;
+            const double snAt2 = halfTime ? 999.0 : (beatSec * 3.0);
+            for (double snAt : {snAt1, snAt2}) {
+                if ((dropFull || houseHalf) && barPos >= snAt && barPos < snAt + 0.26) {
+                    const double st = barPos - snAt;
+                    const float snTone = float(std::sin(kTau * (themeIdx == 7 ? 195.0 : 210.0) * st) * std::exp(-st / 0.040));
+                    const float snLp = follow(f[5], wn, themeIdx == 7 ? dubSnareLp_ : snareLp_);
+                    const float snNoise = (snLp - follow(f[6], snLp, snareHp_)) * float(std::exp(-st / (themeIdx == 7 ? 0.095 : 0.075)));
+                    drum += (snTone * 0.16f + snNoise * (themeIdx == 7 ? 0.34f : 0.22f)) * float(saturate((0.26 - st) / 0.03));
+                }
+            }
+            // Crisp hi-hat (16th-note disco drive in the house climax and the fast dubstep, offbeat open hat otherwise)
+            const bool rapidHat = fastDub || houseClimax;
+            const double hatPeriod = rapidHat ? (beatSec * 0.25) : beatSec;
+            const double hatT = std::fmod(barPos + beatSec * 0.5, hatPeriod);
+            if (!isIntro && !houseHalf && hatT < 0.08) {
+                const float hh = (wn - follow(f[7], wn, hatLp_)) * float(std::exp(-hatT / (rapidHat ? 0.018 : 0.032))) * (rapidHat ? 0.14f : 0.13f);
+                drum += hh * float(saturate((0.08 - hatT) / 0.008));
+            }
         }
-        int midi = activeChord[motifStep_ % 5] + 12;
-        if (rng_.range(0.0, 1.0) < 0.35) midi = kMotifNotes[rng_.rangeInt(0, 7)];
-        const double pan = 0.22 + 0.56 * ((motifStep_ % 4) / 3.0) + rng_.range(-0.08, 0.08);
-        const float vel = float(rng_.range(0.65, 1.0));
-        bells_.push_back({midiHz(midi), 0.0, std::clamp(pan, 0.15, 0.85), rng_.range(2.2, 3.6), vel});
-        motifStep_ += rng_.rangeInt(1, 2);
-        --motifLeft_;
-        nextBell_ = time_ + (motifLeft_ > 0 ? rng_.range(0.55, 1.15) : rng_.range(3.2, 6.8));
+
+        // 2) Bass / Wobble / Funk Slap-Bass
+        float bassL = 0.0f, bassR = 0.0f;
+        const double rootHz = midiHz(activeChord[0]);
+        const int step8th = int(barPos / (beatSec * 0.5)) % 8;
+        const int step16 = int(barPos / stepSec) % 16;
+        m.full += fullEase_ * ((dropFull ? 1.0f : 0.0f) - m.full);
+        if (themeIdx == 7) {
+            // 142 BPM dubstep LFO wobble Reese sub-bass (clean unclipped sub and high-passed mid growl)
+            const double wobRates[4] = {bpm / 60.0 * (fastDub ? 2.0 : 1.0),
+                                        bpm / 60.0 * (fastDub ? 4.0 : 2.0),
+                                        bpm / 60.0 * (fastDub ? 6.0 : 3.0),
+                                        bpm / 60.0 * (fastDub ? 3.0 : 1.5)};
+            const double wobHz = wobRates[(barIdx + int(barPos / beatSec)) % 4];
+            const double lfo = 0.5 + 0.5 * std::sin(kTau * turn(m.osc[0], wobHz));
+            const double b1 = 2.0 * turn(m.osc[1], rootHz * 2.0) - 1.0;
+            const double b2 = 2.0 * turn(m.osc[2], rootHz * 2.012) - 1.0;
+            const double sub = turn(m.osc[3], rootHz);
+            const double fmGrowl = std::sin(kTau * 2.0 * sub + 2.4 * lfo * std::sin(kTau * 4.0 * sub));
+            const float rawMid = float((b1 + b2) * 0.28 + fmGrowl * 0.30 * (0.2 + 0.8 * m.full));
+            const float midLp = lowpass(f[8], rawMid, 160.0 + 1650.0 * lfo * lfo, dt_);
+            const float midHp = midLp - follow(f[9], midLp, subHp_);   // keep the sub band clean
+            const float cleanSub = float(std::sin(kTau * sub)) * 0.19f;
+            const float outB = (std::tanh(midHp * 1.15f) * 0.16f + cleanSub) * (0.45f + 0.55f * m.full) * float(scCurve);
+            bassL = outB; bassR = outB;
+        } else if (themeIdx == 6 || themeIdx == 8) {
+            // Rolling 16th-note acid and industrial techno bassline
+            const double st = std::fmod(barPos, stepSec);
+            const int oct = (step16 % 4 == 2 || step16 == 15) ? 12 : 0;
+            const double bHz = midiHz(activeChord[step16 % 4 == 3 ? 1 : 0] + oct);
+            const double phase = turn(m.osc[0], bHz);
+            const double saw = 2.0 * phase - 1.0;
+            const double sq = (phase < 0.5) ? 1.0 : -1.0;
+            const double acidCut = 220.0 + (1650.0 + 900.0 * std::sin(kTau * 0.08 * now)) * std::exp(-st / 0.055);
+            const double env = std::exp(-st / 0.11) * saturate(st / 0.002) * saturate((stepSec - st) / 0.004);
+            const float bSig = lowpass(f[8], float(saw * 0.65 + sq * 0.35), acidCut, dt_) * float(env);
+            const float outB = std::tanh(bSig * 1.6f) * 0.22f * float(scCurve);
+            bassL = outB; bassR = outB;
+        } else {
+            // 9, 10, 11: funky house slap bass and disco filter strings
+            const double st = std::fmod(barPos, beatSec * 0.5);
+            static constexpr int funk[3][8] = {{0, 12, 0, 7, 0, 12, 10, 7}, {0, 0, 12, 10, 0, 7, 0, 12}, {0, 12, 7, 12, 0, 12, 10, 12}};
+            const double bHz = midiHz(activeChord[0] + funk[themeIdx - 9][step8th]);
+            const double env = std::exp(-st / 0.16) * saturate(st * 450.0) * saturate((beatSec * 0.5 - st) / 0.004);
+            const double p = kTau * turn(m.osc[0], bHz);
+            const double slap = std::sin(p) * 0.70 +
+                                std::sin(2.0 * p) * 0.38 * std::exp(-st / 0.05) +
+                                std::sin(3.0 * p) * 0.18 * std::exp(-st / 0.03);
+            const float outB = float(slap * env) * 0.24f * float(scCurve);
+            bassL = outB; bassR = outB;
+
+            // Sidechained sweeping disco-filter chord stabs
+            const double sweep = 360.0 + 2100.0 * std::pow(0.5 + 0.5 * std::sin(kTau * (1.0 / (barSec * 4.0)) * now), 1.6);
+            float strL = 0, strR = 0;
+            for (int n = 1; n < 5; ++n) {
+                const double hz = midiHz(activeChord[n] + 12);
+                const double s1 = 2.0 * turn(m.osc[n], hz) - 1.0;
+                const double s2 = 2.0 * turn(m.osc[n + 4], hz * 1.005) - 1.0;
+                strL += float(s1 * 0.12); strR += float(s2 * 0.12);
+            }
+            const float k = onePole(sweep, dt_);
+            bassL += follow(f[10], strL, k) * float(scCurve) * 0.42f;
+            bassR += follow(f[11], strR, k) * float(scCurve) * 0.42f;
+        }
+
+        // 3) Lead hook (running 16ths, vowel riff, disco arpeggio, techno stabs)
+        if (now >= m.nextArp) {
+            const int step = m.arpStep % 16;
+            if (themeIdx == 9) {
+                // A church bell in the intro, then a line that climbs through the chord, answering itself
+                // a third higher every other bar.
+                if (isIntro) {
+                    if (step == 0) m.bells.push_back({midiHz(activeChord[0] + 24), 0.0, 0.5, 2.8, 0.95f, 2});
+                } else {
+                    static constexpr int ladder[16] = {0, 3, 2, -1, 5, 4, -1, 6, 3, 1, 4, -1, 7, -1, 5, 2};
+                    if (ladder[step] >= 0) {
+                        const int rung = ladder[step] + ((m.arpStep / 16) % 2 == 1 ? 2 : 0);
+                        const int midi = activeChord[1 + rung % 4] + 12 * (1 + rung / 4);
+                        m.bells.push_back({midiHz(midi), 0.0, 0.35 + 0.30 * ((m.arpStep % 5) / 4.0), 0.13, 0.92f, 4});
+                    }
+                }
+            } else if (themeIdx == 10) {
+                // Syncopated vowel-formant riff
+                static constexpr int degree[16] = {0, 2, -1, -1, 4, -1, 3, 2, -1, 5, -1, -1, 4, 6, 3, -1};
+                if (degree[step] >= 0) {
+                    const int midi = th.scale[(degree[step] + (barIdx / 2) % 3) % 8] + (step == 0 ? 12 : 0);
+                    m.bells.push_back({midiHz(midi), 0.0, 0.30 + 0.40 * ((m.arpStep % 3) / 2.0), 0.16, 0.95f, 6});
+                }
+            } else if (themeIdx == 11) {
+                // Sparkling plucked disco arpeggio in dotted eighths over the chord
+                static constexpr int mask[16] = {1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0};
+                if (mask[step]) {
+                    static constexpr int contour[7] = {2, 4, 1, 3, 4, 2, 3};
+                    const int midi = activeChord[contour[(m.arpStep / 3) % 7]] + 12;
+                    m.bells.push_back({midiHz(midi), 0.0, 0.28 + 0.44 * ((m.arpStep % 7) / 6.0), 0.28, 0.88f, 1});
+                }
+            } else if (themeIdx == 6 || themeIdx == 8) {
+                // Dark and industrial techno synth stabs and rave arpeggios
+                if (dropFull && (m.arpStep % 4 == 0 || m.arpStep % 16 == 6 || m.arpStep % 16 == 14)) {
+                    const int midi = th.scale[(m.arpStep / 2 + barIdx) % 8] + 12;
+                    m.bells.push_back({midiHz(midi), 0.0, 0.25 + 0.50 * ((m.arpStep % 3) / 2.0), 0.22, 0.85f, 4});
+                }
+            } else {
+                // Dubstep: eerie high metallic chimes in the half-time parts, rapid synth stabs in the fast ones
+                if (fastDub && (m.arpStep % 2 == 0 || m.arpStep % 8 == 3)) {
+                    const int midi = th.scale[(barIdx * 2 + m.arpStep) % 8] + (m.arpStep % 4 == 0 ? 12 : 0);
+                    m.bells.push_back({midiHz(midi), 0.0, 0.25 + 0.50 * ((m.arpStep % 4) / 3.0), 0.16, 0.85f, 4});
+                } else if (!fastDub && m.arpStep % 8 == 0) {
+                    const int midi = th.scale[(barIdx + m.arpStep / 8) % 8] + 12;
+                    m.bells.push_back({midiHz(midi), 0.0, 0.22 + 0.56 * ((m.arpStep / 8) % 2), 0.75, 0.72f, 2});
+                }
+            }
+            ++m.arpStep;
+            m.nextArp += stepSec;
+        }
+
+        float leadL = 0.0f, leadR = 0.0f;
+        for (Bell& b : m.bells) {
+            const double t = b.time;
+            double tone = 0.0;
+            if (b.kind == 6) {
+                // Vowel-formant riff: a buzzing tone shaped as by a mouth that opens and closes
+                const double atk = saturate(t * 360.0);
+                const double env = std::exp(-t / b.dur) * atk;
+                const double f = b.freq;
+                const double vowel = 0.5 + 0.5 * std::sin(kTau * 6.0 * t + b.pan * 4.0);
+                tone = (std::sin(kTau * f * t) * 0.45 +
+                        std::sin(kTau * f * 2.0 * t) * (0.45 + 0.25 * vowel) +
+                        std::sin(kTau * f * 3.0 * t) * (0.35 - 0.15 * vowel) +
+                        std::sin(kTau * f * 5.0 * t) * 0.22 * vowel) * env * 0.90;
+            } else if (b.kind == 4) {
+                // Bright electric guitar or acid synth note
+                const double atk = saturate(t * 500.0);
+                const double env = std::exp(-t / b.dur) * atk;
+                const double fEnv = std::exp(-t / (b.dur * 0.55));
+                tone = std::tanh((std::sin(kTau * b.freq * t) * 0.8 +
+                                  std::sin(kTau * b.freq * 2.0 * t) * 0.65 * fEnv +
+                                  std::sin(kTau * b.freq * 3.0 * t) * 0.45 * fEnv +
+                                  std::sin(kTau * b.freq * 4.0 * t) * 0.25 * fEnv * fEnv) * 1.35) * env * 0.75;
+            } else if (b.kind == 2) {
+                // Church bell / metallic dubstep chime
+                const double atk = saturate(t * 200.0);
+                tone = (std::sin(kTau * b.freq * 0.5 * t) * std::exp(-t / (b.dur * 1.2)) * 0.6 +
+                        std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) * 0.5 +
+                        std::sin(kTau * b.freq * 2.756 * t) * std::exp(-t / (b.dur * 0.4)) * 0.3) * atk * 0.8;
+            } else {
+                // Funky plucked string
+                const double atk = saturate(t * 420.0);
+                tone = (std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) +
+                        0.45 * std::sin(kTau * b.freq * 2.0 * t) * std::exp(-t / (b.dur * 0.35)) +
+                        0.22 * std::sin(kTau * b.freq * 3.0 * t) * std::exp(-t / 0.10)) * atk * 0.85;
+            }
+            tone *= b.vel * noteTail(b.time, noteLife(b.dur, 4.0));
+            leadL += float(tone * (1.0 - b.pan));
+            leadR += float(tone * b.pan);
+            b.time += dt_;
+        }
+        std::erase_if(m.bells, [](const Bell& b) { return b.time > noteLife(b.dur, 4.0); });
+        if (m.bells.size() > 28) m.bells.erase(m.bells.begin());
+
+        const float echoL = m.delayL[m.delayPos % m.delayL.size()], echoR = m.delayR[m.delayPos % m.delayR.size()];
+        const float dampL = follow(f[0], echoL, brightDamp_);
+        const float dampR = follow(f[1], echoR, brightDamp_);
+        m.delayL[m.delayPos % m.delayL.size()] = leadL * 0.14f + dampR * 0.42f;
+        m.delayR[m.delayPos % m.delayR.size()] = leadR * 0.14f + dampL * 0.42f;
+        ++m.delayPos;
+        left = follow(f[2], drum + bassL + leadL * 0.18f + dampL * 0.40f, brightOut_) * kGain[themeIdx];
+        right = follow(f[3], drum + bassR + leadR * 0.18f + dampR * 0.40f, brightOut_) * kGain[themeIdx];
+        return;
     }
-    float bellL = 0, bellR = 0;
-    for (Bell& bell : bells_) {
-        const double t = bell.time;
-        // Soft felt-hammer attack (12 ms) + warm piano/celesta harmonic decay.
-        const double atk = saturate(t * 95.0);
-        const double env1 = std::exp(-t / bell.dur) * atk;
-        const double env2 = std::exp(-t / (bell.dur * 0.38)) * atk;
-        const double env3 = std::exp(-t / 0.18) * atk;
-        const double tone = (std::sin(kTau * bell.freq * t) * env1 +
-                             0.28 * std::sin(kTau * bell.freq * 2.0 * t + 0.2) * env2 +
-                             0.10 * std::sin(kTau * bell.freq * 3.0 * t + 0.7) * env3) *
-                            bell.vel;
-        bellL += float(tone * (1.0 - bell.pan));
-        bellR += float(tone * bell.pan);
-        bell.time += dt_;
+
+    const double position = now / th.chordSec;
+    const int index = int(position);
+    const double within = (position - index) * th.chordSec;
+    const double fade = saturate((within - (th.chordSec - th.chordFade)) / th.chordFade);
+    const int* activeChord = th.chords[index % 8];
+
+    float bedL = 0, bedR = 0;
+    for (int layer = 0; layer < 2; ++layer) {
+        const int* chord = th.chords[(index + layer) % 8];
+        const double level = (layer == 0 ? std::cos(fade * kPi / 2) : std::sin(fade * kPi / 2)) * arc;
+        if (level < 1e-4) continue;
+        const double subHz = midiHz(chord[0] - 12);
+
+        if (themeIdx == 0) {
+            // 0: Cathedral Pipe Organ (rich drawbar harmonics: 16', 8', 4', 2-2/3', 2')
+            const double sub = std::sin(kTau * subHz * now) * 0.45 * level;
+            bedL += float(sub * 0.5); bedR += float(sub * 0.5);
+            for (int n = 0; n < 5; ++n) {
+                const double hz = midiHz(chord[n]);
+                const double pA = kTau * hz * now, pB = kTau * hz * 1.0022 * now + n * 0.7;
+                const double org = (std::sin(pA) * 0.50 + std::sin(2.0 * pA) * 0.30 +
+                                    std::sin(3.0 * pA) * 0.16 + std::sin(4.0 * pA) * 0.10 +
+                                    std::sin(pB) * 0.35) * (0.72 + 0.28 * std::sin(kTau * 0.04 * now + n));
+                const double w = level / (1.0 + n * 0.40);
+                const double pan = 0.5 + 0.34 * std::sin(n * 2.1);
+                bedL += float(org * (1.0 - pan) * w * 0.36);
+                bedR += float(org * pan * w * 0.36);
+            }
+        } else if (themeIdx == 1) {
+            // 1: Frontier Pulse — Warm sleek poly-pad underneath a driving 108 BPM bass arp
+            const double pulse = 0.75 + 0.25 * std::sin(kTau * (108.0 / 60.0) * now);
+            for (int n = 1; n < 5; ++n) {
+                const double hz = midiHz(chord[n]);
+                const double sawA = 2.0 * (hz * now - std::floor(hz * now)) - 1.0;
+                const double sawB = 2.0 * (hz * 1.005 * now - std::floor(hz * 1.005 * now)) - 1.0;
+                const double w = level * pulse / (1.4 + n * 0.45);
+                const double pan = 0.5 + 0.38 * std::sin(n * 1.9);
+                bedL += float((sawA * (1.0 - pan) + sawB * pan * 0.3) * w * 0.24);
+                bedR += float((sawB * pan + sawA * (1.0 - pan) * 0.3) * w * 0.24);
+            }
+        } else if (themeIdx == 2) {
+            // 2: Basalt Cathedral — Deep bowed Cello/Contrabass drone (rich saw vibrato + breathy air)
+            const double turns1 = vibrato(midiHz(chord[0]), 0.0045, 4.6, 0.0, now);
+            const double turns2 = vibrato(midiHz(chord[1]), 0.0038, 4.1, 1.2, now);
+            const double bow = 0.70 + 0.30 * std::sin(kTau * 0.09 * now);
+            const double saw1 = 2.0 * (turns1 - std::floor(turns1)) - 1.0;
+            const double saw2 = 2.0 * (turns2 - std::floor(turns2)) - 1.0;
+            const double sub = std::sin(kTau * subHz * now) * 0.50;
+            bedL += float((saw1 * 0.55 + saw2 * 0.30 + sub) * bow * level * 0.42);
+            bedR += float((saw1 * 0.45 + saw2 * 0.40 + sub) * bow * level * 0.42);
+        } else if (themeIdx == 3) {
+            // 3: Campfire and Stars — warm electric piano chords with gentle 3.8 Hz stereo tremolo
+            const double tremL = 0.72 + 0.28 * std::sin(kTau * 3.8 * now);
+            const double tremR = 0.72 - 0.28 * std::sin(kTau * 3.8 * now);
+            for (int n = 0; n < 5; ++n) {
+                const double hz = midiHz(chord[n] + (n == 0 ? 12 : 0));
+                const double keys = std::sin(kTau * hz * now) * 0.78 + std::sin(kTau * hz * 2.0 * now) * 0.14;
+                const double w = level / (1.2 + n * 0.35);
+                bedL += float(keys * tremL * w * 0.26);
+                bedR += float(keys * tremR * w * 0.26);
+            }
+        } else if (themeIdx == 4) {
+            // 4: Orbital Metropolis — synth brass swells (lush detuned saw chorus and swell)
+            const double swell = 0.45 + 0.55 * std::pow(0.5 + 0.5 * std::sin(kTau * (1.0 / th.chordSec) * within - kPi * 0.5), 1.4);
+            const double sub = std::sin(kTau * subHz * now) * 0.48 * level;
+            bedL += float(sub * 0.5); bedR += float(sub * 0.5);
+            for (int n = 0; n < 5; ++n) {
+                const double turns = vibrato(midiHz(chord[n]), 0.003, 5.2, n, now);
+                const double s1 = 2.0 * (turns - std::floor(turns)) - 1.0;
+                const double s2 = 2.0 * (turns * 1.0065 - std::floor(turns * 1.0065)) - 1.0;
+                const double w = level * swell / (1.1 + n * 0.35);
+                const double pan = 0.5 + 0.36 * std::sin(n * 2.4);
+                bedL += float((s1 * (1.0 - pan) + s2 * pan * 0.4) * w * 0.30);
+                bedR += float((s2 * pan + s1 * (1.0 - pan) * 0.4) * w * 0.30);
+            }
+        } else {
+            // 5: Into the Abyss — Ethereal Formant Cosmic Choir + High Violin Harmonics
+            const double sub = std::sin(kTau * subHz * now) * 0.52 * level * (0.7 + 0.3 * std::sin(kTau * 0.35 * now));
+            bedL += float(sub * 0.5); bedR += float(sub * 0.5);
+            for (int n = 0; n < 5; ++n) {
+                const double hz = midiHz(chord[n] + (n >= 3 ? 12 : 0));
+                const double p = kTau * vibrato(hz, 0.0055, 4.8 + 0.4 * n, n, now);
+                // Odd-rich choir/string timbre
+                const double vox = std::sin(p) * 0.55 + std::sin(2.0 * p) * 0.25 + std::sin(3.0 * p) * 0.22 + std::sin(5.0 * p) * 0.10;
+                const double w = level / (1.1 + n * 0.32);
+                const double pan = 0.5 + 0.40 * std::sin(n * 2.5 + 0.6);
+                bedL += float(vox * (1.0 - pan) * w * 0.34);
+                bedR += float(vox * pan * w * 0.34);
+            }
+        }
     }
-    std::erase_if(bells_, [](const Bell& b) { return b.time > 9.0; });
+
+    // Theme-specific bed filtering (formant/cello/brass/organ/pad character)
+    double bedCut = th.baseCut + th.cutRange * std::sin(kTau * 0.025 * now + themeIdx);
+    if (themeIdx == 2) bedCut = 520.0 + 260.0 * std::sin(kTau * 0.07 * now);           // Warm dark cello body
+    if (themeIdx == 4) bedCut = 620.0 + 1150.0 * std::pow(0.5 + 0.5 * std::sin(kTau * (1.0 / th.chordSec) * within - kPi * 0.5), 1.6);  // the brass filter blooms
+    if (themeIdx == 5) bedCut = 780.0 + 340.0 * std::sin(kTau * 0.04 * now);           // Choir vowel warmth
+    const float bedK = onePole(bedCut, dt_);
+    bedL = follow(f[12], bedL, bedK);
+    bedR = follow(f[13], bedR, bedK);
+    if (themeIdx == 2) {
+        // Add whispery cavern air-flute breath on Basalt Cathedral
+        const float high = follow(f[4], noise(), airLp_);
+        const float air = high - follow(f[5], noise(), airHp_);
+        const float windSw = float(0.5 + 0.5 * std::sin(kTau * 0.08 * now)) * 0.035f;
+        bedL += air * windSw; bedR += air * windSw * 0.85f;
+    }
+
+    // Rhythmic accompaniment layer (makes Themes 1, 3, 4, 5 rhythmically distinct!)
+    float rhythmL = 0, rhythmR = 0;
+    if (themeIdx == 1) {
+        // 108 BPM 8th-note driving analog bass arpeggiator + soft heartbeat kick
+        constexpr double stepSec = 60.0 / 108.0 / 2.0;   // 8th note (~0.2778s)
+        if (now >= m.nextArp) {
+            const int arpPattern[8] = {0, 1, 2, 1, 0, 2, 3, 1};
+            const int midi = activeChord[arpPattern[m.arpStep % 8]];
+            const float accent = (m.arpStep % 4 == 0) ? 1.0f : 0.68f;
+            m.bells.push_back({midiHz(midi), 0.0, 0.5 + 0.18 * std::sin(m.arpStep * 1.1), 0.24, accent * 0.85f, 4});
+            ++m.arpStep;
+            m.nextArp += stepSec;
+        }
+        // Soft sub-kick pulse on every beat (quarter note)
+        const double beatT = std::fmod(now, 60.0 / 108.0);
+        if (beatT < 0.14) {
+            const float kick = float(std::sin(kTau * (85.0 * beatT - 220.0 * beatT * beatT)) * std::exp(-beatT / 0.045) * saturate(beatT * 400.0) * saturate((0.14 - beatT) / 0.02)) * 0.09f * float(arc);
+            rhythmL += kick; rhythmR += kick;
+        }
+    } else if (themeIdx == 3) {
+        // 3/4 acoustic harp / guitar waltz fingerpicking (~88 BPM)
+        constexpr double stepSec = 60.0 / 88.0 / 2.0;
+        if (now >= m.nextArp) {
+            const int waltz[6] = {0, 2, 3, 4, 3, 2};
+            const int midi = activeChord[waltz[m.arpStep % 6]] + 12;
+            const float accent = (m.arpStep % 6 == 0) ? 0.95f : 0.65f;
+            m.bells.push_back({midiHz(midi), 0.0, 0.35 + 0.30 * ((m.arpStep % 6) / 5.0), 1.45, accent * 0.78f, 1});
+            ++m.arpStep;
+            m.nextArp += stepSec;
+        }
+    } else if (themeIdx == 4) {
+        // Sleek glass-marimba syncopated sci-fi city pulse (~96 BPM)
+        constexpr double stepSec = 60.0 / 96.0 / 2.0;
+        if (now >= m.nextArp) {
+            if (m.arpStep % 4 != 3) {   // syncopated groove
+                const int pat[6] = {2, 4, 3, 1, 4, 2};
+                const int midi = activeChord[pat[m.arpStep % 6]] + 12;
+                m.bells.push_back({midiHz(midi), 0.0, 0.25 + 0.50 * ((m.arpStep % 3) / 2.0), 0.55, 0.72f, 3});
+            }
+            ++m.arpStep;
+            m.nextArp += stepSec;
+        }
+    } else if (themeIdx == 5) {
+        // Deep-space hypnotic sonar heartbeat every 2.4s
+        const double pulseT = std::fmod(now, 2.4);
+        if (pulseT < 0.35) {
+            const float thump = float(std::sin(kTau * 44.0 * pulseT) * std::exp(-pulseT / 0.11) * saturate(pulseT * 120.0) * saturate((0.35 - pulseT) / 0.05)) * 0.11f;
+            rhythmL += thump; rhythmR += thump;
+        }
+    }
+
+    // Lead / Melodic voice triggering (distinct instrument `kind` per theme!)
+    if (now >= m.nextBell) {
+        if (m.motifLeft <= 0) {
+            m.motifLeft = (themeIdx == 2 || themeIdx == 5) ? m.rng.rangeInt(1, 3) : m.rng.rangeInt(2, 5);
+            m.motifStep = m.rng.rangeInt(0, 4);
+        }
+        int midi = activeChord[m.motifStep % 5] + 12;
+        if (m.rng.range(0.0, 1.0) < 0.48) midi = th.scale[m.rng.rangeInt(0, 7)];
+        const double pan = 0.22 + 0.56 * ((m.motifStep % 4) / 3.0) + m.rng.range(-0.08, 0.08);
+        const float vel = float(m.rng.range(0.65, 1.0) * (0.78 + 0.28 * std::sin(kPi * arcPhase)));
+        const int kindMap[6] = {0, 4, 2, 5, 3, 5};   // piano, synth lead, bronze bowl, warm flute, glass marimba, ethereal flute
+        m.bells.push_back({midiHz(midi), 0.0, std::clamp(pan, 0.15, 0.85), th.bellDur * m.rng.range(0.85, 1.25), vel, kindMap[themeIdx]});
+        m.motifStep += m.rng.rangeInt(1, 2);
+        --m.motifLeft;
+        m.nextBell = now + (m.motifLeft > 0 ? m.rng.range(th.arpStepMin, th.arpStepMax)
+                                            : m.rng.range(th.motifGapMin, th.motifGapMax));
+    }
+
+    float leadL = 0, leadR = 0;
+    for (Bell& b : m.bells) {
+        const double t = b.time;
+        double tone = 0.0;
+        if (b.kind == 0) {
+            // Felt Piano: soft 10ms hammer + warm decay
+            const double atk = saturate(t * 95.0);
+            tone = (std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) +
+                    0.28 * std::sin(kTau * b.freq * 2.0 * t + 0.2) * std::exp(-t / (b.dur * 0.38)) +
+                    0.10 * std::sin(kTau * b.freq * 3.0 * t + 0.7) * std::exp(-t / 0.18)) * atk;
+        } else if (b.kind == 1) {
+            // Plucked Acoustic Harp / Guitar: bright crisp pluck decaying to warm fundamental
+            const double atk = saturate(t * 320.0);
+            tone = (std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) +
+                    0.45 * std::sin(kTau * b.freq * 2.0 * t) * std::exp(-t / (b.dur * 0.32)) +
+                    0.25 * std::sin(kTau * b.freq * 3.0 * t) * std::exp(-t / 0.14) +
+                    0.12 * std::sin(kTau * b.freq * 4.0 * t) * std::exp(-t / 0.06)) * atk * 0.85;
+        } else if (b.kind == 2) {
+            // Struck Bronze Bowl / Cathedral Bell: lush inharmonic metallic shimmer
+            const double atk = saturate(t * 140.0);
+            tone = (std::sin(kTau * b.freq * 0.5 * t) * std::exp(-t / (b.dur * 1.4)) * 0.65 +
+                    std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) * 0.50 +
+                    std::sin(kTau * b.freq * 2.756 * t + 0.4) * std::exp(-t / (b.dur * 0.45)) * 0.28 +
+                    std::sin(kTau * b.freq * 5.404 * t + 1.1) * std::exp(-t / 0.35) * 0.10) * atk * 0.75;
+        } else if (b.kind == 3) {
+            // Crystalline Glass Marimba: pure wooden-glass percussive resonance
+            const double atk = saturate(t * 400.0);
+            tone = (std::sin(kTau * b.freq * t) * std::exp(-t / b.dur) +
+                    0.22 * std::sin(kTau * b.freq * 4.0 * t) * std::exp(-t / 0.08)) * atk * 0.85;
+        } else if (b.kind == 4) {
+            // Analog bass or lead pluck: punchy filter-snapped saw/square blend
+            const double atk = saturate(t * 280.0);
+            const double env = std::exp(-t / b.dur) * atk;
+            const double fEnv = std::exp(-t / (b.dur * 0.32));
+            tone = (std::sin(kTau * b.freq * t) * 0.65 +
+                    std::sin(kTau * b.freq * 2.0 * t) * 0.38 * fEnv +
+                    std::sin(kTau * b.freq * 3.0 * t) * 0.22 * fEnv * fEnv) * env * 0.85;
+        } else {
+            // Warm Ethereal Flute / Solo String: slow expressive swell + gentle vibrato
+            const double turns = vibrato(b.freq, 0.006, 5.2, 0.0, t);
+            const double env = saturate(t / 0.28) * std::exp(-std::max(t - 0.35, 0.0) / (b.dur * 0.85));
+            tone = (std::sin(kTau * turns) * 0.78 +
+                    0.18 * std::sin(kTau * 2.0 * turns) * 0.5) * env * 0.80;
+        }
+        tone *= b.vel * noteTail(b.time, noteLife(b.dur, 9.5));
+        leadL += float(tone * (1.0 - b.pan));
+        leadR += float(tone * b.pan);
+        b.time += dt_;
+    }
+    std::erase_if(m.bells, [](const Bell& b) { return b.time > noteLife(b.dur, 9.5); });
+    if (m.bells.size() > 28) m.bells.erase(m.bells.begin());
 
     // Lush stereo ping-pong delay with warm high-frequency damping.
-    const float echoL = delayL_[delayPos_ % delayL_.size()], echoR = delayR_[delayPos_ % delayR_.size()];
-    const float dampL = lowpass(filter_[17], echoL, 1900.0, dt_);
-    const float dampR = lowpass(filter_[18], echoR, 1900.0, dt_);
-    const float dryL = padL * 0.105f + bellL * 0.058f;
-    const float dryR = padR * 0.105f + bellR * 0.058f;
-    delayL_[delayPos_ % delayL_.size()] = dryL * 0.58f + dampR * 0.56f;
-    delayR_[delayPos_ % delayR_.size()] = dryR * 0.58f + dampL * 0.56f;
-    ++delayPos_;
-    left = lowpass(filter_[8], dryL + dampL * 0.78f, 2800.0, dt_);
-    right = lowpass(filter_[9], dryR + dampR * 0.78f, 2800.0, dt_);
+    const float echoL = m.delayL[m.delayPos % m.delayL.size()], echoR = m.delayR[m.delayPos % m.delayR.size()];
+    const float dampL = follow(f[0], echoL, warmDamp_);
+    const float dampR = follow(f[1], echoR, warmDamp_);
+    const float dryL = bedL * 0.115f + leadL * 0.068f + rhythmL;
+    const float dryR = bedR * 0.115f + leadR * 0.068f + rhythmR;
+    m.delayL[m.delayPos % m.delayL.size()] = (bedL * 0.06f + leadL * 0.065f) + dampR * 0.54f;
+    m.delayR[m.delayPos % m.delayR.size()] = (bedR * 0.06f + leadR * 0.065f) + dampL * 0.54f;
+    ++m.delayPos;
+    left = follow(f[2], dryL + dampL * 0.72f, warmOut_) * kGain[themeIdx];
+    right = follow(f[3], dryR + dampR * 0.72f, warmOut_) * kGain[themeIdx];
 }
 
 void Synth::render(float* out, int frames) {

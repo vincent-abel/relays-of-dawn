@@ -3,6 +3,7 @@
 // short effects. No audio files, and no dependency: render() fills a buffer, whoever owns the sound
 // card plays it.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -45,11 +46,20 @@ struct HeardAt {
 constexpr double kEarsDelayS = 0.00066;   // a sound straight from one side reaches the other ear this much later
 HeardAt heardAt(double right, double up, double ahead, double refM, double rangeM);
 
+// The pieces of music: 0..5 are calm (exploration, orbit, old worlds), 6..11 electronic and driving
+// (great cities, fast flight, hyperspace).
+constexpr int kMusicThemes = 12;
+constexpr int kMusicCycle = -1;           // the calm ones, one after the other
+const char* musicThemeName(int theme);    // as shown to the player; "" outside 0..kMusicThemes-1
+
 class Synth {
 public:
     explicit Synth(uint64_t seed, int sampleRate = 48000);
 
     void setState(const AudioState& state);
+    // Which piece plays: 0..kMusicThemes-1 holds one, kMusicCycle goes through the calm ones. May be
+    // called every frame: asking again for the piece that plays changes nothing.
+    void setMusicTheme(int theme);
     void trigger(Sound sound, float level = 1);
     // The same at a pitch of its own: 1 as usual, higher for a startled call.
     void trigger(Sound sound, float level, float pitch);
@@ -60,6 +70,7 @@ public:
     int sampleRate() const { return rate_; }
 
 private:
+    friend struct SynthProbe;             // of the tests: lets them hear the far end of a piece
     // The air that water closes over rings as small bubbles, each a note that rises a little and dies
     // within some hundredths of a second; what is heard of a splash is a crowd of them, no two alike.
     struct Bubble {
@@ -94,28 +105,54 @@ private:
     struct Bell {
         double freq, time, pan, dur;
         float vel;
+        int kind;    // 0=piano, 1=pluck/harp, 2=bronze bowl, 3=glass marimba, 4=synth lead, 5=flute/choir
     };
     static Voice voice(Sound sound, float pan, float pitch, float level, float dull);
     float noise();
+    // All that one piece of music remembers. There are two, so that one can fade out while the next
+    // one fades in; each piece has its own clock and starts from its beginning.
+    struct Music {
+        int theme = 0;
+        double time = 0, nextBell = 0, nextArp = 0;
+        int motifLeft = 0, motifStep = 0, arpStep = 0;
+        int pass = 0;                  // how many times it has gone round its loop
+        std::vector<Bell> bells;
+        Rng rng{0};
+        uint32_t noise = 1;
+        std::vector<float> delayL, delayR;
+        size_t delayPos = 0;
+        float filter[16] = {};         // one-pole filter memories
+        double osc[12] = {};           // turns of the oscillators whose note changes while they sound
+        float full = 0;                // eases the bass between the drop and the quieter parts
+    };
     float oneShot(Voice& v, bool& alive);
     void music(float& left, float& right);
+    void playMusic(Music& m, float& left, float& right);
+    void startMusic(Music& m, int theme);
+    void seekMusic(double seconds);       // moves the piece that is coming or playing along its own clock
+    static double loopSeconds(int theme);
 
     const int rate_;
     const double dt_;
     std::mutex mutex_;
     AudioState target_, state_;
     std::vector<Voice> voices_;
-    std::vector<Bell> bells_;
     Rng rng_;
     uint32_t noiseState_ = 0x12345678u;
-    double time_ = 0, nextBell_ = 2.2;
-    int motifLeft_ = 0, motifStep_ = 0;
-    double phase_[20] = {};          // oscillators of the continuous sounds
-    float filter_[20] = {};          // one-pole filter memories
+    double time_ = 0;
+    uint64_t seed_ = 0;
+    std::atomic<int> wanted_{kMusicCycle};   // set by the game, followed by the audio thread
+    Music music_[2];
+    int current_ = 0;                 // the piece that is coming or playing; the other one is leaving
+    int cycleTheme_ = 0;              // the calm piece the cycle has got to
+    double fade_ = 1;                 // 0 .. 1, how far the change from the other piece has gone
+    bool musicStarted_ = false;
+    float brightDamp_ = 0, brightOut_ = 0, warmDamp_ = 0, warmOut_ = 0, kickLp_ = 0, rollLp_ = 0, rollHp_ = 0, hatLp_ = 0,
+          snareLp_ = 0, dubSnareLp_ = 0, snareHp_ = 0, subHp_ = 0, airLp_ = 0, airHp_ = 0, fullEase_ = 0;   // of the music's fixed filters
+    double phase_[24] = {};          // oscillators of the continuous sounds
+    float filter_[28] = {};          // one-pole filter memories
     Bubbles lapBubbles_, deepBubbles_;
     float muffle_[4] = {};           // those of the water over the ears, two for each side
-    std::vector<float> delayL_, delayR_;
-    size_t delayPos_ = 0;
     // The echo of the walls round the listener (Schroeder's reverberator): a first reflection, four
     // combs that ring for under a second, two all-passes that diffuse them.
     struct Line {

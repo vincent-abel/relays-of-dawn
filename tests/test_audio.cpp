@@ -1,11 +1,23 @@
 // The synthesiser must stay within range, stay finite, be audible and be repeatable.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 #include "audio/synth.h"
 
 using namespace wx;
+
+namespace wx {
+// Looks into the music, to hear the far end of a piece without playing all that comes before it.
+struct SynthProbe {
+    static void seek(Synth& s, double seconds) { s.seekMusic(seconds); }
+    static int theme(const Synth& s) { return s.music_[s.current_].theme; }
+    static int pass(const Synth& s) { return s.music_[s.current_].pass; }
+    static double length(int theme) { return Synth::loopSeconds(theme); }
+};
+}  // namespace wx
 
 static int failures = 0;
 #define CHECK(cond)                                                              \
@@ -39,7 +51,126 @@ static std::vector<float> renderSeconds(Synth& synth, double seconds) {
     return out;
 }
 
+// The largest step from one sample to the next, on either side.
+static double largestJump(const std::vector<float>& buf) {
+    double most = 0;
+    for (size_t i = 2; i < buf.size(); ++i) most = std::fmax(most, std::fabs(double(buf[i]) - buf[i - 2]));
+    return most;
+}
+
+// The rms of the quietest quarter of a second.
+static double quietest(const std::vector<float>& buf, int rate) {
+    const size_t window = size_t(rate / 4) * 2;
+    double least = 1e9;
+    for (size_t at = 0; at + window <= buf.size(); at += window)
+        least = std::fmin(least, measure(std::vector<float>(buf.begin() + long(at), buf.begin() + long(at + window))).rms);
+    return least;
+}
+
+static void append(std::vector<float>& to, const std::vector<float>& more) { to.insert(to.end(), more.begin(), more.end()); }
+
+static void testMusic() {
+    constexpr int kRate = 8000;        // enough to judge the music by, and quick
+    // Every piece: in range, and as loud as the others of its family, all along its loop. Its largest
+    // jump from one sample to the next is what changes and loops are judged by.
+    double own[kMusicThemes];
+    for (int theme = 0; theme < kMusicThemes; ++theme) {
+        Synth s(42, kRate);
+        s.setMusicTheme(theme);
+        std::vector<float> all = renderSeconds(s, 2.0);
+        for (int part = 1; part < 6; ++part) {
+            SynthProbe::seek(s, SynthProbe::length(theme) * part / 6.0);
+            append(all, renderSeconds(s, 2.0));
+        }
+        const Level l = measure(all);
+        const double db = 20.0 * std::log10(l.rms), wanted = theme < 6 ? -29.0 : -25.0;
+        std::printf("theme %2d %-22s %.1f dB, peak %.3f, loop %.0f s\n", theme, musicThemeName(theme), db, l.peak, SynthProbe::length(theme));
+        CHECK(l.finite && l.peak < 0.6 && std::fabs(db - wanted) < 2.5);
+        own[theme] = largestJump(all);
+    }
+
+    // Round the loop point: no click, no gap.
+    for (int theme = 0; theme < kMusicThemes; ++theme) {
+        Synth s(42, kRate);
+        s.setMusicTheme(theme);
+        renderSeconds(s, 0.1);
+        SynthProbe::seek(s, SynthProbe::length(theme) - 2.0);
+        renderSeconds(s, 0.5);       // the echoes fill
+        const auto round = renderSeconds(s, 3.0);
+        CHECK(SynthProbe::pass(s) == 1 && SynthProbe::theme(s) == theme);
+        CHECK(measure(round).finite && measure(round).peak < 0.6);
+        CHECK(largestJump(round) < 1.25 * own[theme] && quietest(round, kRate) > 0.008);
+    }
+
+    // A change of piece: no click and no silence, and the new one starts from its own beginning.
+    for (const auto& [from, to] : {std::pair{0, 6}, std::pair{7, 2}, std::pair{3, 4}, std::pair{9, 11}, std::pair{10, 1}, std::pair{5, 8}}) {
+        Synth s(42, kRate), fresh(42, kRate);
+        s.setMusicTheme(from);
+        fresh.setMusicTheme(to);
+        renderSeconds(s, 2.5);
+        s.setMusicTheme(to);
+        const auto change = renderSeconds(s, 5.0), alone = renderSeconds(fresh, 5.0);
+        CHECK(largestJump(change) < 1.25 * std::max(own[from], own[to]) && quietest(change, kRate) > 0.008);
+        CHECK(measure(change).finite && measure(change).peak < 0.6);
+        CHECK(std::equal(change.begin() + long(3.1 * kRate) * 2, change.end(), alone.begin() + long(3.1 * kRate) * 2));
+    }
+
+    // Changes of mind during a fade: the last one asked for is reached, without a click.
+    {
+        Synth s(42, kRate);
+        s.setMusicTheme(6);
+        std::vector<float> all = renderSeconds(s, 2.0);
+        for (int theme : {9, 6, 11, 0, 8}) {
+            s.setMusicTheme(theme);
+            append(all, renderSeconds(s, 0.7));
+        }
+        append(all, renderSeconds(s, 6.0));
+        CHECK(SynthProbe::theme(s) == 8);
+        CHECK(largestJump(all) < 1.25 * std::max({own[0], own[6], own[8], own[9], own[11]}) && quietest(all, kRate) > 0.008);
+    }
+
+    // Asking at every frame is the same as asking once; same seed, same sound.
+    {
+        auto script = [](bool everyFrame) {
+            Synth s(11, kRate);
+            std::vector<float> all;
+            for (int theme : {kMusicCycle, 7, 3, kMusicCycle}) {
+                s.setMusicTheme(theme);
+                for (int frame = 0; frame < 80; ++frame) {
+                    if (everyFrame) s.setMusicTheme(theme);
+                    append(all, renderSeconds(s, 0.02));
+                }
+            }
+            return all;
+        };
+        const auto once = script(false);
+        CHECK(once == script(true));
+        CHECK(once == script(false));
+    }
+
+    // The cycle goes through the calm pieces, one after the other, and comes back to them.
+    {
+        Synth s(42, kRate);
+        renderSeconds(s, 0.1);
+        for (int step = 0; step < 7; ++step) {
+            CHECK(SynthProbe::theme(s) == step % 6);
+            SynthProbe::seek(s, SynthProbe::length(step % 6) - 3.5);
+            const auto change = renderSeconds(s, 4.5);
+            CHECK(quietest(change, kRate) > 0.008);
+            renderSeconds(s, 3.0);
+        }
+        s.setMusicTheme(9);
+        renderSeconds(s, 3.5);
+        CHECK(SynthProbe::theme(s) == 9);
+        s.setMusicTheme(kMusicCycle);
+        renderSeconds(s, 3.5);
+        CHECK(SynthProbe::theme(s) == 1);
+    }
+}
+
 int main() {
+    testMusic();
+
     // Music alone: soft, never silent.
     Synth music(42);
     Level m = measure(renderSeconds(music, 30.0));
