@@ -2141,7 +2141,8 @@ def main():
     if extra:
         out_dir = os.path.abspath(extra[0])
     else:
-        out_dir = "assets/models"
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out_dir = os.path.join(repo_root, "assets", "models")
 
     os.makedirs(out_dir, exist_ok=True)
     print(f"Building all 12 Orbital Clean (Concept 1) AAA outpost prefabs -> {out_dir}")

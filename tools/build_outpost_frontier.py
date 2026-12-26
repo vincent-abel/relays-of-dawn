@@ -2204,12 +2204,8 @@ def main():
     if extra:
         out_dir = os.path.abspath(extra[0])
     else:
-        default_main = "assets/models"
-        if os.path.isdir(default_main):
-            out_dir = default_main
-        else:
-            repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            out_dir = os.path.join(repo_root, "assets", "models")
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out_dir = os.path.join(repo_root, "assets", "models")
 
     os.makedirs(out_dir, exist_ok=True)
     print(f"Building all 12 AAA Frontier Composite outpost prefabs -> {out_dir}")

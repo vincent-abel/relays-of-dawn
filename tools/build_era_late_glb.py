@@ -40,8 +40,9 @@ import bpy
 from mathutils import Vector
 
 CACHE_DIR = "/tmp/arch_polyhaven_cache"
-DEFAULT_INDUSTRIAL_DIR = "assets/models/era-buildings/industrial"
-DEFAULT_SCIFI_DIR = "assets/models/scifi-building"
+MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models")
+DEFAULT_INDUSTRIAL_DIR = os.path.join(MODELS_DIR, "era-buildings", "industrial")
+DEFAULT_SCIFI_DIR = os.path.join(MODELS_DIR, "scifi-building")
 LEGACY_BRICK_ALBEDO = os.path.join(DEFAULT_INDUSTRIAL_DIR, "_textures", "brick_albedo.png")
 
 

@@ -40,7 +40,7 @@ from mathutils import Vector
 
 
 CACHE_DIR = "/tmp/arch_polyhaven_cache"
-DEFAULT_OUT_ROOT = "assets/models/era-buildings"
+DEFAULT_OUT_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models", "era-buildings")
 
 
 # =============================================================================
