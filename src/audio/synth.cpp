@@ -10,11 +10,21 @@ namespace wx {
 namespace {
 
 constexpr double kTau = 2.0 * kPi;
-constexpr double kChordSeconds = 22.0, kChordFade = 9.0;
-// Four slow chords, as MIDI notes: Dm9, Bbmaj9, Fmaj9, C6/9.
-constexpr int kChords[4][5] = {{38, 45, 53, 60, 64}, {34, 41, 50, 57, 60}, {41, 48, 57, 64, 67}, {36, 43, 52, 57, 62}};
-// D minor pentatonic for the bells.
-constexpr int kBellNotes[8] = {62, 65, 67, 69, 72, 74, 77, 81};
+constexpr double kChordSeconds = 18.0, kChordFade = 6.5;
+// Eight evolving cinematic chords (D Dorian / F Lydian cosmic arc):
+// Dm9, Bbmaj9, Fmaj9, C6/9, Gm9, Ebmaj9, Dm11, Asus4
+constexpr int kChords[8][5] = {
+    {38, 45, 53, 60, 64},  // Dm9
+    {34, 41, 50, 57, 60},  // Bbmaj9
+    {41, 48, 57, 64, 67},  // Fmaj9
+    {36, 43, 52, 57, 62},  // C6/9
+    {43, 50, 58, 65, 69},  // Gm9
+    {39, 46, 55, 62, 65},  // Ebmaj9
+    {38, 45, 55, 60, 64},  // Dm11
+    {45, 52, 57, 62, 64},  // Asus4
+};
+// Expressive upper-register melodic intervals (semitones above root/scale) for felt-piano motifs.
+constexpr int kMotifNotes[8] = {62, 64, 65, 69, 72, 74, 76, 81};
 
 double midiHz(int note) { return 440.0 * std::pow(2.0, (note - 69) / 12.0); }
 float softClip(float x) { return std::tanh(x); }
@@ -179,79 +189,156 @@ float Synth::oneShot(Voice& v, bool& alive) {
     auto hump = [&](double at, double wide) { return float(std::exp(-std::pow((t - at) / wide, 2.0))); };
     alive = true;
     switch (v.sound) {
-        case Sound::Click:
-            alive = t < 0.08;
-            return sine(1250) * decay(0.012) * 0.25f;
-        case Sound::Target:
-            alive = t < 0.22;
-            return (t < 0.07 ? sine(880) : sine(1320)) * decay(0.07) * 0.22f;
+        case Sound::Click: {
+            // Crisp holographic glass tap: warm damped transient with subtle airy shimmer.
+            alive = t < 0.085;
+            const float env = float(saturate(t * 900.0)) * decay(0.014);
+            const float glass = float(std::sin(kTau * 920.0 * v.pitch * t) * 0.55 +
+                                      std::sin(kTau * 1840.0 * v.pitch * t + 0.5) * 0.30) * env;
+            const float tap = lowpass(v.low[0], noise(), 2800.0, dt_) * decay(0.006);
+            return (glass * 0.22f + tap * 0.14f);
+        }
+        case Sound::Target: {
+            // Clean crystalline two-note telemetry lock.
+            alive = t < 0.28;
+            const float a = float(saturate(t * 450.0)) * decay(0.065) *
+                            float(std::sin(kTau * 740.0 * v.pitch * t) + 0.35 * std::sin(kTau * 1480.0 * v.pitch * t));
+            const double u = std::max(t - 0.065, 0.0);
+            const float b = t > 0.065 ? float(saturate(u * 450.0) * std::exp(-u / 0.095) *
+                                              (std::sin(kTau * 1108.7 * v.pitch * u) + 0.30 * std::sin(kTau * 2217.5 * v.pitch * u)))
+                                      : 0.0f;
+            return (a * 0.14f + b * 0.16f);
+        }
         case Sound::JumpStart: {
             alive = t < 1.4;
             float sweep = float(std::sin(kTau * (90.0 * t + 420.0 * t * t)));    // rising whine
-            return (sweep * 0.20f + noise() * 0.10f * float(saturate(t / 1.2))) * float(saturate(t * 6.0)) * float(saturate((1.4 - t) * 4.0));
+            const float air = lowpass(v.low[0], noise(), 600.0 + 2400.0 * saturate(t / 1.2), dt_);
+            return (sweep * 0.20f + air * 0.16f * float(saturate(t / 1.2))) * float(saturate(t * 6.0)) * float(saturate((1.4 - t) * 4.0));
         }
-        case Sound::JumpEnd:
+        case Sound::JumpEnd: {
             alive = t < 1.6;
-            return float(std::sin(kTau * (70.0 * t - 14.0 * t * t))) * decay(0.45) * 0.55f + noise() * decay(0.12) * 0.18f;
-        case Sound::Land:
-            alive = t < 0.6;
-            return float(std::sin(kTau * 62.0 * t)) * decay(0.12) * 0.5f + noise() * decay(0.03) * 0.2f;
-        case Sound::Step:
-            alive = t < 0.12;
-            return noise() * decay(0.018) * 0.16f * v.pitch + sine(95) * decay(0.03) * 0.12f;
-        case Sound::Board:
+            const float air = lowpass(v.low[0], noise(), 950.0, dt_);
+            return float(std::sin(kTau * (70.0 * t - 14.0 * t * t))) * decay(0.45) * 0.55f + air * decay(0.14) * 0.24f;
+        }
+        case Sound::Land: {
+            // Heavy hydraulic touchdown: pitch-swept sub thud + filtered pneumatic compression.
+            alive = t < 0.65;
+            const float thud = float(std::sin(kTau * (78.0 * t - 26.0 * t * t))) * decay(0.13) * 0.56f;
+            const float grit = lowpass(v.low[0], noise(), 650.0, dt_) * decay(0.055) * 0.34f;
+            const float hiss = (lowpass(v.low[1], noise(), 2400.0, dt_) - lowpass(v.low[2], noise(), 800.0, dt_)) *
+                               hump(0.12, 0.09) * 0.14f;
+            return thud + grit + hiss;
+        }
+        case Sound::Step: {
+            // Realistic two-stage Foley footstep: heel impact + toe roll & granular earth/stone grit.
+            alive = t < 0.16;
+            const double p = double(v.pitch) * (1.0 + 0.06 * v.vary[0]);
+            const double toeAt = 0.058 + 0.014 * v.vary[1];
+            const float heelEnv = float(saturate(t * 320.0)) * float(std::exp(-t / (0.018 + 0.004 * v.vary[2])));
+            const float toeEnv = hump(toeAt, 0.022 + 0.005 * v.vary[3]);
+            // Pitch-swept boot sole thump (115 Hz -> 48 Hz, low-passed so it never beeps).
+            const float sole = float(std::sin(kTau * (115.0 * t - 340.0 * t * t) * p)) *
+                               float(saturate(t * 280.0)) * float(std::exp(-t / 0.026));
+            // Band-passed earth/gravel/stone crunch with micro-grain modulation.
+            const float raw = noise();
+            const float lp1 = lowpass(v.low[0], raw, (1450.0 + 550.0 * v.vary[2]) * p, dt_);
+            const float grit = lp1 - lowpass(v.low[1], lp1, 290.0, dt_);
+            const float grain = 0.55f + 0.45f * std::fabs(lowpass(v.low[2], noise(), 95.0, dt_)) * 8.0f;
+            const float heelGrit = grit * heelEnv * std::min(grain, 1.55f);
+            const float lpToe = lowpass(v.low[3], raw, (2350.0 + 450.0 * v.vary[0]) * p, dt_);
+            const float toeScuff = (lpToe - lp1 * 0.45f) * toeEnv;
+            return sole * 0.13f + heelGrit * 0.24f + toeScuff * 0.11f;
+        }
+        case Sound::Board: {
             alive = t < 0.7;
-            return sine(140) * decay(0.08) * 0.3f + noise() * decay(0.25) * 0.08f;
+            const float air = lowpass(v.low[0], noise(), 1100.0, dt_);
+            return float(std::sin(kTau * (145.0 * t - 35.0 * t * t))) * decay(0.09) * 0.28f + air * decay(0.24) * 0.14f;
+        }
         case Sound::GateLock: {
-            // A crystalline/mineral chime impulse: bright quartz harmonic partials with a fast strike
-            // and pure mineral ring.
-            alive = t < 1.4;
-            const float strike = float(saturate(t * 240.0));
-            const float body = float(std::sin(kTau * 880.0 * t) * 0.48 + std::sin(kTau * 1320.0 * t + 0.4) * 0.34 +
-                                     std::sin(kTau * 2112.0 * t + 1.1) * 0.22 + std::sin(kTau * 3168.0 * t + 2.0) * 0.14) *
-                               float(std::exp(-t / 0.36)) * 0.16f;
-            const float mineral = float(std::sin(kTau * 264.0 * t)) * float(std::exp(-t / 0.18)) * 0.22f;
-            const float click = noise() * float(std::exp(-t / 0.008)) * 0.14f;
-            return strike * (body + mineral + click);
+            // Relays of Dawn glyph lock: warm cathedral bronze & quartz harmonic chime + resonant basalt sub-thump.
+            alive = t < 1.9;
+            const double p = double(v.pitch) * (1.0 + 0.015 * v.vary[0]);
+            const float atk = float(saturate(t * 110.0));
+            // Warm basalt sub-impulse (110 Hz -> 62 Hz).
+            const float sub = float(std::sin(kTau * (108.0 * t - 28.0 * t * t))) *
+                              float(saturate(t * 180.0)) * float(std::exp(-t / 0.20)) * 0.20f;
+            // Warm bronze-and-quartz fifth/ninth chordal chime (D4, A4, E5, A5) with gentle harmonic shimmer.
+            const double vib = 0.0025 * std::sin(kTau * 3.8 * t);
+            const double f0 = 293.66 * p * (1.0 + vib);
+            const float chime = float(
+                std::sin(kTau * f0 * t) * 0.42 * std::exp(-t / 0.72) +
+                std::sin(kTau * f0 * 1.5 * t + 0.3) * 0.34 * std::exp(-t / 0.58) +
+                std::sin(kTau * f0 * 2.25 * t + 1.0) * 0.22 * std::exp(-t / 0.42) +
+                std::sin(kTau * f0 * 3.0 * t + 1.8) * 0.13 * std::exp(-t / 0.28)
+            ) * atk * 0.18f;
+            // Soft filtered air-spark transient (no harsh unfiltered click).
+            const float spark = lowpass(v.low[0], noise(), 2400.0, dt_) * float(std::exp(-t / 0.028)) * 0.09f;
+            return sub + chime + spark;
         }
         case Sound::GateOpen: {
-            // Rising luminous veins followed by a sustained mineral/glass harmonic chord as the
-            // prismatic light curtain parts.
-            alive = t < 4.2;
-            const float rise = float(saturate(t / 0.45)) * float(std::exp(-std::max(t - 0.75, 0.0) / 0.95));
-            const float sweep = float(std::sin(kTau * (220.0 + 330.0 * saturate(t / 0.9)) * t)) * rise * 0.16f;
-            const float chordEnv = float(saturate((t - 0.35) / 0.55)) * float(std::exp(-std::max(t - 1.2, 0.0) / 1.35));
-            const float chord = float(std::sin(kTau * 220.0 * t) * 0.40 + std::sin(kTau * 330.0 * t) * 0.34 +
-                                      std::sin(kTau * 495.0 * t + 0.5) * 0.26 + std::sin(kTau * 660.0 * t + 1.2) * 0.22 +
-                                      std::sin(kTau * 990.0 * t + 2.1) * 0.15 + std::sin(kTau * 1485.0 * t + 0.9) * 0.08) *
-                                chordEnv * float(0.75 + 0.25 * std::sin(kTau * 2.4 * t)) * 0.18f;
-            const float shimmer = noise() * float(std::exp(-std::pow((t - 0.65) / 0.32, 2.0))) * 0.09f;
-            return sweep + chord + shimmer;
+            // Relays of Dawn portal ignition: deep basalt sub-swell, silky harmonic light-curtain rush,
+            // and soaring cathedral major-9th brass/glass bloom.
+            alive = t < 4.5;
+            const float subEnv = float(saturate(t / 0.55)) * float(std::exp(-std::max(t - 0.9, 0.0) / 1.35));
+            const float sub = float(std::sin(kTau * (42.0 * t + 18.0 * t * saturate(t / 1.1))) * 0.65 +
+                                    std::sin(kTau * (84.0 * t + 36.0 * t * saturate(t / 1.1))) * 0.35) * subEnv * 0.24f;
+            // Silky band-passed light-curtain rush sweeping smoothly upward.
+            const double cut = 320.0 + 2100.0 * saturate(t / 0.85) * std::exp(-std::max(t - 1.1, 0.0) / 1.8);
+            const float lp = lowpass(v.low[0], noise(), cut, dt_);
+            const float curtain = (lp - lowpass(v.low[1], lp, 180.0, dt_)) * hump(0.80, 0.52) * 0.24f;
+            // Soaring Dadd9 cathedral harmonic bloom (D3, A3, E4, F#4, A4, D5).
+            const float chordEnv = float(saturate((t - 0.28) / 0.65)) * float(std::exp(-std::max(t - 1.35, 0.0) / 1.45));
+            const float chorus = float(0.82 + 0.18 * std::sin(kTau * 1.9 * t));
+            const float chord = float(
+                std::sin(kTau * 146.83 * t) * 0.34 +
+                std::sin(kTau * 220.00 * t + 0.4) * 0.30 +
+                std::sin(kTau * 329.63 * t + 0.9) * 0.24 +
+                std::sin(kTau * 369.99 * t + 1.5) * 0.18 +
+                std::sin(kTau * 440.00 * t + 2.1) * 0.16 +
+                std::sin(kTau * 587.33 * t + 0.6) * 0.11
+            ) * chordEnv * chorus * 0.20f;
+            return sub + curtain + chord;
         }
         case Sound::GateClose: {
-            // The prismatic curtain narrows back to the center slit: descending mineral resonance.
-            alive = t < 1.6;
-            const float env = float(saturate(t * 14.0)) * float(std::exp(-t / 0.48));
-            const float tone = float(std::sin(kTau * (660.0 * t - 160.0 * t * t)) * 0.55 +
-                                     std::sin(kTau * (990.0 * t - 240.0 * t * t) + 0.7) * 0.35) * env * 0.16f;
-            const float hush = noise() * float(std::exp(-std::pow((t - 0.5) / 0.25, 2.0))) * 0.08f;
+            // Graceful descending cathedral resonance + warm air-collapse whoosh.
+            alive = t < 1.8;
+            const float env = float(saturate(t * 10.0)) * float(std::exp(-t / 0.55));
+            const float tone = float(std::sin(kTau * (440.0 * t - 95.0 * t * t)) * 0.48 +
+                                     std::sin(kTau * (293.66 * t - 62.0 * t * t) + 0.6) * 0.38 +
+                                     std::sin(kTau * (146.83 * t - 30.0 * t * t)) * 0.26) * env * 0.16f;
+            const float lp = lowpass(v.low[0], noise(), 1200.0 * std::exp(-t / 0.7), dt_);
+            const float hush = (lp - lowpass(v.low[1], lp, 140.0, dt_)) * hump(0.45, 0.30) * 0.16f;
             return tone + hush;
         }
         case Sound::Ping: {
-            // The probes' ping: a clear sonar note, then its fainter echo coming back.
-            alive = t < 1.6;
-            const float note = sine(1480) * decay(0.22) * 0.20f;
-            const double back = std::max(t - 0.55, 0.0);
-            const float echo = t > 0.55 ? float(std::sin(kTau * 1480.0 * back)) * float(std::exp(-back / 0.30)) * 0.07f : 0.0f;
+            // Deep-space sonar harmonic ping + shimmering filtered echo.
+            alive = t < 1.8;
+            const float atk = float(saturate(t * 260.0));
+            const float note = (sine(1174.66) * 0.72f + sine(2349.32) * 0.28f) * atk * decay(0.24) * 0.18f;
+            const double back = std::max(t - 0.52, 0.0);
+            const float echo = t > 0.52 ? float((std::sin(kTau * 1174.66 * back) * 0.75 + std::sin(kTau * 1760.0 * back) * 0.25) *
+                                                saturate(back * 160.0) * std::exp(-back / 0.34)) * 0.075f
+                                        : 0.0f;
             return note + echo;
         }
-        case Sound::GateFail:
-            alive = t < 0.7;
-            return (t < 0.3 ? sine(220) : sine(155)) * (0.5f + 0.5f * float(std::sin(kTau * 38.0 * t))) * float(saturate((0.7 - t) * 5.0)) * 0.22f;
-        case Sound::GateTravel:
-            alive = t < 1.8;
-            return noise() * float(std::exp(-std::pow((t - 0.6) / 0.45, 2.0))) * 0.35f +
-                   float(std::sin(kTau * (160.0 * t + 300.0 * t * t))) * float(std::exp(-std::pow((t - 0.7) / 0.5, 2.0))) * 0.20f;
+        case Sound::GateFail: {
+            // Muted basalt dissonance (damped low bronze thud, not an irritating buzz).
+            alive = t < 0.75;
+            const float env = float(saturate(t * 60.0)) * float(std::exp(-t / 0.24));
+            const float a = float(std::sin(kTau * 138.59 * t) * 0.55 + std::sin(kTau * 146.83 * t + 0.4) * 0.45);
+            const float b = t > 0.22 ? float(std::sin(kTau * 110.0 * (t - 0.22)) * std::exp(-(t - 0.22) / 0.22)) * 0.6f : 0.0f;
+            return (a * env + b) * 0.20f;
+        }
+        case Sound::GateTravel: {
+            // Immersive filtered light-tunnel whoosh + warm harmonic Doppler sweep.
+            alive = t < 1.9;
+            const double cut = 260.0 + 2600.0 * hump(0.65, 0.45);
+            const float lp = lowpass(v.low[0], noise(), cut, dt_);
+            const float rush = (lp - lowpass(v.low[1], lp, 120.0, dt_)) * hump(0.65, 0.45) * 0.36f;
+            const float sweep = float(std::sin(kTau * (110.0 * t + 190.0 * t * t)) * 0.60 +
+                                      std::sin(kTau * (165.0 * t + 285.0 * t * t) + 0.7) * 0.40) * hump(0.75, 0.48) * 0.18f;
+            return rush + sweep;
+        }
         case Sound::Capture:
             alive = t < 5.5;
             return float(std::sin(kTau * (48.0 * t - 2.5 * t * t))) * float(saturate(t * 2.0)) * float(saturate((5.5 - t) * 0.6)) * 0.4f *
@@ -331,51 +418,87 @@ float Synth::oneShot(Voice& v, bool& alive) {
     return 0.0f;
 }
 
-// One stereo sample of the music: two chords cross-fading, and bells falling into an echo.
+// One stereo sample of the music: 8-chord lush cosmic pad with slow filter movement,
+// warm sub-bass pedal, and expressive felt-piano / celesta melodic motifs in stereo shimmer delay.
 void Synth::music(float& left, float& right) {
     const double position = time_ / kChordSeconds;
     const int index = int(position);
     const double within = (position - index) * kChordSeconds;
-    const double fade = saturate((within - (kChordSeconds - kChordFade)) / kChordFade);    // towards the next chord
+    const double fade = saturate((within - (kChordSeconds - kChordFade)) / kChordFade);
     float padL = 0, padR = 0;
     for (int layer = 0; layer < 2; ++layer) {
-        const int* chord = kChords[(index + layer) % 4];
+        const int* chord = kChords[(index + layer) % 8];
         const double level = layer == 0 ? std::cos(fade * kPi / 2) : std::sin(fade * kPi / 2);
         if (level < 1e-4) continue;
+        // Deep warm sub-bass root pedal (one octave below lowest chord note).
+        const double subHz = midiHz(chord[0] - 12);
+        const double sub = std::sin(kTau * subHz * time_) * 0.42 * level;
+        padL += float(sub * 0.5);
+        padR += float(sub * 0.5);
         for (int n = 0; n < 5; ++n) {
             const double hz = midiHz(chord[n]);
-            // Two slightly detuned sines per note, breathing slowly and placed across the stereo field.
-            const double breathe = 0.6 + 0.4 * std::sin(kTau * (0.031 + 0.011 * n) * time_ + n * 1.7);
-            const double a = std::sin(kTau * hz * time_), b = std::sin(kTau * hz * 1.0035 * time_ + 0.9);
-            const double tone = (a + b) * 0.5 * breathe * level / (1.0 + n * 0.35);
-            const double pan = 0.5 + 0.35 * std::sin(n * 2.4);
-            padL += float(tone * (1.0 - pan));
-            padR += float(tone * pan);
+            const double breathe = 0.62 + 0.38 * std::sin(kTau * (0.029 + 0.013 * n) * time_ + n * 1.7);
+            // Warm analog-style harmonic blend (fundamental + gentle 2nd & 3rd harmonics, detuned stereo pair).
+            const double pA = kTau * hz * time_;
+            const double pB = kTau * hz * 1.0038 * time_ + 0.9 + n * 0.4;
+            const double voiceA = std::sin(pA) + 0.24 * std::sin(2.0 * pA) + 0.08 * std::sin(3.0 * pA);
+            const double voiceB = std::sin(pB) + 0.24 * std::sin(2.0 * pB) + 0.08 * std::sin(3.0 * pB);
+            const double w = breathe * level / (1.0 + n * 0.38);
+            const double pan = 0.5 + 0.36 * std::sin(n * 2.3 + 0.4);
+            padL += float((voiceA * (1.0 - pan) + voiceB * pan * 0.35) * w * 0.44);
+            padR += float((voiceB * pan + voiceA * (1.0 - pan) * 0.35) * w * 0.44);
         }
     }
+    // Slow breathing low-pass filter sweep across the analog pad (480 Hz .. 1550 Hz).
+    const double padCut = 880.0 + 520.0 * std::sin(kTau * 0.023 * time_) + 150.0 * std::sin(kTau * 0.061 * time_ + 1.1);
+    padL = lowpass(filter_[15], padL, padCut, dt_);
+    padR = lowpass(filter_[16], padR, padCut, dt_);
 
+    // Expressive felt-piano / celesta melodic phrases (3-4 note arpeggios locked to current chord harmony).
     if (time_ >= nextBell_) {
-        bells_.push_back({midiHz(kBellNotes[rng_.rangeInt(0, 7)]), 0.0, rng_.range(0.2, 0.8)});
-        nextBell_ = time_ + rng_.range(2.5, 7.5);
+        const int* activeChord = kChords[index % 8];
+        if (motifLeft_ <= 0) {
+            motifLeft_ = rng_.rangeInt(2, 4);
+            motifStep_ = rng_.rangeInt(0, 4);
+        }
+        int midi = activeChord[motifStep_ % 5] + 12;
+        if (rng_.range(0.0, 1.0) < 0.35) midi = kMotifNotes[rng_.rangeInt(0, 7)];
+        const double pan = 0.22 + 0.56 * ((motifStep_ % 4) / 3.0) + rng_.range(-0.08, 0.08);
+        const float vel = float(rng_.range(0.65, 1.0));
+        bells_.push_back({midiHz(midi), 0.0, std::clamp(pan, 0.15, 0.85), rng_.range(2.2, 3.6), vel});
+        motifStep_ += rng_.rangeInt(1, 2);
+        --motifLeft_;
+        nextBell_ = time_ + (motifLeft_ > 0 ? rng_.range(0.55, 1.15) : rng_.range(3.2, 6.8));
     }
     float bellL = 0, bellR = 0;
     for (Bell& bell : bells_) {
-        const double env = std::exp(-bell.time / 1.6) * saturate(bell.time * 200.0);
-        const double tone = (std::sin(kTau * bell.freq * bell.time) + 0.3 * std::sin(kTau * bell.freq * 2.76 * bell.time) * std::exp(-bell.time / 0.4)) * env;
+        const double t = bell.time;
+        // Soft felt-hammer attack (12 ms) + warm piano/celesta harmonic decay.
+        const double atk = saturate(t * 95.0);
+        const double env1 = std::exp(-t / bell.dur) * atk;
+        const double env2 = std::exp(-t / (bell.dur * 0.38)) * atk;
+        const double env3 = std::exp(-t / 0.18) * atk;
+        const double tone = (std::sin(kTau * bell.freq * t) * env1 +
+                             0.28 * std::sin(kTau * bell.freq * 2.0 * t + 0.2) * env2 +
+                             0.10 * std::sin(kTau * bell.freq * 3.0 * t + 0.7) * env3) *
+                            bell.vel;
         bellL += float(tone * (1.0 - bell.pan));
         bellR += float(tone * bell.pan);
         bell.time += dt_;
     }
     std::erase_if(bells_, [](const Bell& b) { return b.time > 9.0; });
 
-    // Echo: each side feeds the other, so the bells drift across.
+    // Lush stereo ping-pong delay with warm high-frequency damping.
     const float echoL = delayL_[delayPos_ % delayL_.size()], echoR = delayR_[delayPos_ % delayR_.size()];
-    const float dryL = padL * 0.10f + bellL * 0.07f, dryR = padR * 0.10f + bellR * 0.07f;
-    delayL_[delayPos_ % delayL_.size()] = dryL * 0.6f + echoR * 0.52f;
-    delayR_[delayPos_ % delayR_.size()] = dryR * 0.6f + echoL * 0.52f;
+    const float dampL = lowpass(filter_[17], echoL, 1900.0, dt_);
+    const float dampR = lowpass(filter_[18], echoR, 1900.0, dt_);
+    const float dryL = padL * 0.105f + bellL * 0.058f;
+    const float dryR = padR * 0.105f + bellR * 0.058f;
+    delayL_[delayPos_ % delayL_.size()] = dryL * 0.58f + dampR * 0.56f;
+    delayR_[delayPos_ % delayR_.size()] = dryR * 0.58f + dampL * 0.56f;
     ++delayPos_;
-    left = lowpass(filter_[8], dryL + echoL * 0.8f, 2400.0, dt_);
-    right = lowpass(filter_[9], dryR + echoR * 0.8f, 2400.0, dt_);
+    left = lowpass(filter_[8], dryL + dampL * 0.78f, 2800.0, dt_);
+    right = lowpass(filter_[9], dryR + dampR * 0.78f, 2800.0, dt_);
 }
 
 void Synth::render(float* out, int frames) {
@@ -426,16 +549,25 @@ void Synth::render(float* out, int frames) {
         const float wind = lowpass(filter_[3], white, 700.0 + 900.0 * state_.wind, dt_) * state_.wind * 0.45f;
         phase_[5] += dt_ * 33.0;
         const float rumble = float(std::sin(kTau * phase_[5])) * float(0.7 + 0.3 * std::sin(kTau * 3.1 * time_)) * state_.danger * 0.35f;
-        phase_[6] += dt_ * 98.0; phase_[7] += dt_ * 147.0;
-        const float gate = (float(std::sin(kTau * phase_[6]) + 0.6 * std::sin(kTau * phase_[7])) * float(0.75 + 0.25 * std::sin(kTau * 1.3 * time_)) * 0.10f +
-                            lowpass(filter_[4], white, 420.0, dt_) * 0.25f) * state_.gate;
+        // Open Relays of Dawn portal idle hum: warm cathedral harmonic chord + silky airy curtain shimmer.
+        phase_[6] += dt_ * 73.42; phase_[7] += dt_ * 110.0; phase_[8] += dt_ * 164.81;
+        const float gateShimmerLp = lowpass(filter_[4], white, 780.0 + 320.0 * std::sin(kTau * 0.37 * time_), dt_);
+        const float gateAir = gateShimmerLp - lowpass(filter_[5], gateShimmerLp, 220.0, dt_);
+        const float gate = (float(std::sin(kTau * phase_[6]) * 0.50 + std::sin(kTau * phase_[7] + 0.5) * 0.36 +
+                                  std::sin(kTau * phase_[8] + 1.2) * 0.22) *
+                            float(0.78 + 0.22 * std::sin(kTau * 0.9 * time_)) * 0.11f +
+                            gateAir * 0.18f) * state_.gate;
 
-        // The band of a gate turning: stone grinding on metal, and the tick of each plate passing a lock.
-        phase_[10] += dt_ * (31.0 + 22.0 * state_.gateTurn);
-        phase_[11] += dt_ * 26.0 * state_.gateTurn;
-        const float tick = phase_[11] - std::floor(phase_[11]) < 0.07 ? white * 0.30f : 0.0f;
-        const float grind = (lowpass(filter_[10], white, 240.0, dt_) * 0.55f + float(std::sin(kTau * phase_[10])) * 0.10f + lowpass(filter_[11], tick, 2600.0, dt_)) *
-                            state_.gateTurn;
+        // Dialing energy alignment: deep warm basalt harmonic resonance swelling cleanly (zero stone-grinding static).
+        phase_[10] += dt_ * (55.0 + 18.4 * state_.gateTurn);
+        phase_[11] += dt_ * (110.0 + 36.8 * state_.gateTurn);
+        phase_[12] += dt_ * (220.0 + 73.6 * state_.gateTurn);
+        const float dialAir = lowpass(filter_[10], white, 520.0 + 480.0 * state_.gateTurn, dt_);
+        const float dialBreath = dialAir - lowpass(filter_[11], dialAir, 140.0, dt_);
+        const float grind = (float(std::sin(kTau * phase_[10]) * 0.45 + std::sin(kTau * phase_[11] + 0.4) * 0.32 +
+                                   std::sin(kTau * phase_[12] + 1.1) * 0.16) *
+                             float(0.75 + 0.25 * std::sin(kTau * 2.6 * time_)) * 0.14f +
+                             dialBreath * 0.14f) * state_.gateTurn;
 
         // Water lapping round the body, in slow uneven waves; under it, a dull roar and a few bubbles.
         const float swell = float(0.52 + 0.22 * std::sin(kTau * 0.43 * time_) + 0.14 * std::sin(kTau * 0.31 * time_ + 1.3) + 0.12 * std::sin(kTau * 0.713 * time_ + 2.2));

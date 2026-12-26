@@ -92,7 +92,8 @@ private:
         Bubbles bubbles;
     };
     struct Bell {
-        double freq, time, pan;
+        double freq, time, pan, dur;
+        float vel;
     };
     static Voice voice(Sound sound, float pan, float pitch, float level, float dull);
     float noise();
@@ -107,9 +108,10 @@ private:
     std::vector<Bell> bells_;
     Rng rng_;
     uint32_t noiseState_ = 0x12345678u;
-    double time_ = 0, nextBell_ = 3.0;
-    double phase_[16] = {};          // oscillators of the continuous sounds
-    float filter_[16] = {};          // one-pole filter memories
+    double time_ = 0, nextBell_ = 2.2;
+    int motifLeft_ = 0, motifStep_ = 0;
+    double phase_[20] = {};          // oscillators of the continuous sounds
+    float filter_[20] = {};          // one-pole filter memories
     Bubbles lapBubbles_, deepBubbles_;
     float muffle_[4] = {};           // those of the water over the ears, two for each side
     std::vector<float> delayL_, delayR_;
