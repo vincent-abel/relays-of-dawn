@@ -370,7 +370,7 @@ void testPlacementRaycastAndSnap() {
 void testParcelStylePersistence() {
     const std::filesystem::path dir = testDirectory("parcel-style");
     std::filesystem::create_directories(dir);
-    const std::string path = (dir / "progress.txt").string();
+    const std::string path = utf8Path(dir / "progress.txt");
     const PlanetKey world{{0, 0, 0}, StarId{{2, 1, -1, 3}, 7}, 2};
 
     {
@@ -424,9 +424,9 @@ void testParcelStylePersistence() {
     }
 
     // Backwards compatibility: legacy save without the third `| <style>` field defaults to Orbital.
-    const std::string legacyPath = (dir / "legacy_progress.txt").string();
+    const std::string legacyPath = utf8Path(dir / "legacy_progress.txt");
     {
-        std::ofstream out(legacyPath);
+        std::ofstream out(fsPath(legacyPath));
         out << "wormhole-xtrem progress 1\n";
         out << "universe 42\n";
         out << "parcel 0 0 0 2 1 -1 3 7 2 11 99 1 0 0 0.25 128 1 12345 Legacy Base | PilotOne\n";

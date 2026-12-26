@@ -291,9 +291,9 @@ void testBestTradeRoutes() {
 }
 
 void testProgressPersistenceRoundTrip() {
-    const std::string dir = (testDirectory("trade") / "save").string();
+    const std::filesystem::path dir = testDirectory("trade") / "save";
     std::filesystem::remove_all(dir);
-    const std::string path = dir + "/progress.txt";
+    const std::string path = utf8Path(dir / "progress.txt");
 
     constexpr uint64_t seed = 42;
     const PlanetKey hub = makeKey(0, 0, 0, 0, 2);

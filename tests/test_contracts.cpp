@@ -76,9 +76,9 @@ void testContractsAndEconomy() {
     CHECK(scanCooldownMultiplier(up) < 0.90);
 
     // Progress persistence for credits, upgrades, active contract, and wormhole scan locks.
-    const std::string dir = (testDirectory("contracts") / "save").string();
+    const std::filesystem::path dir = testDirectory("contracts") / "save";
     std::filesystem::remove_all(dir);
-    const std::string path = dir + "/progress.txt";
+    const std::string path = utf8Path(dir / "progress.txt");
     {
         Progress p;
         p.useFile(path);

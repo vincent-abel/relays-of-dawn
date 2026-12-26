@@ -1045,7 +1045,7 @@ void testIndexedBroadcastsAndCleanup() {
 void testParcelStylePersistenceAndBroadcast() {
     const std::filesystem::path dir = testDirectory("parcel-style-net");
     std::filesystem::create_directories(dir);
-    const std::string dbPath = (dir / "legacy_upgrade.db").string();
+    const std::string dbPath = utf8Path(dir / "legacy_upgrade.db");
     const PlanetKey hub = WorldStore::findHubPlanet(kOfficialSeed);
 
     // 1) Legacy DB migration: create old parcels table without `style` column and insert a row.
@@ -1286,7 +1286,7 @@ void testWorldStoreMarketPersistenceAndValidation() {
     const std::filesystem::path dir = testDirectory("market-store");
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
-    const std::string dbPath = (dir / "world.db").string();
+    const std::string dbPath = utf8Path(dir / "world.db");
 
     const uint64_t t0 = 1700000000ULL;
     PlanetKey hub;
@@ -1399,7 +1399,7 @@ void testLiveMultiplayerMarketSync() {
     cfg.bindHost = "127.0.0.1";
     cfg.port = 0;
     cfg.seed = kOfficialSeed;
-    cfg.dbPath = (dir / "server.db").string();
+    cfg.dbPath = utf8Path(dir / "server.db");
     std::string err;
     CHECK(server.start(cfg, err));
 
