@@ -646,10 +646,13 @@ vec3 shadeSea(float dist, vec3 view, vec3 point, vec3 dir, float h, float above0
     }
 
     // Crisp silvery-blue Moonlight GGX specular sparkle path for night oceans & lakes (--scene sea / --scene lake).
-    if (night > 0.005 && liquid > 0.001) {
+    // The paths are seen from the shore or a low flight. From orbit they would shrink to a hard white disc
+    // on the dark sea, as if something shone through the planet.
+    float nearSea = 1.0 - smoothstep(60.0, 400.0, dist);
+    if (night > 0.005 && liquid > 0.001 && nearSea > 0.0) {
         vec3 moonDir = normalize(uMoonDir);
         float moonUp = dot(dir, moonDir);
-        float moonVis = smoothstep(-0.04, 0.12, moonUp);
+        float moonVis = smoothstep(-0.04, 0.12, moonUp) * nearSea;
         float nlM = max(dot(n, moonDir), 0.0);
         if (moonVis > 0.001 && nlM > 0.0) {
             vec3 hMoon = normalize(moonDir - view);
@@ -672,7 +675,7 @@ vec3 shadeSea(float dist, vec3 view, vec3 point, vec3 dir, float h, float above0
             float sTight = min(pbrD(nhS, aTight * 1.25) * pbrV(nv, nlS, aTight * 1.25) * kPbrPi, 14.0);
             // Attenuate extreme grazing horizon so the distant coastline stays dark while mid/near waves sparkle.
             float horizAtten = smoothstep(0.015, 0.11, ndv);
-            col += vec3(0.32, 0.44, 0.68) * night * fStar * sTight * 0.42 * nlS * horizAtten * liquid;
+            col += vec3(0.32, 0.44, 0.68) * night * fStar * sTight * 0.42 * nlS * horizAtten * liquid * nearSea;
         }
     }
 

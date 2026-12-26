@@ -560,7 +560,7 @@ private:
     bool windowMoved_ = false;        // perhaps onto a display with another refresh rate
     bool iconified_ = false;          // the window is minimised
     bool paused_ = false;             // ...and the game stands still for it, silent
-    GLuint hdrFbo_ = 0, hdrColor_ = 0, hdrDepth_ = 0, lensFbo_ = 0, lensColor_ = 0, ldrFbo_ = 0, ldrColor_ = 0;
+    GLuint hdrFbo_ = 0, hdrColor_ = 0, hdrDepth_ = 0, lensFbo_ = 0, lensGlareFbo_ = 0, lensColor_ = 0, ldrFbo_ = 0, ldrColor_ = 0;
     // With antialiasing the scene and the finished picture are drawn into multisampled targets
     // (hdrFbo_ and ldrFbo_), then resolved into the plain textures the post passes read (resolveFbo_
     // holds hdrColor_ and hdrDepth_) and into the picture that is shown (outFbo_ holds ldrColor_).

@@ -18,7 +18,7 @@ int Game::wantedSamples() const {
 void Game::createTargets(int w, int h) {
     releaseBackdrop();
     if (hdrFbo_) {
-        const GLuint fbos[] = {hdrFbo_, ldrFbo_, lensFbo_, resolveFbo_, outFbo_ != ldrFbo_ ? outFbo_ : 0, motionFbo_};
+        const GLuint fbos[] = {hdrFbo_, ldrFbo_, lensFbo_, lensGlareFbo_, resolveFbo_, outFbo_ != ldrFbo_ ? outFbo_ : 0, motionFbo_};
         for (GLuint f : fbos)
             if (f) glDeleteFramebuffers(1, &f);
         const GLuint textures[] = {hdrColor_, hdrDepth_, ldrColor_, lensColor_, msColor_, msDepth_, msLdrColor_, motionColor_};
@@ -64,6 +64,8 @@ void Game::createTargets(int w, int h) {
     ldrColor_ = makeTexture(GL_RGBA8);
     lensColor_ = makeTexture(GL_RGBA16F);
     lensFbo_ = makeFbo(GL_TEXTURE_2D, lensColor_, 0, "lensing");
+    // The same picture with the depth of the scene, which the lensing itself reads as a texture.
+    lensGlareFbo_ = makeFbo(GL_TEXTURE_2D, lensColor_, hdrDepth_, "glare over the lensing");
     motionColor_ = makeTexture(GL_RG16F);
     motionFbo_ = makeFbo(GL_TEXTURE_2D, motionColor_, hdrDepth_, "motion");
     if (samples_ > 1) {
@@ -928,6 +930,7 @@ void Game::render() {
             v.nearKm = nearPlaneKm();
             blackHole_->apply(hdrColor_, hdrDepth_, v);
             scene = lensColor_;
+            glBindFramebuffer(GL_FRAMEBUFFER, lensGlareFbo_);      // what stands in front of the star hides its glare
         }
         if (hole) {
             // The light of its disc while it is a point, too bright to look at, in a glare that is gone once
