@@ -114,6 +114,7 @@ add_library(wx_core STATIC
   src/render/ship_classic.cpp
   src/render/ship_runic.cpp
   src/audio/synth.cpp
+  src/audio/music_choice.cpp
   src/net/protocol.cpp
   src/net/interpolator.cpp)
 target_include_directories(wx_core PUBLIC src)
@@ -270,6 +271,9 @@ add_test(NAME called_flight COMMAND test_called_flight)
 add_executable(test_audio tests/test_audio.cpp)
 target_link_libraries(test_audio PRIVATE wx_core)
 add_test(NAME audio COMMAND test_audio)
+add_executable(test_music tests/test_music.cpp)
+target_link_libraries(test_music PRIVATE wx_core)
+add_test(NAME music COMMAND test_music)
 add_executable(test_collision tests/test_collision.cpp)
 target_link_libraries(test_collision PRIVATE wx_core)
 add_test(NAME collision COMMAND test_collision)

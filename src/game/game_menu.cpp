@@ -29,6 +29,7 @@ MenuSituation Game::menuSituation() const {
     at.seed = universe_.seed();
     at.time = glfwGetTime();
     if (training_.active()) at.lesson = int(training_.lesson());
+    at.nowPlaying = music_.automatic();
     if (inWorld_) {
         at.serverStatus = net_.status();
         const bool listed = menu_.page() == MenuPage::Bookmarks;

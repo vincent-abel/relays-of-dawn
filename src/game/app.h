@@ -1,6 +1,7 @@
 // The game: window, ship controls, travel between the galaxy, stellar systems and planet surfaces.
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@ struct Options {
     int width = 1600, height = 900;
     bool fullscreen = false;
     bool mute = false;            // no sound
+    std::optional<int> radio;     // --music: the radio for this run (Settings::radio), not saved
     bool cockpit = false;         // start in the cockpit view instead of the chase view
     double lookYaw = 0, lookPitch = 0;   // for scripted checks: the view turned this far from the bow, degrees to the left and up
     bool hidden = false;          // no visible window (for screenshots)

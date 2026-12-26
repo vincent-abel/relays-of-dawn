@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@ struct MenuSituation {
     // while: `where` is only needed, and filled, while the Bookmarks page is open.
     std::vector<Bookmark> bookmarks;
     int lesson = -1;                   // of the tutorial, being played (a Lesson); -1: none
+    int nowPlaying = -1;               // the theme the automatic radio plays; -1: none to name
     double time = 0;                   // seconds, for the blinking cursor of the fields
 };
 
@@ -89,6 +91,11 @@ public:
     // Returns false when a file was named and could not be read.
     bool keepSettingsIn(const std::string& path);
 
+    // The radio as it plays (Settings::radio), and one asked for this run only (--music): it is not
+    // stored, and gives way as soon as the player chooses another on the Audio page.
+    int radio() const { return runRadio_.value_or(settings_.radio); }
+    void playForThisRun(int radio) { runRadio_ = radio; }
+
     // Opens a page (from another page, or with the menu closed): the first row is chosen, and the
     // fields of the page are filled from the settings and the seed being played.
     void open(MenuPage page, const MenuSituation& at);
@@ -121,9 +128,11 @@ public:
 private:
     MenuResult activate(int row, const MenuSituation& at);
     void setVolume(int row, double value, MenuResult& result);
+    void turnRadio(int step, MenuResult& result);   // to the next or the previous choice, round
     void store(MenuResult& result);
 
     Settings& settings_;
+    std::optional<int> runRadio_;
     std::string settingsPath_;          // where they are kept; empty: nowhere
     MenuPage page_ = MenuPage::Closed;
     int item_ = 0;

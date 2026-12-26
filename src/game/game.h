@@ -7,6 +7,7 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -21,6 +22,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "audio/music_choice.h"
 #include "audio/output.h"
 #include "audio/synth.h"
 #include "build/parcel.h"
@@ -652,7 +654,9 @@ private:
     std::unique_ptr<ScanRenderer> scanRenderer_;
     std::unique_ptr<Synth> synth_;
     std::unique_ptr<AudioOutput> audio_;        // absent when muted, hidden or without a sound library
-    void updateAudio();
+    void updateAudio(double dt);            // `dt`: the music director's clock
+    MusicScene musicScene() const;          // what the music follows
+    MusicDirector music_;
     void saveRecordedSound() const;
     std::vector<int16_t> recordedSound_;        // soundtrack of a recording
     bool wasLanded_ = false;

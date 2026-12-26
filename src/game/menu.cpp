@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <random>
 
+#include "audio/synth.h"
 #include "core/format.h"
 #include "core/math.h"
 #include "game/training.h"
@@ -19,6 +20,9 @@ namespace {
 constexpr int kSpace = 32, kDigit0 = 48, kDigit9 = 57, kEscape = 256, kEnter = 257, kTab = 258, kBackspace = 259,
               kDelete = 261, kRight = 262, kLeft = 263, kDown = 264, kUp = 265, kKeypad0 = 320, kKeypad9 = 329,
               kKeypadEnter = 335;
+
+// The Audio page: the three volume sliders first, then the radio.
+constexpr int kVolumeRows = 3, kRadioRow = 3;
 
 }  // namespace
 
@@ -188,11 +192,16 @@ std::vector<MenuRow> Menu::rows(const MenuSituation& at) const {
                     {"Disconnect", "", Kind::Button, 0},
                     {"Back", "", Kind::Button, 0}};
         }
-        case MenuPage::Audio:
+        case MenuPage::Audio: {
+            const int choice = radio();
+            std::string station = choice == kRadioOff ? "Off" : musicThemeName(choice);
+            if (choice == kRadioAuto) station = at.nowPlaying < 0 ? "Automatic" : std::string("Automatic: ") + musicThemeName(at.nowPlaying);
             return {{"Master volume", percent(settings_.master), Kind::Slider, settings_.master},
                     {"Music", percent(settings_.music), Kind::Slider, settings_.music},
                     {"Effects", percent(settings_.effects), Kind::Slider, settings_.effects},
+                    {"Onboard radio", station, Kind::Button, 0},
                     {"Back", "", Kind::Button, 0}};
+        }
         case MenuPage::Keys: {
             std::vector<MenuRow> rows;
             for (int i = 0; i < kActionCount; ++i)
@@ -239,6 +248,17 @@ void Menu::setVolume(int row, double value, MenuResult& result) {
     result.click = true;
 }
 
+void Menu::turnRadio(int step, MenuResult& result) {
+    // In the order shown: Automatic, the themes, Off.
+    constexpr int kChoices = kMusicThemes + 2;
+    const int now = radio() == kRadioOff ? kChoices - 1 : radio() + 1;
+    const int next = (now + step + kChoices) % kChoices;
+    settings_.radio = next == kChoices - 1 ? kRadioOff : next - 1;
+    runRadio_.reset();
+    store(result);
+    result.click = true;
+}
+
 MenuResult Menu::activate(int row, const MenuSituation& at) {
     MenuResult result;
     const std::vector<MenuRow> rows = this->rows(at);
@@ -271,6 +291,9 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
             else if (label == "Quit") result.command = MenuCommand::Quit;
             break;
         }
+        case MenuPage::Audio:
+            if (row == kRadioRow) turnRadio(1, result);
+            break;
         case MenuPage::Bookmarks:
             if (row < int(at.bookmarks.size())) {
                 result.command = MenuCommand::GoToBookmark;
@@ -379,9 +402,11 @@ MenuResult Menu::key(int key, const MenuSituation& at) {
         case kDown: item_ = (item_ + 1) % count; break;
         case kLeft:
         case kRight:
-            if (page_ == MenuPage::Audio && item_ < 3) {
+            if (page_ == MenuPage::Audio && item_ < kVolumeRows) {
                 const float level = item_ == 0 ? settings_.master : (item_ == 1 ? settings_.music : settings_.effects);
                 setVolume(item_, double(level) + (key == kLeft ? -0.05 : 0.05), result);
+            } else if (page_ == MenuPage::Audio && item_ == kRadioRow) {
+                turnRadio(key == kLeft ? -1 : 1, result);
             } else if (twoColumns(count)) {
                 item_ = std::min(count - 1, (item_ + perColumn) % (2 * perColumn));
             }

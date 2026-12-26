@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "audio/synth.h"
 #include "build/prefabs.h"
 #include "core/paths.h"
 
@@ -24,6 +25,8 @@ void usage() {
         "  --size WxH          window size (default 1600x900)\n"
         "  --fullscreen        use the whole primary monitor\n"
         "  --mute              no music and no sound effects\n"
+        "  --music N|auto|off  the onboard radio for this run: theme N (0 to 11), automatic or off (default:\n"
+        "                      the settings, auto)\n"
         "  --no-shadows        no shadow maps of the sun (the city keeps its coarse shadows)\n"
         "  --no-ssao           no darkening of corners (screen-space ambient occlusion)\n"
         "  --no-bloom          no glow round bright lights\n"
@@ -171,6 +174,18 @@ int main(int argc, char** argv) {
         else if (a == "--cockpit") opt.cockpit = true;
         else if (a == "--look") { if (std::sscanf(value().c_str(), "%lf,%lf", &opt.lookYaw, &opt.lookPitch) != 2) { usage(); return 2; } }
         else if (a == "--mute") opt.mute = true;
+        else if (a == "--music") {
+            const std::string v = value();
+            char* end = nullptr;
+            const long n = std::strtol(v.c_str(), &end, 10);
+            if (v == "auto") opt.radio = wx::kRadioAuto;
+            else if (v == "off") opt.radio = wx::kRadioOff;
+            else if (!v.empty() && *end == '\0' && n >= 0 && n < wx::kMusicThemes) opt.radio = int(n);
+            else {
+                std::fprintf(stderr, "unknown music '%s' (expected 0 to %d, auto or off)\n", v.c_str(), wx::kMusicThemes - 1);
+                return 2;
+            }
+        }
         else if (a == "--hidden") opt.hidden = true;
         else if (a == "--no-hud") opt.noHud = true;
         else if (a == "--precompile") { opt.precompile = opt.hidden = opt.mute = true; if (opt.scene.empty()) opt.scene = "city"; }

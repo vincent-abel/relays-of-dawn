@@ -15,6 +15,7 @@ An open-universe 3D space exploration, base-building, and persistent multiplayer
 - **Living Worlds & 4 Civilization Eras** — Wild biomes with polar auroras, animated oceans, cloud shadows, flora & fauna, alongside **Prehistoric**, **Medieval**, **Industrial**, and **Sci-Fi Metropolis** settlements with realistic night light pollution.
 - **Modular Outposts (3 Styles)** — Claim parcels (`P`) on any world and build (`K`) modular bases in **Orbital Clean**, **Frontier Composite**, or **Basalt Monolith** styles (`Y` in build mode), synced across players.
 - **Dynamic Economy, Contracts & Quests** — 8 trade commodities with era-based supply/demand pricing (`M`), courier contracts, ship upgrades, and the optional **Find Earth (Lost)** triangulation quest (`--lost-earth`).
+- **Contextual Score & Onboard Radio** — Twelve synthesised themes follow what you do, or play the one you pick (`Esc` > Audio); footsteps sound like the ground you walk on.
 - **Persistent Public Multiplayer** — Dedicated TCP + SQLite server (`relays-of-dawn-server`) syncing real-time ships, chat, world naming, relit relays, player outposts, and shared planetary markets.
 
 ---

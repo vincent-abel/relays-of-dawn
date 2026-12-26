@@ -103,6 +103,7 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     // The player's settings; scripted runs keep the defaults unless a file is named.
     const std::string settingsPath = !opt_.settingsFile.empty() ? opt_.settingsFile : (opt_.hidden ? std::string() : defaultSettingsPath());
     menu_.keepSettingsIn(settingsPath);
+    if (opt_.radio) menu_.playForThisRun(*opt_.radio);
     shipDesign_ = settings_.ship;
     if (!opt_.ship.empty()) parseShipDesign(opt_.ship, shipDesign_);      // for this run only: the settings keep theirs
     if (!opt_.outpostStyle.empty()) build::parseOutpostStyle(opt_.outpostStyle.c_str(), outpostStyle_);
@@ -276,8 +277,50 @@ void Game::loadModels() {
     modelGpu_ = std::make_shared<ModelGpu>(models_, opt_.modelTextureSize);
 }
 
+// What the music follows. Only what the frame already has: no terrain is worked out here.
+MusicScene Game::musicScene() const {
+    MusicScene s;
+    if (!inWorld_) {
+        s.title = true;
+        return s;
+    }
+    s.hyperspace = hyperdrive_.phase() == Drive::Hyper;
+    s.inSystem = inSystem_;
+    s.grounded = onFoot_ || landed_;
+    // A number of the system, or of the one last left, so that it stays the same all through a jump.
+    s.variety = mix64(std::bit_cast<uint64_t>(system_.starPos.x));
+    if (!inSystem_) return s;
+    const double fromStarKm = length(sysKm_);
+    if (system_.star.cls == StarClass::BlackHole) s.blackHole = hole_.danger() || hole_.falling();
+    else s.nearStar = fromStarKm < 15.0 * system_.star.radius * kSolarRadiusKm;
+    if (nearPlanet_ < 0) return s;
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    if (!s.grounded && altitudeKm_ > 3.0 * p.radiusKm) return s;
+    s.nearWorld = true;
+    s.variety = p.seed;
+    s.basalt = p.type == PlanetType::Lava || p.type == PlanetType::Barren;
+    s.fast = !s.grounded && altitudeKm_ < 30.0 && speedKmS_ > 0.4;
+    const CivilizationProfile civ = planetCivilization(nearPlanet_);
+    s.era = civ.era;
+    s.state = civ.state;
+    // The nearest town, of the gate city and of the settlement the ship is by; its era and state count.
+    auto town = [&](const Site& site, double awayM) {
+        if (awayM - site.cityRadius >= s.townM) return;
+        s.townM = awayM - site.cityRadius;
+        s.era = site.era;
+        s.state = site.state;
+    };
+    if (sitePlanet_ == nearPlanet_) {
+        const double awayM = length(toSiteM(sysKm_));
+        if (site_.city) town(site_, awayM);
+        s.gateOpen = gate_.open() > 0.5 && awayM < 600.0;
+    }
+    if (settlementHere()) town(settlementSite(), length(toSettlementM(sysKm_)));
+    return s;
+}
+
 // Tells the synthesiser what the ship is doing.
-void Game::updateAudio() {
+void Game::updateAudio(double dt) {
     AudioState a;
     a.master = paused_ ? 0.0f : settings_.master;       // the sound fades out while the window is minimised
     a.effects = settings_.effects;
@@ -301,8 +344,10 @@ void Game::updateAudio() {
         a.water = float(std::min(0.25 + 0.75 * wader_.sunkM() / kFloatM, 1.0));
         a.under = float(smoothstep(-0.05, 0.08, wader_.underM()));
     }
-    a.music *= settings_.music;
+    const int radio = menu_.radio();
+    a.music = radio == kRadioOff ? 0.0f : a.music * settings_.music;
     synth_->setState(a);
+    synth_->setMusicTheme(music_.update(musicScene(), dt, radio));
 
     // The folk of another people call softly as they greet the pilot or take fright, from where they
     // stand: on that side, a little later in the far ear, fainter and duller further off; and the walls
@@ -421,7 +466,7 @@ int Game::run() {
             const auto now = std::chrono::steady_clock::now();
             if (!paused_) {
                 paused_ = true;
-                if (inWorld_) updateAudio();
+                updateAudio(0);
             }
             if (net_.active()) net_.update(std::min(std::chrono::duration<double>(now - last).count(), 0.1), netSituation());
             last = now;
@@ -459,6 +504,7 @@ int Game::run() {
         if (!inWorld_) {
             // The title menu: nothing of the galaxy exists yet.
             menuPointer();
+            updateAudio(dt);
             glBindFramebuffer(GL_FRAMEBUFFER, outFbo_);   // the single-sampled picture that is shown and saved
             glViewport(0, 0, fbW_, fbH_);
             glClearColor(0.004f, 0.008f, 0.02f, 1.0f);
@@ -517,7 +563,7 @@ int Game::run() {
         }
         {
             WX_TRACE("audio");
-            updateAudio();
+            updateAudio(dt);
         }
         if (!menu_.isOpen() && backdropFbo_) releaseBackdrop();
         if (backdropKept_ && (backdropInputs_ != inputEvents_ || backdropCursorX_ != cursorX_ || backdropCursorY_ != cursorY_)) {

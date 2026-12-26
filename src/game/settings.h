@@ -31,6 +31,10 @@ struct ActionInfo {
 };
 const ActionInfo& actionInfo(Action action);
 
+// The onboard radio (Settings::radio): a theme of audio/synth.h held, or one of these.
+constexpr int kRadioAuto = -1;    // the music follows what the player does (audio/music_choice.h)
+constexpr int kRadioOff = -2;     // no music
+
 struct Settings {
     float master = 1.0f, music = 1.0f, effects = 1.0f;   // sound levels, 0..1
     int key[kActionCount];
@@ -45,6 +49,7 @@ struct Settings {
     std::string server;
     std::string playerName = "Pilot";
     int antialiasing = 4;     // samples per pixel on edges: 1 (off), 2, 4 or 8
+    int radio = kRadioAuto;   // the music: kRadioAuto, kRadioOff or a theme, 0..kMusicThemes-1
     ShipDesign ship = ShipDesign::Modern;     // which of its designs the player's ship has
     Settings();
 };

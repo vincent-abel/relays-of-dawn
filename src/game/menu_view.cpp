@@ -52,7 +52,7 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
     const char* titles[] = {"", "RELAYS OF DAWN  -  PAUSED", "AUDIO", "KEY BINDINGS", "NEW GALAXY", "MULTIPLAYER", "TUTORIAL", "BOOKMARKS", "THE GUIDE"};
     const std::string title = titleMenu ? "RELAYS OF DAWN" : titles[int(menu.page())];
     std::string hint = "Arrows or mouse: choose    Enter or click: select    Esc: back";
-    if (menu.page() == MenuPage::Audio) hint = "Left / Right or click on the bar: change the level    Esc: back";
+    if (menu.page() == MenuPage::Audio) hint = "Left / Right: change the level or the radio    Click: a bar or the radio    Esc: back";
     if (menu.page() == MenuPage::Keys) {
         hint = menu.rebinding() >= 0 ? "Press the new key    Esc: keep the old one" : "Enter or click: change a key    Esc: back";
         // A key on several actions does all of them: shown in amber, and named for the chosen row.

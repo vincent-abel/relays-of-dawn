@@ -34,6 +34,7 @@ int main() {
     CHECK(d.shadows && d.ambientOcclusion && d.bloom && d.temporalAA);
     CHECK(d.server.empty() && d.playerName == "Pilot");
     CHECK(d.ship == ShipDesign::Modern);
+    CHECK(d.radio == kRadioAuto);
     std::set<std::string> ids, labels;
     for (int i = 0; i < kActionCount; ++i) {
         const ActionInfo& info = actionInfo(Action(i));
@@ -93,6 +94,7 @@ int main() {
     s.server = "example.com:7778";
     s.playerName = "Nova";
     s.ship = ShipDesign::Classic;
+    s.radio = 11;
     std::string error;
     CHECK(writeSettings(path, s, error));
     Settings r;
@@ -102,6 +104,7 @@ int main() {
     CHECK(!r.shadows && r.ambientOcclusion && !r.bloom && !r.temporalAA);
     CHECK(r.server == "example.com:7778" && r.playerName == "Nova");
     CHECK(r.ship == ShipDesign::Classic);
+    CHECK(r.radio == 11);
     r.ship = ShipDesign::Runic;
     Settings runic;
     CHECK(parseShipDesign(shipDesignId(r.ship), runic.ship) && runic.ship == ShipDesign::Runic);
@@ -113,6 +116,19 @@ int main() {
     CHECK(p.music == 1.0f && p.master == 1.0f);
     CHECK(p.ship == ShipDesign::Modern);      // a design it does not know keeps the default
     CHECK(p.key[int(Action::Jump)] == 75 && p.key[int(Action::BookmarksList)] == 77 && p.key[int(Action::Back)] == 'S' && p.key[int(Action::Left)] == 'A');
+
+    // The radio: every choice comes back, and what is not one keeps the default.
+    for (int choice : {kRadioOff, kRadioAuto, 0, 7}) {
+        Settings out, back;
+        out.radio = choice;
+        back.radio = 3;
+        CHECK(writeSettings(path, out, error) && readSettings(path, back, error) && back.radio == choice);
+    }
+    for (const char* bad : {"12", "-3", "2.5", "1e30", "jazz", ""}) {
+        std::ofstream(fsPath(path), std::ios::trunc) << "relays-of-dawn settings 1\nmusic_radio " << bad << "\n";
+        Settings back;
+        CHECK(readSettings(path, back, error) && back.radio == kRadioAuto);
+    }
 
     // No file: refused, and the settings are left alone.
     Settings untouched;

@@ -148,6 +148,44 @@ void testAudio() {
     CHECK(settings.effects == 0.0f && menu.rows(at)[2].value == "  0 %");
 }
 
+void testRadio(const std::string& path) {
+    Settings settings;
+    Menu menu(settings);
+    menu.keepSettingsIn(path);
+    MenuSituation at = inWorld();
+    menu.open(MenuPage::Audio, at);
+    CHECK(menu.rows(at)[3].label == "Onboard radio" && menu.rows(at)[3].value == "Automatic" && menu.rows(at)[4].label == "Back");
+    at.nowPlaying = 5;
+    CHECK(menu.rows(at)[3].value == "Automatic: Into the Abyss");
+    // Left and Right go through the choices and round, and are stored; the volumes stay as they were.
+    for (int i = 0; i < 3; ++i) menu.key(kDown, at);
+    CHECK(menu.key(kRight, at).click && settings.radio == 0 && menu.rows(at)[3].value == "Dawn over Sol");
+    menu.key(kLeft, at);
+    menu.key(kLeft, at);
+    CHECK(settings.radio == kRadioOff && menu.rows(at)[3].value == "Off");
+    menu.key(kLeft, at);
+    CHECK(settings.radio == 11);
+    menu.key(kRight, at);
+    menu.key(kRight, at);
+    CHECK(settings.radio == kRadioAuto);
+    CHECK(settings.master == 1.0f && settings.music == 1.0f && settings.effects == 1.0f);
+    // Enter and a click go on to the next; where the click lands does not matter.
+    menu.key(kEnter, at);
+    CHECK(settings.radio == 0 && menu.page() == MenuPage::Audio);
+    const MenuResult r = menu.click(3, 0.9, at);
+    CHECK(r.click && r.command == MenuCommand::None && settings.radio == 1 && menu.item() == 3);
+    Settings stored;
+    std::string error;
+    CHECK(readSettings(path, stored, error) && stored.radio == 1);
+    // One asked for this run is shown and not stored, until the player chooses.
+    menu.playForThisRun(7);
+    CHECK(menu.radio() == 7 && menu.rows(at)[3].value == "Gravity Collapse" && settings.radio == 1);
+    menu.click(0, 0.5, at);
+    CHECK(readSettings(path, stored, error) && stored.radio == 1 && stored.master == 0.5f);
+    menu.click(3, 0, at);
+    CHECK(menu.radio() == 8 && settings.radio == 8);
+}
+
 void testNewGalaxy() {
     Settings settings;
     Menu menu(settings);
@@ -267,6 +305,7 @@ int main() {
     testPausedPages();
     testKeys(utf8Path(dir / "settings.txt"));
     testAudio();
+    testRadio(utf8Path(dir / "radio.txt"));
     testNewGalaxy();
     testMultiplayer();
     testBookmarks();
