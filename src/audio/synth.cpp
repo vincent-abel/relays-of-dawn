@@ -90,20 +90,20 @@ constexpr MusicTheme kThemes[kMusicThemes] = {
 
     // 9: Slipstream Fugue (124 BPM French house with a running counterpoint, B minor / D major)
     {7.7419, 0.8, 1500.0, 900.0, 1.0045, 1.8, 3.4, 0.24, 0.48, 0.35, 0.32f, 0.14f,
-     {{35, 42, 50, 57, 62}, {28, 35, 43, 50, 55}, {33, 40, 49, 55, 61}, {38, 45, 54, 61, 66},
-      {31, 38, 47, 54, 59}, {28, 35, 43, 52, 55}, {30, 37, 46, 54, 61}, {30, 37, 46, 52, 58}},
+     {{35, 42, 50, 57, 62}, {31, 38, 47, 54, 59}, {38, 45, 54, 61, 66}, {33, 40, 49, 57, 61},
+      {35, 42, 50, 59, 62}, {30, 37, 46, 54, 58}, {31, 38, 47, 55, 59}, {33, 40, 49, 55, 61}},
      {59, 62, 66, 69, 71, 74, 78, 81}},
 
     // 10: Relay Runner (123 BPM French electro-funk with a vowel synth, F# minor)
     {7.8049, 0.8, 1400.0, 850.0, 1.0048, 1.5, 3.0, 0.24, 0.49, 0.38, 0.34f, 0.15f,
-     {{30, 37, 45, 52, 57}, {38, 45, 54, 57, 61}, {35, 42, 50, 57, 62}, {28, 35, 44, 50, 56},
-      {37, 44, 52, 59, 64}, {30, 37, 45, 54, 61}, {38, 45, 54, 61, 66}, {28, 35, 44, 52, 59}},
+     {{30, 37, 45, 52, 57}, {33, 40, 49, 56, 61}, {35, 42, 50, 57, 62}, {32, 39, 47, 54, 59},
+      {30, 37, 45, 54, 57}, {28, 35, 44, 52, 56}, {33, 40, 49, 57, 61}, {37, 44, 52, 59, 64}},
      {54, 57, 59, 61, 64, 66, 69, 73}},
 
-    // 11: Mirrorball Orbit (120 BPM French touch disco, D minor / F major)
+    // 11: Mirrorball Orbit (120 BPM French touch disco, D minor / Bb major)
     {8.0, 1.0, 1300.0, 950.0, 1.0042, 1.6, 3.2, 0.25, 0.50, 0.42, 0.30f, 0.12f,
-     {{38, 45, 53, 60, 64}, {31, 38, 46, 53, 57}, {36, 43, 52, 58, 62}, {29, 36, 45, 52, 57},
-      {34, 41, 50, 57, 62}, {31, 38, 46, 50, 58}, {33, 40, 49, 55, 62}, {33, 40, 49, 55, 61}},
+     {{38, 45, 53, 60, 64}, {34, 41, 50, 57, 60}, {36, 43, 52, 58, 62}, {33, 40, 48, 55, 60},
+      {38, 45, 53, 60, 65}, {31, 38, 46, 53, 58}, {36, 43, 52, 57, 62}, {33, 40, 49, 55, 61}},
      {62, 65, 67, 69, 72, 74, 77, 81}},
 };
 
@@ -924,8 +924,8 @@ void Synth::playMusic(Music& m, float& left, float& right) {
         } else {
             // 9, 10, 11: funky house slap bass and disco filter strings
             const double st = std::fmod(barPos, beatSec * 0.5);
-            static constexpr int funk[3][8] = {{0, 12, 0, 7, 0, 12, 10, 7}, {0, 0, 12, 10, 0, 7, 0, 12}, {0, 12, 7, 12, 0, 12, 10, 12}};
-            const double bHz = midiHz(activeChord[0] + funk[themeIdx - 9][step8th]);
+            static constexpr int funk[8] = {0, 0, 12, 0, 7, 10, 12, 7};
+            const double bHz = midiHz(activeChord[0] + funk[step8th]);
             const double env = std::exp(-st / 0.16) * saturate(st * 450.0) * saturate((beatSec * 0.5 - st) / 0.004);
             const double p = kTau * turn(m.osc[0], bHz);
             const double slap = std::sin(p) * 0.70 +
@@ -952,32 +952,28 @@ void Synth::playMusic(Music& m, float& left, float& right) {
         if (now >= m.nextArp) {
             const int step = m.arpStep % 16;
             if (themeIdx == 9) {
-                // A church bell in the intro, then a line that climbs through the chord, answering itself
-                // a third higher every other bar.
+                // A church bell in the intro, then running 16ths up and down the chord, an octave higher
+                // every other bar.
                 if (isIntro) {
                     if (step == 0) m.bells.push_back({midiHz(activeChord[0] + 24), 0.0, 0.5, 2.8, 0.95f, 2});
                 } else {
-                    static constexpr int ladder[16] = {0, 3, 2, -1, 5, 4, -1, 6, 3, 1, 4, -1, 7, -1, 5, 2};
-                    if (ladder[step] >= 0) {
-                        const int rung = ladder[step] + ((m.arpStep / 16) % 2 == 1 ? 2 : 0);
-                        const int midi = activeChord[1 + rung % 4] + 12 * (1 + rung / 4);
-                        m.bells.push_back({midiHz(midi), 0.0, 0.35 + 0.30 * ((m.arpStep % 5) / 4.0), 0.13, 0.92f, 4});
-                    }
+                    static constexpr int run[16] = {4, 2, 0, 2, 4, 3, 1, 3, 4, 2, 0, 1, 2, 3, 4, 3};
+                    const int midi = activeChord[run[step]] + 12 + ((m.arpStep / 16) % 2 == 1 ? 12 : 0);
+                    m.bells.push_back({midiHz(midi), 0.0, 0.35 + 0.30 * ((m.arpStep % 4) / 3.0), 0.13, 0.92f, 4});
                 }
             } else if (themeIdx == 10) {
                 // Syncopated vowel-formant riff
-                static constexpr int degree[16] = {0, 2, -1, -1, 4, -1, 3, 2, -1, 5, -1, -1, 4, 6, 3, -1};
-                if (degree[step] >= 0) {
-                    const int midi = th.scale[(degree[step] + (barIdx / 2) % 3) % 8] + (step == 0 ? 12 : 0);
+                static constexpr int mask[16] = {1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1};
+                if (mask[step]) {
+                    const int midi = th.scale[(m.arpStep + barIdx * 2) % 8] + (step % 8 == 0 ? 12 : 0);
                     m.bells.push_back({midiHz(midi), 0.0, 0.30 + 0.40 * ((m.arpStep % 3) / 2.0), 0.16, 0.95f, 6});
                 }
             } else if (themeIdx == 11) {
-                // Sparkling plucked disco arpeggio in dotted eighths over the chord
-                static constexpr int mask[16] = {1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0};
-                if (mask[step]) {
-                    static constexpr int contour[7] = {2, 4, 1, 3, 4, 2, 3};
-                    const int midi = activeChord[contour[(m.arpStep / 3) % 7]] + 12;
-                    m.bells.push_back({midiHz(midi), 0.0, 0.28 + 0.44 * ((m.arpStep % 7) / 6.0), 0.28, 0.88f, 1});
+                // Sparkling plucked disco arpeggio in eighths along the scale
+                static constexpr int mask[8] = {1, 0, 1, 1, 0, 1, 1, 0};
+                if (step % 2 == 0 && mask[step / 2]) {
+                    const int midi = th.scale[(step / 2 + barIdx) % 8];
+                    m.bells.push_back({midiHz(midi), 0.0, 0.28 + 0.44 * ((step / 2 % 4) / 3.0), 0.28, 0.88f, 1});
                 }
             } else if (themeIdx == 6 || themeIdx == 8) {
                 // Dark and industrial techno synth stabs and rave arpeggios
