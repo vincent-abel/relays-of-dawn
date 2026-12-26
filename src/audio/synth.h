@@ -32,6 +32,10 @@ enum class Sound { Click, Target, JumpStart, JumpEnd, Land, Step, Board, GateLoc
                    Wade, Stroke, Splash, Drip,     // of a walker in the water
                    FolkOomri, FolkVessik, FolkTaluun };   // the soft calls of the folk of another people
 
+// What a walker's dry feet come down on (planet/step_surface.h tells which).
+enum class StepSurface { Earth, Grass, Sand, Snow, Stone, Metal, Wood };
+constexpr int kStepSurfaces = 7;
+
 // How a sound at some place is heard: from which side (-1 left .. 1 right), how loud (1 within refM, then
 // falling as one over the distance, and to nothing at rangeM), and how dull (0 .. 1: the air takes the
 // high notes of a far sound, the head those of one behind). `right`, `up`, `ahead`: where it is from the
@@ -61,6 +65,8 @@ public:
     // called every frame: asking again for the piece that plays changes nothing.
     void setMusicTheme(int theme);
     void trigger(Sound sound, float level = 1);
+    // A footstep on some ground, left and right feet in turn. Sound::Step through trigger() is one on earth.
+    void step(StepSurface surface, float level = 1, float pitch = 1);
     // The same at a pitch of its own: 1 as usual, higher for a startled call.
     void trigger(Sound sound, float level, float pitch);
     // The same from a place: on the side it is heard from, dulled as it says.
@@ -97,6 +103,8 @@ private:
         float vary[4] = {};        // -1..1, what makes it differ from the others of its kind
         float lag = 0;             // samples by which the far ear hears it later (positive: the left)
         float echo = 0;            // how much of it goes to the walls' echo
+        StepSurface surface = StepSurface::Earth;   // of a footstep
+        float ring[8] = {};        // memories of the resonators of a footstep
         static constexpr uint32_t kPast = 48;
         float past[kPast] = {};    // its last samples, for the far ear
         uint32_t at = 0;
@@ -126,6 +134,7 @@ private:
         float full = 0;                // eases the bass between the drop and the quieter parts
     };
     float oneShot(Voice& v, bool& alive);
+    float footstep(Voice& v, bool& alive);
     void music(float& left, float& right);
     void playMusic(Music& m, float& left, float& right);
     void startMusic(Music& m, int theme);
@@ -139,6 +148,7 @@ private:
     std::vector<Voice> voices_;
     Rng rng_;
     uint32_t noiseState_ = 0x12345678u;
+    bool leftFoot_ = false;           // whose turn it is in step()
     double time_ = 0;
     uint64_t seed_ = 0;
     std::atomic<int> wanted_{kMusicCycle};   // set by the game, followed by the audio thread

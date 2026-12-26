@@ -47,6 +47,7 @@ add_library(wx_core STATIC
   src/planet/flora.cpp
   src/planet/fauna.cpp
   src/planet/sward.cpp
+  src/planet/step_surface.cpp
   src/core/noise_table.cpp
   src/render/wild_life_meshes.cpp
   src/planet/site.cpp
@@ -274,6 +275,9 @@ add_test(NAME audio COMMAND test_audio)
 add_executable(test_music tests/test_music.cpp)
 target_link_libraries(test_music PRIVATE wx_core)
 add_test(NAME music COMMAND test_music)
+add_executable(test_steps tests/test_steps.cpp)
+target_link_libraries(test_steps PRIVATE wx_core)
+add_test(NAME steps COMMAND test_steps)
 add_executable(test_collision tests/test_collision.cpp)
 target_link_libraries(test_collision PRIVATE wx_core)
 add_test(NAME collision COMMAND test_collision)

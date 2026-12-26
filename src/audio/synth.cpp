@@ -280,6 +280,19 @@ void Synth::trigger(Sound sound, float pitch, const HeardAt& at) {
     voices_.push_back(v);
 }
 
+void Synth::step(StepSurface surface, float level, float pitch) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (voices_.size() >= 32) return;
+    leftFoot_ = !leftFoot_;
+    // Each foot falls on its own side and has a tone of its own; neither falls twice alike.
+    const float pan = (leftFoot_ ? -0.12f : 0.12f) + float(rng_.range(-0.04, 0.04));
+    Voice v = voice(Sound::Step, pan, float(rng_.range(0.95, 1.05)) * (leftFoot_ ? 0.97f : 1.03f) * pitch, level, 0.0f);
+    v.surface = surface;
+    v.bubbles.random = uint32_t(rng_.range(1.0, 4.0e9));
+    for (float& x : v.vary) x = v.bubbles.chance() * 2.0f - 1.0f;
+    voices_.push_back(v);
+}
+
 HeardAt heardAt(double right, double up, double ahead, double refM, double rangeM) {
     HeardAt h;
     const double d = std::sqrt(right * right + up * up + ahead * ahead);
@@ -338,6 +351,146 @@ float Synth::noise() {
     return float(noiseState_ >> 8) * (2.0f / 16777216.0f) - 1.0f;
 }
 
+// One sample of a footstep. Dry Foley for every ground: noise shaped into a heel and then a toe, and
+// sparse grains; only the hard grounds that ring (metal, wood) have notes, and short ones. The gain of
+// each ground brings it to the loudness of the others.
+float Synth::footstep(Voice& v, bool& alive) {
+    const double t = v.time - dt_;       // oneShot has already moved the time on
+    static constexpr float kGain[kStepSurfaces] = {1.0f, 0.81f, 0.525f, 0.108f, 0.537f, 0.452f, 0.248f};
+    const float gain = kGain[int(v.surface)];
+    const double p = double(v.pitch) * (1.0 + 0.05 * v.vary[0]);
+    auto hump = [&](double at, double wide) { return float(std::exp(-std::pow((t - at) / wide, 2.0))); };
+    // A contact that comes up in `attack` seconds and dies away over `length`, from the moment `at`.
+    auto hit = [&](double at, double attack, double length) {
+        const double u = t - at;
+        return u > 0 ? float(saturate(u / attack) * std::exp(-u / length)) : 0.0f;
+    };
+    // Noise between two pitches, on a pair of filter memories of the voice.
+    auto band = [&](float in, float* memory, double bottom, double top) {
+        const float body = lowpass(memory[0], in, top * p, dt_);
+        return body - lowpass(memory[1], body, bottom * p, dt_);
+    };
+    // Single small things that crack under the sole, `share` of the samples holding one.
+    auto grains = [&](float share) {
+        return v.bubbles.chance() < share ? (v.bubbles.chance() * 2.0f - 1.0f) * (0.45f + 0.55f * v.bubbles.chance()) : 0.0f;
+    };
+    // A two-pole resonator: rings at `hz` for about `seconds` after what is put into it.
+    auto ring = [&](int which, float in, double hz, double seconds) {
+        float* y = v.ring + 2 * which;
+        const double r = std::exp(-dt_ / seconds), w = kTau * hz * p * dt_;
+        const float out = float(2.0 * r * std::cos(w)) * y[0] - float(r * r) * y[1] + in * float(std::sin(w));
+        y[1] = y[0];
+        y[0] = out;
+        return out;
+    };
+    const double toeAt = 0.088 + 0.014 * v.vary[2];
+    switch (v.surface) {
+        case StepSurface::Earth: {
+            // Natural dry Foley footstep on earth/gravel/stone:
+            // Zero sine waves (no synth-drum tone) and zero continuous white-noise hiss.
+            // Uses (1) heavily low-passed noise for non-tonal heel weight, (2) dry mid-low
+            // damped earth thud, and (3) sparse discrete granular pebble/dirt micro-cracks
+            // across heel strike (0..48ms) and toe push-off (65..145ms).
+            alive = t < 0.17;
+            const double heelLen = 0.022 + 0.005 * v.vary[1];
+            const float heelAtk = float(saturate(t / 0.007));
+            const float heelEnv = heelAtk * float(std::exp(-t / heelLen));
+            const float toeEnv = hump(toeAt, 0.024 + 0.005 * v.vary[3]);
+
+            const float n1 = noise();
+            // 1) Non-tonal low-end boot weight (< 120 Hz filtered noise, warm & weighty).
+            const float weight = lowpass(v.low[0], n1, 115.0 * p, dt_) * heelEnv * 1.35f;
+            // 2) Dry damped ground-body thud (160..520 Hz band-passed noise).
+            const float midLp = lowpass(v.low[1], n1, 520.0 * p, dt_);
+            const float body = (midLp - weight * 0.45f) * (heelEnv * 0.65f + toeEnv * 0.30f);
+
+            // 3) Sparse discrete granular earth/gravel crunch (stochastic micro-impulses,
+            //    not steady hiss) band-passed to 750..3200 Hz.
+            const float u = v.bubbles.chance();
+            const float grainProb = (heelEnv * 0.14f + toeEnv * 0.11f);
+            const float crack = u < grainProb ? (v.bubbles.chance() * 2.0f - 1.0f) * (0.45f + 0.55f * v.bubbles.chance()) : 0.0f;
+            const float gritLp = lowpass(v.low[2], crack, (2600.0 + 500.0 * v.vary[0]) * p, dt_);
+            const float grit = gritLp - lowpass(v.low[3], gritLp, 720.0, dt_);
+
+            return (weight * 0.55f + body * 0.24f + grit * 0.62f) * gain;
+        }
+        case StepSurface::Grass: {
+            // The heel is muffled by the turf; the blades brush the sole and, longer, the toe.
+            alive = t < 0.24;
+            const float n = noise();
+            const float heel = hit(0.0, 0.014, 0.028);
+            const float weight = lowpass(v.low[0], n, 110.0 * p, dt_) * heel * 1.1f;
+            const float brush = hump(0.045 + 0.008 * v.vary[1], 0.030) * 0.7f + hump(toeAt + 0.025, 0.042 + 0.008 * v.vary[3]);
+            const float flutter = std::fabs(lowpass(v.low[1], noise(), 45.0, dt_)) * 30.0f;
+            const float blades = band(n * 0.35f + grains(0.10f) * 1.3f, v.low + 2, 1100.0, 3600.0);
+            // Twice more through the top, or the hiss of the noise would stand out of the turf.
+            const float soft = lowpass(v.ring[1], lowpass(v.ring[0], blades, 2400.0 * p, dt_), 2400.0 * p, dt_);
+            return (weight + soft * brush * (0.35f + std::min(flutter, 1.3f)) * 0.75f) * gain;
+        }
+        case StepSurface::Sand: {
+            // A dull give, and the fine grains that run away from under the sole: nothing hard.
+            alive = t < 0.26;
+            const float n = noise();
+            const float give = hit(0.0, 0.025, 0.040);
+            const float weight = band(n, v.low, 60.0, 280.0) * give * 0.9f;
+            const float slide = hump(0.060 + 0.010 * v.vary[1], 0.038) + hump(toeAt + 0.040, 0.048 + 0.008 * v.vary[3]) * 0.8f;
+            const float fine = band(grains(0.45f), v.low + 2, 500.0, 2000.0);
+            const float soft = lowpass(v.ring[1], lowpass(v.ring[0], fine, 1800.0 * p, dt_), 1800.0 * p, dt_);
+            return (weight + soft * slide * 1.1f) * gain;
+        }
+        case StepSurface::Snow: {
+            // The snow creaks as it packs: the grains stick and give way in quick squeaks.
+            alive = t < 0.27;
+            const float press = hump(0.050 + 0.008 * v.vary[1], 0.032) + hump(toeAt + 0.045, 0.040 + 0.006 * v.vary[3]) * 0.75f;
+            const float slips = grains(0.004f + 0.012f * press) * press;
+            const float creak = ring(0, slips, 950.0 + 120.0 * v.vary[3] + 1400.0 * t, 0.0035) + ring(1, slips, 1650.0 + 150.0 * v.vary[1], 0.0022) * 0.6f;
+            const float crumbs = band(grains(0.10f), v.low, 350.0, 1700.0);
+            const float weight = lowpass(v.low[2], noise(), 130.0 * p, dt_) * hit(0.0, 0.018, 0.030);
+            return (creak * 0.9f + crumbs * press * 0.8f + weight * 0.7f) * gain;
+        }
+        case StepSurface::Stone: {
+            // A crisp heel, a short body, a little grit; then the toe, softer.
+            alive = t < 0.19;
+            const float n = noise();
+            const double toe = toeAt + 0.012;
+            const float click = hit(0.0, 0.0008, 0.0050 + 0.001 * v.vary[1]) + hit(toe, 0.001, 0.0040) * 0.55f;
+            const float body = hit(0.0, 0.002, 0.018 + 0.003 * v.vary[3]) + hit(toe, 0.003, 0.014) * 0.5f;
+            const float scuff = hump(0.018, 0.014) + hump(toe + 0.012, 0.016) * 0.8f;
+            return (lowpass(v.ring[2], band(n, v.low, 1100.0, 4200.0), 5000.0 * p, dt_) * click * 1.25f + band(n, v.low + 2, 180.0, 800.0) * body * 0.75f +
+                    band(grains(0.04f), v.ring, 1500.0, 4200.0) * scuff * 0.7f) * gain;
+        }
+        case StepSurface::Metal: {
+            // A firm sole on a plate: the plate answers in a few low modes that do not make a chord, and
+            // that its fixings damp at once, so that two hundred steps of it do not ring in the ears.
+            alive = t < 0.30;
+            const float n = noise();
+            const double toe = toeAt + 0.010;
+            const float contact = hit(0.0, 0.0006, 0.006) + hit(toe, 0.001, 0.005) * 0.6f;
+            const float sole = lowpass(v.low[2], band(n, v.low, 700.0, 4000.0), 5000.0 * p, dt_) * contact;
+            // What sets the plate going is the blow itself, the same from step to step but in weight.
+            const float blow = contact * (0.85f + 0.15f * n);
+            const double f = 310.0 * (1.0 + 0.07 * v.vary[1]);
+            const float modes = ring(0, blow, f, 0.040) + ring(1, blow, f * (1.58 + 0.03 * v.vary[3]), 0.030) * 0.9f +
+                                ring(2, blow, f * 2.31, 0.022) * 0.8f + ring(3, blow, f * (3.83 + 0.08 * v.vary[2]), 0.016) * 0.7f;
+            return (sole * 1.6f + modes * 0.0032f) * gain;
+        }
+        case StepSurface::Wood: {
+            // A short hollow knock of the board over its hollow, under the tap of the sole.
+            alive = t < 0.24;
+            const float n = noise();
+            const double toe = toeAt + 0.014;
+            const float contact = hit(0.0, 0.0012, 0.004) + hit(toe, 0.0015, 0.004) * 0.55f;
+            const float tap = band(n, v.low, 150.0, 2200.0) * contact;
+            const float blow = contact * (0.85f + 0.15f * n);
+            const float knock = ring(0, blow, 195.0 * (1.0 + 0.08 * v.vary[1]), 0.026) + ring(1, blow, 455.0 * (1.0 + 0.06 * v.vary[3]), 0.018) * 0.8f +
+                                ring(2, blow, 1120.0, 0.007) * 0.5f;
+            return (tap * 0.45f + knock * 0.012f) * gain;
+        }
+    }
+    alive = false;
+    return 0.0f;
+}
+
 // One sample of a short effect; clears `alive` when it has finished.
 float Synth::oneShot(Voice& v, bool& alive) {
     const double t = v.time;
@@ -394,37 +547,7 @@ float Synth::oneShot(Voice& v, bool& alive) {
                                hump(0.12, 0.09) * 0.14f;
             return thud + grit + hiss;
         }
-        case Sound::Step: {
-            // Natural dry Foley footstep on earth/gravel/stone:
-            // Zero sine waves (no synth-drum tone) and zero continuous white-noise hiss.
-            // Uses (1) heavily low-passed noise for non-tonal heel weight, (2) dry mid-low
-            // damped earth thud, and (3) sparse discrete granular pebble/dirt micro-cracks
-            // across heel strike (0..48ms) and toe push-off (65..145ms).
-            alive = t < 0.17;
-            const double p = double(v.pitch) * (1.0 + 0.05 * v.vary[0]);
-            const double heelLen = 0.022 + 0.005 * v.vary[1];
-            const double toeAt = 0.088 + 0.014 * v.vary[2];
-            const float heelAtk = float(saturate(t / 0.007));
-            const float heelEnv = heelAtk * float(std::exp(-t / heelLen));
-            const float toeEnv = hump(toeAt, 0.024 + 0.005 * v.vary[3]);
-
-            const float n1 = noise();
-            // 1) Non-tonal low-end boot weight (< 120 Hz filtered noise, warm & weighty).
-            const float weight = lowpass(v.low[0], n1, 115.0 * p, dt_) * heelEnv * 1.35f;
-            // 2) Dry damped ground-body thud (160..520 Hz band-passed noise).
-            const float midLp = lowpass(v.low[1], n1, 520.0 * p, dt_);
-            const float body = (midLp - weight * 0.45f) * (heelEnv * 0.65f + toeEnv * 0.30f);
-
-            // 3) Sparse discrete granular earth/gravel crunch (stochastic micro-impulses,
-            //    not steady hiss) band-passed to 750..3200 Hz.
-            const float u = v.bubbles.chance();
-            const float grainProb = (heelEnv * 0.14f + toeEnv * 0.11f);
-            const float crack = u < grainProb ? (v.bubbles.chance() * 2.0f - 1.0f) * (0.45f + 0.55f * v.bubbles.chance()) : 0.0f;
-            const float gritLp = lowpass(v.low[2], crack, (2600.0 + 500.0 * v.vary[0]) * p, dt_);
-            const float grit = gritLp - lowpass(v.low[3], gritLp, 720.0, dt_);
-
-            return weight * 0.55f + body * 0.24f + grit * 0.62f;
-        }
+        case Sound::Step: return footstep(v, alive);
         case Sound::Board: {
             alive = t < 0.7;
             const float air = lowpass(v.low[0], noise(), 1100.0, dt_);

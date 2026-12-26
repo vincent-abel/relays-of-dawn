@@ -29,7 +29,7 @@ void Game::updateBridges(const SettlementMap& map, const CivilizationProfile& ci
         if (km >= kSolidWithinKm) break;
         if (std::any_of(bridges_.begin(), bridges_.end(), [&, index = i](const NearBridge& b) { return b.index == index; })) continue;
         const Bridge& b = all[size_t(i)];
-        bridges_.push_back({key, i, b, b.frame(p.radiusKm), SiteCollision(bridgeSolids(b, civ.era))});
+        bridges_.push_back({key, i, b, b.frame(p.radiusKm), SiteCollision(bridgeSolids(b, civ.era)), civ.era});
     }
 }
 

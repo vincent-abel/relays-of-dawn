@@ -36,6 +36,11 @@ Sward::Sward(const Terrain& terrain, uint64_t planetSeed) : terrain_(terrain), s
 
 double Sward::mainGround(const Terrain& terrain, uint64_t planetSeed, const dvec3& dir, double rawH, double waterKm, double slope, double dry,
                          double bare) {
+    return shares(terrain, planetSeed, dir, rawH, waterKm, slope, dry, bare).main;
+}
+
+Sward::GroundShares Sward::shares(const Terrain& terrain, uint64_t planetSeed, const dvec3& dir, double rawH, double waterKm, double slope, double dry,
+                                  double bare) {
     // The same shares as the ground shader's (shadeLand in the planet renderer), but for the fine
     // noise of the snow line, which only moves it about.
     const Terrain::SurfaceLayers l = terrain.layers();
@@ -56,7 +61,7 @@ double Sward::mainGround(const Terrain& terrain, uint64_t planetSeed, const dvec
     const double flats = std::max(l.flatsNoise[1] > 0 ? smoothstep(l.flatsNoise[0], l.flatsNoise[1], blotch + 0.5) : 0.0, smoothstep(0.2, 0.7, dry + 0.3 * fine));
     const double rock = std::max(std::max(rockSteep * l.rockSlopeShare, rockHigh), smoothstep(0.25, 0.75, bare + 0.3 * fine)) * (1.0 - snow);
     const double alt = std::max(l.shoreIsMaterial ? shore : 0.0, flats) * (1.0 - snow) * (1.0 - rock);
-    return std::max(1.0 - snow - rock - alt, 0.0);
+    return {std::max(1.0 - snow - rock - alt, 0.0), rock, alt, snow};
 }
 
 void Sward::fill(int face, int64_t pi, int64_t pj, std::vector<SwardTuft>& out) const {

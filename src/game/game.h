@@ -638,6 +638,7 @@ private:
         size_t farParcelCount = 0;          // active parcels when far forest was gathered
     };
     WildFrame wildFrame_;
+    StepSurface stepSurface() const;   // what the walker's feet are on (planet/step_surface.h)
     bool insideClaimedParcel(const dvec3& bodyPosKm, double bufferM = 14.0) const;
     void prepareWild(const dvec3& camKm, const Mat4& viewProj);
     void keepFarForest(const dvec3& groundKm, const dvec3& camKm, const Mat4& viewProj);
@@ -765,7 +766,7 @@ private:
     // The hour by the sun at a place of a planet of the current system, as "14:05".
     std::string hourText(int planet, const dvec3& posKm) const;
     dvec3 footHeading_{1, 0, 0};       // which way the walker faces, along the ground
-    double footPitch_ = 0, stepDistance_ = 0;
+    double footPitch_ = 0;
     double walkedM_ = 0;               // in all, so that the others see the steps
     dvec3 footVelKmS_;
     bool shipIsHere() const;
@@ -905,6 +906,7 @@ private:
         Bridge shape;
         Bridge::Frame frame;
         SiteCollision solid;
+        CivilizationEra era;       // of what it is built
     };
     std::vector<NearBridge> bridges_;
     std::unique_ptr<BridgeRenderer> bridgeRenderer_;

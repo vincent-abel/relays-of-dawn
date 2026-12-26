@@ -1,5 +1,6 @@
 // On foot: leaving, boarding and calling the ship, and walking.
 #include "game/game.h"
+#include "planet/step_surface.h"
 
 namespace wx {
 
@@ -187,6 +188,46 @@ std::string Game::footPrompt() const {
            key(Action::BuildMode) + ": build    " + key(Action::Chat) + ": chat";
 }
 
+StepSurface Game::stepSurface() const {
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    // The foot of the stairs of the ship, as he leaves it.
+    if (leavingShip_ > 0 && length(sysKm_ - leaveFromKm_) * 1000.0 < 1.0) return StepSurface::Metal;
+    for (const ActiveParcel& ap : builder_.parcels()) {
+        if (ap.collision.boxCount() == 0) continue;
+        const dvec3 m = build::worldKmToParcel(ap.frame, sysKm_ - p.posKm);
+        if (std::hypot(m.x, m.z) >= double(ap.record.radiusM) + 20.0) continue;
+        double away = 0;
+        dvec3 normal;
+        StructureId under = 0;
+        if (!ap.collision.raycast({m.x, m.y - kEyeM + 0.3, m.z}, {0, -1, 0}, 0.6, away, normal, &under)) continue;
+        for (const StructureRecord& s : ap.structures)
+            if (s.id == under) return parcelSurface(s.material, build::sanitizeOutpostStyle(ap.record.style));
+    }
+    // On the deck of a bridge, not under it.
+    const double radiusKm = length(sysKm_ - p.posKm) - kEyeM / 1000.0;
+    if (!bridges_.empty() && std::fabs(bridgeRadiusKm(sysKm_) - radiusKm) < 0.0006) {
+        const dvec3 body = spin(nearPlanet_).conjugate().rotate(sysKm_ - p.posKm);
+        for (const NearBridge& b : bridges_) {
+            const dvec3 m = b.frame.local(body);
+            if (std::fabs(m.x) <= b.shape.length * 0.5 && std::fabs(m.z) <= b.shape.halfWidth + 0.3) return bridgeSurface(b.era);
+        }
+    }
+    // In the gate's city or the settlement he is at; on a roof there, stone.
+    StepSurface out = StepSurface::Earth;
+    auto inTown = [&](const Site& site, const SiteCollision& solid, const dvec3& m) {
+        if (std::hypot(m.x, m.z) >= double(site.cityRadius) * 1.3 + 40.0) return false;
+        if (solid.floorUnder(m.x, m.z, m.y - kEyeM) > 0.45) {
+            out = StepSurface::Stone;
+            return true;
+        }
+        return townSurface(site, m.x, m.z, p.type, out);
+    };
+    if (nearPlanet_ == sitePlanet_ && inTown(site_, solid_, toSiteM(sysKm_))) return out;
+    if (settlementHere() && inTown(settlementSite(), settlementSolid(), toSettlementM(sysKm_))) return out;
+    const SpunTerrain ground = planets_->ground(nearPlanet_);
+    return naturalSurface(ground.body(), p.seed, ground.toBody(normalize(sysKm_ - p.posKm)));
+}
+
 void Game::updateOnFoot(double dt) {
     const Planet& p = system_.planets[size_t(nearPlanet_)];
     dvec3 up = normalize(sysKm_ - p.posKm);
@@ -334,17 +375,21 @@ void Game::updateOnFoot(double dt) {
 
     const double walked = length(sysKm_ - before) * 1000.0;
     speedKmS_ = dt > 0 ? walked / 1000.0 / dt : 0.0;
-    stepDistance_ += walked;
     walkedM_ += walked;
     footVelKmS_ = dt > 0 ? (sysKm_ - before) / dt : dvec3();
-    // The view rises and falls with the steps, one step every 0.8 m like the sound of them.
-    footBob_ = std::fmod(footBob_ + walked / 0.8 * kPi, 2.0 * kPi);
-    const bool steps = dt > 0 && walked / dt > 0.4 && wader_.footing() != Footing::Swimming;
+    // The view rises and falls with the steps, one every 0.8 m, and each is heard as the view is at its
+    // lowest, when the phase passes a quarter or three quarters of a turn. The phase goes round twice
+    // that so that the sway, one way for each foot, never jumps. Standing, it waits a quarter of a
+    // stride short of a footfall, so that the first step comes at once.
+    const double paceMS = dt > 0 ? walked / dt : 0.0, was = footBob_;
+    footBob_ += walked / 0.8 * kPi;
+    const bool fell = std::floor((footBob_ - kPi / 2) / kPi) > std::floor((was - kPi / 2) / kPi);
+    footBob_ = std::fmod(footBob_, 4.0 * kPi);
+    if (paceMS < 0.05 && footBobAmount_ < 0.05) footBob_ = kPi / 4;
+    const bool steps = paceMS > 0.4 && wader_.footing() != Footing::Swimming;
     footBobAmount_ += ((steps ? 1.0 + 0.8 * std::min(depthM, 1.0) : 0.0) - footBobAmount_) * std::min(1.0, 6.0 * dt);      // he rocks more in the water
-    if (stepDistance_ > 0.8) {
-        stepDistance_ = 0;
-        if (wader_.footing() == Footing::Dry) synth_->trigger(Sound::Step);
-    }
+    // Softer for a slow walk, firmer at a run.
+    if (fell && wader_.footing() == Footing::Dry) synth_->step(stepSurface(), float(0.75 + 0.4 * smoothstep(1.0, kRunMS, paceMS)));
     if (dt > 0) stirWater(nearPlanet_, sysKm_, footHeading_, wader_.update({depthM, std::min(walked, 20.0 * dt), fellMS, dt}), std::min(walked / dt, 20.0), 1.0);
     altitudeKm_ = kEyeM / 1000.0;
     landed_ = false;

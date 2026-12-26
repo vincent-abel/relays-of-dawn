@@ -43,6 +43,13 @@ public:
     // Changes whenever a patch is worked out or forgotten.
     uint64_t revision() const { return revision_; }
 
+    // The shares of the planet's four ground materials (main ground, rock, secondary ground, snow)
+    // that the ground shader draws at a place; the footsteps go by them too.
+    struct GroundShares {
+        double main = 0, rock = 0, second = 0, snow = 0;
+    };
+    static GroundShares shares(const Terrain& terrain, uint64_t planetSeed, const dvec3& dir, double rawH, double waterKm, double slope, double dry,
+                               double bare);
     // The share of the main ground (the grass of a living world) that the ground shader draws at a
     // place: what is left once the rock, the secondary ground (sand, dirt), the beach and the snow
     // have taken theirs. `slope` 0 flat .. 1 vertical, as Terrain::color takes it. Pure.
