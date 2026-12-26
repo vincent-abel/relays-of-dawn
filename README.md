@@ -188,11 +188,10 @@ ctest --test-dir build --output-on-failure
 Every push to `main` builds the game for Windows on GitHub Actions (`.github/workflows/windows.yml`)
 and runs the tests there. The build's page on GitHub offers a `wormhole-xtrem-windows` archive to
 download: unzip it and start `wormhole.exe`. It holds the game, the server
-(`wormhole-server.exe`), the libraries they need and the people's files. The photographed
-materials, the photographed skies and the modelled trees are not in it; with Python 3, numpy and
+(`wormhole-server.exe`), the libraries they need, the people's files and the models. The photographed
+materials and skies are not in it; with Python 3, numpy and
 Pillow installed, `python tools/fetch_assets.py` and `python tools/fetch_sky.py` run in the unzipped
-folder download and convert the first two, and `python tools/fetch_props.py --blender <path to
-blender.exe>` the trees. Without them the game uses its own materials, sky and trees. Settings and the saved position go to `%APPDATA%\wormhole-xtrem`.
+folder download and convert them. Without them the game uses its own materials and sky. Settings and the saved position go to `%APPDATA%\wormhole-xtrem`.
 Every path may hold letters outside ASCII, as for a user named José or a game unzipped into
 `C:\Users\José\Jeux`: the game reads its arguments, the environment and its files as UTF-8 through
 the wide Windows functions (`src/core/paths.h`), and the build on GitHub runs the tests and a start of
@@ -631,7 +630,8 @@ streets vary from one to the next.
 ### Buildings from models
 
 Buildings of the cities and the pieces players build can be models made in Blender, exported as glTF
-(`.glb`) into `assets/models` (not part of this repository). [docs/models.md](docs/models.md) is the
+(`.glb`) into `assets/models`, where those of the game are too: the gates, ships, cockpits, outposts and
+the cities of the four eras. [docs/models.md](docs/models.md) is the
 guide for the author: axes and names, variants and prefabs, materials, the `.wxprefab` format, the
 checker (`wx_model_check`) and the CC0 samples (`tools/make_sample_models.py`). Every choice is drawn
 from the seeds, so players with the same files see the same city. Without `assets/models` every city
@@ -641,14 +641,14 @@ is built from code.
 
 The trees of the plazas and avenues, the shrubs in the planters and the boulders round the gates of
 the wilder sites can be modelled ones instead of the ones the game builds from code. They are Poly
-Haven models, all released into the public domain (CC0 1.0), and are not part of this repository:
+Haven models, all released into the public domain (CC0 1.0), kept ready for the game in `assets/props`:
 
 - trees: [island_tree_01](https://polyhaven.com/a/island_tree_01), [island_tree_02](https://polyhaven.com/a/island_tree_02),
   [tree_small_02](https://polyhaven.com/a/tree_small_02), [quiver_tree_02](https://polyhaven.com/a/quiver_tree_02);
 - shrubs: [searsia_burchellii](https://polyhaven.com/a/searsia_burchellii), [wild_rooibos_bush](https://polyhaven.com/a/wild_rooibos_bush);
 - rocks: [rock_07](https://polyhaven.com/a/rock_07), [namaqualand_boulder_04](https://polyhaven.com/a/namaqualand_boulder_04).
 
-`tools/fetch_props.py` downloads them from Poly Haven's API (glTF with 1K pictures, about 450 MB,
+`tools/fetch_props.py` makes that folder again: it downloads them from Poly Haven's API (glTF with 1K pictures, about 450 MB,
 checked against the MD5 the API gives), runs Blender headless (`tools/props_blender.py`, only the
 bundled glTF importer) to decimate each into three levels of detail, thins out the leaf cards of the
 coarser levels, and writes `assets/props` (about 66 MB): `.wxm` meshes, QOI pictures and `props.txt`,

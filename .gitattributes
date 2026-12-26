@@ -1,0 +1,2 @@
+# Everything the game reads is kept byte for byte on every system.
+assets/** -text
