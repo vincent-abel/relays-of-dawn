@@ -199,7 +199,7 @@ void Game::drawContractUi() {
     const float h = ui.px(470);
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(60), (H - h) / 2)), w, h},
-        "Courier Contracts & Settlement Market",
+        "Courier Contracts",
         "Tab: Trade Market   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     float y = inside.y;
