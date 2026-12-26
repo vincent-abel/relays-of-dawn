@@ -1,0 +1,56 @@
+wxprefab 1
+# The landmarks of the prehistoric cities: rarer than the houses, and the stone circle may
+# shrink further to fit the common lots.
+prefab city:prehistoric_stone_circle
+  use city prehistoric
+  part prehistoric_stone_circle
+  scale 0.6 1.4
+  height 0.3 6
+  share 1000
+  weight 1
+end
+
+prefab city:prehistoric_palisade_gate
+  use city prehistoric
+  part prehistoric_palisade_gate
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 2
+end
+
+prefab city:prehistoric_roundhouse_cluster
+  use city prehistoric
+  part prehistoric_roundhouse_cluster
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 8
+end
+
+prefab city:prehistoric_enclosure
+  use city prehistoric
+  part prehistoric_enclosure
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 7
+end
+
+prefab city:prehistoric_longhouse
+  use city prehistoric
+  part prehistoric_longhouse
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 7
+end
+
+prefab city:prehistoric_stilt_house
+  use city prehistoric
+  part prehistoric_stilt_house
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 5
+end

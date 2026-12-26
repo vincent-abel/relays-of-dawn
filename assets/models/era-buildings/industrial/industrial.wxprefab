@@ -1,0 +1,65 @@
+wxprefab 1
+# The industrial set. Each building draws its brick colour from its tint line (the tint_brick
+# material: red, soft red, brown, sooty, buff). The slender tops of the landmarks (the mill chimney,
+# the office cupola) may rise well above the building they replace, the two widest ones may shrink a
+# little more to fit, and the rarer ones (station, gasometer, factory) take fewer lots.
+
+prefab city:industrial_factory
+  use city industrial
+  part industrial_factory
+  tint #ffffff #e9d2c6 #cdb2a2 #b9a8a0 #f4dcc4
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 4
+end
+
+prefab city:industrial_apartment
+  use city industrial
+  part industrial_apartment
+  tint #ffffff #f0d8cc #d8bba9 #c2aea5 #f6e0c6
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 10
+end
+
+prefab city:industrial_office
+  use city industrial
+  part industrial_office
+  tint #ffffff #e9d2c6 #cdb2a2
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 6
+end
+
+prefab city:industrial_station
+  use city industrial
+  part industrial_station
+  tint #ffffff #ead4c8 #d6bcab
+  scale 0.55 1.25
+  height 0.3 6
+  share 1000
+  weight 1
+end
+
+prefab city:industrial_gasometer
+  use city industrial
+  part industrial_gasometer
+  tint #ffffff #cdb2a2 #b9a8a0
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 2
+end
+
+prefab city:industrial_warehouse
+  use city industrial
+  part industrial_warehouse
+  tint #ffffff #e9d2c6 #cdb2a2 #b9a8a0 #f4dcc4
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 8
+end

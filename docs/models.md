@@ -16,9 +16,9 @@ of a construction piece, or in the preview.
    `--city SEED` says on how many lots of a city it fits, what is in the way on the others, and which
    buildings take it. When a prefab uses models of other files, check the whole folder instead.
 
-The folder `assets/models` is never committed. Links to folders elsewhere work (for example a link
-`assets/models/scifi-building` to the folder where you keep your `.blend` files): only `.glb`, `.gltf`
-and `.wxprefab` files are read, everything else in there is ignored, and so are folders whose name
+The models the game comes with are in `assets/models` in the repository, packed: see section 12 before
+committing one. Links to folders elsewhere work (for example a link `assets/models/my-buildings` to the
+folder where you keep your `.blend` files): only `.glb`, `.gltf` and `.wxprefab` files are read, everything else in there is ignored, and so are folders whose name
 starts with `.` or `_`.
 
 ## 2. Axes, units, origin
@@ -275,5 +275,26 @@ common each building is: with `share 1000` on all of them and a `weight` per bui
 that era takes one, the houses often and the landmarks rarely. Each generator also accepts the names of
 some of its buildings, and `--no-preview`.
 
-Only use models that you made, or CC0 ones; keep their source beside them. Model files are never
-committed to Git, except the small test fixtures in `tests/fixtures/models`, made by the same script.
+Only use models that you made, or CC0 ones; keep their source beside them.
+
+## 12. Models in the repository
+
+Blender writes a copy of every picture into each `.glb`, and the game's models share most of theirs. Run
+this before committing models, and after any `tools/build_*.py` that writes into `assets/models`:
+
+```bash
+python3 tools/pack_models.py assets/models
+```
+
+It moves the pictures into a folder `_shared` beside the models, one of each, and makes the `.glb` files
+name them there (needs Pillow). Nothing visible is lost: the geometry and the JPEG pictures keep their
+bytes, the PNG ones their pixels. A packed `.glb` needs its `_shared` folder: keep them together when you
+copy it elsewhere.
+
+Commit `.glb`, `.wxprefab` and `_shared` only. Git keeps every version of such files for ever, so commit a
+model when it is finished, not at every try.
+
+The photographic textures of these models are adapted from CC0 1.0 ones of [Poly Haven](https://polyhaven.com):
+bark_brown_02, concrete_floor_02, concrete_floor_painted, dark_rock, marble_01, metal_plate_02, red_brick_03,
+rock_face_03, slate_floor_02 and wood_planks. The other ones, and all the shapes, are made by the scripts
+`tools/build_*.py`.

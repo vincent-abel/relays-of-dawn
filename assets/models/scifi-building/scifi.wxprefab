@@ -1,0 +1,56 @@
+wxprefab 1
+# AAA Orbital Clean Sci-Fi Metropolis architectural pack.
+
+prefab city:scifi_tower
+  use city scifi
+  part scifi_tower
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 10
+end
+
+prefab city:scifi_organic_ribbon
+  use city scifi
+  part scifi_organic_ribbon
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 8
+end
+
+prefab city:scifi_twin_skybridge
+  use city scifi
+  part scifi_twin_skybridge
+  scale 0.5 1.6
+  height 0.3 6
+  share 1000
+  weight 5
+end
+
+prefab city:scifi_stepped_garden
+  use city scifi
+  part scifi_stepped_garden
+  scale 0.5 1.8
+  height 0.3 6
+  share 1000
+  weight 9
+end
+
+prefab city:scifi_wide_pavilion
+  use city scifi
+  part scifi_wide_pavilion
+  scale 0.5 1.6
+  height 0.3 6
+  share 1000
+  weight 4
+end
+
+prefab city:scifi_organic_dome
+  use city scifi
+  part scifi_organic_dome
+  scale 0.5 1.6
+  height 0.3 6
+  share 1000
+  weight 3
+end
