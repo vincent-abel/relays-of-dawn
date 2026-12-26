@@ -192,7 +192,7 @@ void Game::showPicture() {
 // so that J jumps to it without having to find it and click it.
 void Game::targetBody(int number) {
     if (!inSystem_) {
-        notify("No system here: click a star, then J to jump to it");
+        notify("No system here: click a star, then " + keyName(settings_.key[int(Action::Jump)]) + " to jump to it");
         return;
     }
     Target t;
@@ -213,7 +213,7 @@ void Game::targetBody(int number) {
     }
     target_ = t;
     synth_->trigger(Sound::Target);
-    notify("Target: " + t.name + "  -  J to jump");
+    notify("Target: " + t.name + "  -  " + keyName(settings_.key[int(Action::Jump)]) + " to jump");
 }
 
 // G: takes the black hole at the centre of the galaxy as the target, wherever the ship is. It is hard
@@ -232,7 +232,7 @@ void Game::targetGalacticCentre() {
     t.name = galaxy_->starName(id);
     target_ = t;
     synth_->trigger(Sound::Target);
-    notify("Target: the black hole at the centre of the galaxy  -  J to jump");
+    notify("Target: the black hole at the centre of the galaxy  -  " + keyName(settings_.key[int(Action::Jump)]) + " to jump");
 }
 
 // What the star of the current system sends to the ship, 1 being the Sun seen from the Earth; 0

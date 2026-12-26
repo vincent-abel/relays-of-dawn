@@ -213,14 +213,13 @@ void Game::updateShip(double dt) {
     updateTour(dt);   // after `before`, so the speed gauge follows the demonstration flight too
     const double ref = referenceDistanceLy(nullptr, nullptr);
     const Basis b = basisFromQuat(rot_);
-    auto down = [&](int key) { return glfwGetKey(window_, key) == GLFW_PRESS; };
     dvec3 dir;
     if (!typing()) {
         if (held(Action::Forward)) dir += b.fwd;
         if (held(Action::Back)) dir -= b.fwd;
         if (held(Action::Right)) dir += b.right;
         if (held(Action::Left)) dir -= b.right;
-        if (held(Action::Up) || down(GLFW_KEY_SPACE)) dir += b.up;
+        if (held(Action::Up) || keyDown(GLFW_KEY_SPACE)) dir += b.up;
         if (held(Action::Down)) dir -= b.up;      // Ctrl is kept for the camera (Ctrl + wheel)
     }
 

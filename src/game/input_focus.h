@@ -28,11 +28,19 @@ constexpr KeyFocus keyFocus(const FocusState& s) {
 }
 
 // At the console the letters and digits are symbols of the address being dialled: they do nothing
-// else, but for the key that closes the console. GLFW key codes: letters and digits are their
-// capital ASCII codes, the keypad digits 320 to 329.
+// else, but for the key that closes the console. GLFW key codes are places on the keyboard, named as
+// on a US one: any of those that type a sign may hold a letter on another (M on a French one is at the
+// semicolon). The keypad digits are 320 to 329.
 constexpr bool consoleSymbolKey(int key, int closeKey) {
     if (key == closeKey) return false;
-    return (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') || (key >= 320 && key <= 329);
+    return (key > 32 && key < 128) || key == 161 || key == 162 || (key >= 320 && key <= 329);
+}
+
+// The digit of a key, of the row above the letters or of the keypad; -1 for another. The row gives its
+// digits by the key and not by what it types, which takes Shift on a French keyboard.
+constexpr int digitOfKey(int key) {
+    if (key >= '0' && key <= '9') return key - '0';
+    return key >= 320 && key <= 329 ? key - 320 : -1;
 }
 
 }  // namespace wx

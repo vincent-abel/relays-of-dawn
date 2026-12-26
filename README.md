@@ -283,7 +283,9 @@ are read too, for a copy of the game that ships them.
 ### Controls
 
 These are the default keys; all but `Esc`, the digits, `Backspace`, `Space` and the arrows can be
-changed in the menu.
+changed in the menu. A key is a place on the keyboard, written here as on a US one: elsewhere the
+places stay the same and the game shows the letters of your own keyboard. On a French AZERTY one you
+fly with `Z` `Q` `S` `D`, roll with `A` / `E`, and `,` opens the contracts.
 
 | Input | Action |
 |---|---|
@@ -321,8 +323,12 @@ changed in the menu.
 | `V` | Switch between the chase view and the cockpit view |
 | `E` | Landed: leave the ship. On foot: board the ship, or use the gate console, when next to them |
 | `C` | On foot: call the ship, which lands a few steps ahead |
+| `T` or `Enter` | Open the chat |
+| `M` | Open or close the contracts and the market, which take all the keys while they are open |
+| `P` / `K` | On foot: claim a parcel / build mode |
 | `F1` | Show or hide the controls |
 | `F2` | Show or hide the flight details panel |
+| `F4` | Tutorial: next step or lesson |
 | `Esc` | Open the menu (multiplayer, audio, key bindings, save, load, new galaxy, quit); close the gate console |
 
 To make a film of the demonstration (the folder must exist; the recording stops by itself when the

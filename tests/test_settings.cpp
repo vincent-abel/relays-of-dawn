@@ -1,5 +1,6 @@
 // Settings must come back as written, keep their defaults for what a file does not say, and survive
 // a damaged file.
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -47,6 +48,41 @@ int main() {
     for (int i = 0; i < kActionCount; ++i)
         if (i != int(Action::BookmarksList)) CHECK(d.key[i] != d.key[int(Action::BookmarksList)]);
     CHECK(keyName('W') == "W" && keyName(290) == "F1" && keyName(340) == "Left Shift" && keyName(999) == "Key 999");
+
+    // No key does two things at once: only the roll and the hand share one, and the ship rolls in
+    // flight only while the hand is for the ground. Nor is a key of the build mode, whose places are
+    // fixed, one of those that walk or that build mode leaves to the others.
+    for (int i = 0; i < kActionCount; ++i)
+        for (int j = i + 1; j < kActionCount; ++j)
+            CHECK(d.key[i] != d.key[j] || (Action(i) == Action::RollRight && Action(j) == Action::Interact));
+    for (const int fixed : {'Q', 'R', 'M', 'Y', '-', '='})
+        for (const Action a : {Action::Forward, Action::Back, Action::Left, Action::Right, Action::Fast, Action::Interact, Action::BuildMode,
+                               Action::ClaimParcel, Action::Chat, Action::Directory, Action::BookmarksList, Action::CallShip, Action::MouseLook})
+            CHECK(d.key[int(a)] != fixed);
+
+    // On a French keyboard the same places have other letters, and those are shown.
+    setKeyLabels([](int key) -> std::string {
+        switch (key) {
+            case 'W': return "z";
+            case 'A': return "q";
+            case 'Q': return "a";
+            case 'M': return ",";
+            case ';': return "m";
+            case ']': return "$";
+            case '1': return "&";
+            case 39: return "\u00f9";
+            case 96: return "\u00b2";
+            case '\\': return "\u00df";
+            case '[': return "";
+            default: return std::string(1, char(std::tolower(key)));
+        }
+    });
+    CHECK(keyName(d.key[int(Action::Forward)]) == "Z" && keyName(d.key[int(Action::Left)]) == "Q" && keyName(d.key[int(Action::RollLeft)]) == "A");
+    CHECK(keyName(d.key[int(Action::Back)]) == "S" && keyName(d.key[int(Action::Contracts)]) == "," && keyName(';') == "M");
+    CHECK(keyName(d.key[int(Action::Darker)]) == "^" && keyName(d.key[int(Action::Brighter)]) == "$");
+    CHECK(keyName('1') == "1" && keyName(39) == "U grave" && keyName(96) == "Square" && keyName('\\') == "US \\" && keyName(32) == "Space" && keyName(290) == "F1");
+    setKeyLabels(nullptr);
+    CHECK(keyName('W') == "W" && keyName('[') == "[");
 
     // Round trip.
     Settings s;

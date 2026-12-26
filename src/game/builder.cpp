@@ -146,7 +146,7 @@ void Builder::claim(const std::string& title, const BuildSituation& at) {
         records_.push_back(cand);
         rebuild(at);
         host_.changed();
-        host_.notify("Parcel claimed: " + cand.title + "  -  K to build");
+        host_.notify("Parcel claimed: " + cand.title + "  -  " + host_.keyName(Action::BuildMode) + " to build");
     }
 }
 

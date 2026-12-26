@@ -404,6 +404,8 @@ private:
     // Keys.
     double fovY() const { return onFoot_ ? (previewFovY_ > 0 ? previewFovY_ : kFootFovY) : kFovY; }
     bool held(Action action) const;
+    // Down for the ship or the walker: the contracts and the market have the keys while they are open.
+    bool keyDown(int key) const { return !contractUi_ && glfwGetKey(window_, key) == GLFW_PRESS; }
     void pressScripted(double before);
     void press(Action action);
     // The tutorial (game/training.h), played in a universe apart: the pilot's own game is set aside

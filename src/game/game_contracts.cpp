@@ -219,7 +219,7 @@ void Game::drawContractUi() {
         ui.text(inside.x, y, fmt("Active Contract: %s -> %s", c.cargo.c_str(), c.toName.c_str()), Type::Body, ui.tone(Tone::Text));
         ui.text(inside.x + inside.w, y, fmt("+%lld cr", static_cast<long long>(c.reward)), Type::Body, ui.tone(Tone::Accent), ui::Align::Right);
         y += lh + ui.px(4);
-        ui.hints(inside.x, y, fmt("From %s (%.1f ly)  -  T: target destination star", c.fromName.c_str(), c.distanceLy));
+        ui.hints(inside.x, y, fmt("From %s (%.1f ly)   %s: target its star", c.fromName.c_str(), c.distanceLy, keyName('T').c_str()));
         y += lhSmall + ui.px(10);
     } else {
         ui.text(inside.x, y, "Active Contract: None", Type::Body, ui.tone(Tone::Dim));

@@ -103,6 +103,7 @@ void Game::removeBookmark(size_t index) { bookmarks_.remove(index); }
 std::string Game::bookmarkWhere(const Bookmark& b) const { return bookmarks_.where(b, bookmarkSituation()); }
 
 void Game::setBookmarkPanel(bool open) {
+    if (open && builder_.building()) builder_.stopBuilding();     // both want the arrows, Backspace and the wheel
     if (open) bookmarks_.open(bookmarkSituation());
     else bookmarks_.close();
 }

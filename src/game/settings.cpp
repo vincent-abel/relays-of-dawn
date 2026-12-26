@@ -1,9 +1,11 @@
 #include "game/settings.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 #include "core/paths.h"
 
@@ -59,6 +61,11 @@ const ActionInfo kActions[kActionCount] = {
     {"tutorial_next", "Tutorial: next step or lesson", kF1 + 3},
 };
 
+std::function<std::string(int)>& keyLabel() {
+    static std::function<std::string(int)> label;
+    return label;
+}
+
 }  // namespace
 
 const ActionInfo& actionInfo(Action action) { return kActions[int(action)]; }
@@ -67,7 +74,20 @@ Settings::Settings() {
     for (int i = 0; i < kActionCount; ++i) key[i] = kActions[i].defaultKey;
 }
 
+void setKeyLabels(std::function<std::string(int key)> label) { keyLabel() = std::move(label); }
+
 std::string keyName(int key) {
+    const bool sign = (key > kSpace && key < 128 && !(key >= '0' && key <= '9')) || key == 161 || key == 162;
+    if (sign && keyLabel()) {
+        const std::string label = keyLabel()(key);
+        // The typeface has the printable ASCII characters only.
+        if (label.size() == 1 && label[0] > ' ' && label[0] < 127) return std::string(1, char(std::toupper(label[0])));
+        if (label.empty() && key == kLeftBracket) return "^";     // the dead key of French keyboards, at that place
+        // A letter it cannot draw: a name in words, and never the bare US sign, which another key may have.
+        if (label == "\u00f9") return "U grave";
+        if (label == "\u00b2") return "Square";
+        if (label.size() > 1 && key < 128) return std::string("US ") + char(key);
+    }
     if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) return std::string(1, char(key));
     if (key >= kF1 && key < kF1 + 25) return "F" + std::to_string(key - kF1 + 1);
     if (key >= 320 && key <= 329) return "Keypad " + std::to_string(key - 320);

@@ -183,7 +183,7 @@ StepText stepText(Step step, const Settings& settings) {
         case Step::Place:
             return {"Place a piece", {"Aim at the ground and click. Red means it", "does not fit there."}};
         case Step::PlaceOther:
-            return {"Place another kind of piece", {"The wheel, or - and =, choose it. Q and R turn", "it, M changes its material. Then click."}};
+            return {"Place another kind of piece", {"The wheel, or " + keyName('-') + " and " + keyName('=') + ", choose it. " + keyName('Q') + " and " + keyName('R') + " turn", "it, " + keyName('M') + " changes its material. Then click."}};
         case Step::CloseBuild:
             return {"Leave build mode", {k(Action::BuildMode) + " again. What you build stays."}};
         case Step::OpenConsole:

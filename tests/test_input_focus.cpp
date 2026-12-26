@@ -28,6 +28,9 @@ int main() {
     check(consoleSymbolKey('H', closeKey), "a letter is a symbol at the console");
     check(consoleSymbolKey('7', closeKey), "a digit is a symbol");
     check(consoleSymbolKey(325, closeKey), "a keypad digit is a symbol");
+    check(consoleSymbolKey(';', closeKey), "the place of M on a French keyboard is a symbol");
+    check(digitOfKey('0') == 0 && digitOfKey('9') == 9 && digitOfKey(320) == 0 && digitOfKey(329) == 9, "the digits of the row and of the keypad");
+    check(digitOfKey('A') == -1 && digitOfKey(330) == -1 && digitOfKey(259) == -1, "nothing else is a digit");
     check(!consoleSymbolKey('E', closeKey), "the key that closes the console is not");
     check(!consoleSymbolKey(259, closeKey), "Backspace is not a symbol");
     check(!consoleSymbolKey(256, closeKey), "Esc is not a symbol");

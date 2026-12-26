@@ -1,6 +1,7 @@
 // What the player sets once and keeps: the sound levels, the keys, the lighting effects and the
 // design of the ship. It is saved as a small text file in the user's configuration directory.
 #pragma once
+#include <functional>
 #include <string>
 
 #include "render/ship_design.h"
@@ -48,8 +49,13 @@ struct Settings {
     Settings();
 };
 
-// Name of a key as shown in the menu: "W", "Left Shift", "Page Up"...
+// Name of a key as shown in the menu: "W", "Left Shift", "Page Up"... A key code is a place on the
+// keyboard, called after what a US one has there; what the player reads on the key is another matter
+// (Z where a US keyboard has W, on a French one), so the game gives the labels of the layout in use.
 std::string keyName(int key);
+// `label` tells what the layout in use types with a key, in UTF-8; empty when it does not know, as for
+// a dead key. Null: the names of a US keyboard. Digits keep their names whatever types them.
+void setKeyLabels(std::function<std::string(int key)> label);
 
 // Where the settings are kept unless told otherwise: relays-of-dawn/settings.txt in the user's
 // configuration directory ($XDG_CONFIG_HOME, or .config in the home directory; %APPDATA% on Windows).

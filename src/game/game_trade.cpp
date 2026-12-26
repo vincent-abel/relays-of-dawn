@@ -268,6 +268,10 @@ bool Game::tradeUiKey(int key) {
         tradeSell(1);
         return true;
     }
+    if (key == settings_.key[int(Action::Directory)]) {
+        net_.nextDirectoryTab();      // asks the server for the hubs listed below
+        return true;
+    }
     if (key == GLFW_KEY_X) {
         tradeSell(5);
         return true;
@@ -447,7 +451,8 @@ void Game::drawTradeUi() {
 
     // Footer controls hint
     const float footerY = inside.y + inside.h - lhSmall;
-    ui.hints(inside.x, footerY, "[1-8/Up/Down] Select   [B] Buy 1x  [N] Buy 5x   [V] Sell 1x  [X] Sell 5x   [Tab] Contracts");
+    ui.hints(inside.x, footerY, "1-8/Up/Down: select   " + keyName('B') + ": buy 1   " + keyName('N') + ": buy 5   " + keyName('V') + ": sell 1   " + keyName('X') +
+                                    ": sell 5   Tab: contracts");
 }
 
 float Game::drawTradeBadge(float x, float y) {

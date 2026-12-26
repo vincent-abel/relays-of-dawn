@@ -62,6 +62,12 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     glfwSetScrollCallback(window_, onScroll);
     glfwSetMouseButtonCallback(window_, onMouseButton);
     glfwSetKeyCallback(window_, onKey);
+    // The keys are shown as the player's keyboard has them; scripted runs give the same picture on any.
+    if (!opt_.hidden)
+        setKeyLabels([](int key) {
+            const char* label = glfwGetKeyName(key, 0);
+            return std::string(label ? label : "");
+        });
     glfwSetCharCallback(window_, onChar);
     glfwSetCursorPosCallback(window_, onCursorPos);
     glfwSetWindowSizeCallback(window_, onWindowSize);

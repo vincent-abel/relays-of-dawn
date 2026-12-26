@@ -20,10 +20,11 @@ void Game::onChar(GLFWwindow* w, unsigned int codepoint) {
         return;
     }
     if (!g->dialUi_ || codepoint > 127) return;
+    if (codepoint >= '0' && codepoint <= '9') return;     // dialled by its key (onKey)
     const int symbol = gateSymbolFromChar(char(codepoint));
     // The key that closes the console (see interact) is not a symbol; every other letter and digit is.
-    const int closes = g->settings_.key[int(Action::Interact)];
-    if (!g->menu_.isOpen() && symbol >= 0 && std::toupper(int(codepoint)) != closes) g->dialSymbol(symbol);
+    const std::string closes = keyName(g->settings_.key[int(Action::Interact)]);
+    if (!g->menu_.isOpen() && symbol >= 0 && std::string(1, char(std::toupper(int(codepoint)))) != closes) g->dialSymbol(symbol);
 }
 
 void Game::onCursorPos(GLFWwindow* w, double x, double y) {
@@ -150,12 +151,19 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
         g->menuKey(key);
         return;
     }
-    if (g->contractUi_ && g->contractUiKey(key)) return;
+    // The contracts and the market take every key: none moves the ship or acts behind them.
+    if (g->contractUi_) {
+        g->contractUiKey(key);
+        return;
+    }
     // One owner for each key (see game/input_focus.h): the open bookmarks list takes its keys before
     // the game, and the console's symbols are typed (onChar), not taken as actions as well.
     const KeyFocus focus = g->keyFocus();
     if (focus == KeyFocus::BookmarkList && g->bookmarkPanelKey(key)) return;
-    if (focus == KeyFocus::Console && consoleSymbolKey(key, g->settings_.key[int(Action::Interact)])) return;
+    if (focus == KeyFocus::Console && consoleSymbolKey(key, g->settings_.key[int(Action::Interact)])) {
+        if (const int digit = digitOfKey(key); digit >= 0) g->dialSymbol(gateSymbolFromChar(char('0' + digit)));
+        return;
+    }
     // Keys that are not the player's to change: Esc, the digits and Backspace.
     if (key == GLFW_KEY_ESCAPE) {
         if (g->dialUi_) g->dialUi_ = false;
@@ -213,7 +221,7 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
 bool Game::held(Action action) const {
     for (const Options::KeyPress& p : opt_.presses)
         if (p.seconds > 0 && time_ >= p.at && time_ < p.at + p.seconds && p.action == actionInfo(action).id) return true;
-    return glfwGetKey(window_, settings_.key[int(action)]) == GLFW_PRESS;
+    return keyDown(settings_.key[int(action)]);
 }
 
 // For scripted checks: the keys of --press go down when their time comes.
@@ -337,7 +345,7 @@ void Game::handleInput(double dt) {
     }
     lastX_ = x;
     lastY_ = y;
-    auto down = [&](int key) { return glfwGetKey(window_, key) == GLFW_PRESS; };
+    auto down = [&](int key) { return keyDown(key); };
     const double turn = 1.2 * dt;
     if (onFoot_) {
         // On foot the arrow keys turn the head at a rate that builds up and dies down, not at once.
