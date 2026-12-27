@@ -5,6 +5,7 @@
 #include <string>
 
 #include "render/ship_design.h"
+#include "ui/i18n.h"
 #include "world/livery.h"
 
 namespace wx {
@@ -53,6 +54,7 @@ struct Settings {
     int radio = kRadioAuto;   // the music: kRadioAuto, kRadioOff or a theme, 0..kMusicThemes-1
     ShipDesign ship = ShipDesign::Modern;     // which of its designs the player's ship has
     ShipLivery shipLivery = ShipLivery::Default;  // hull livery & matching cockpit HUD accent theme
+    Language language = Language::English;    // UI language ("en" or "fr")
     Settings();
 };
 

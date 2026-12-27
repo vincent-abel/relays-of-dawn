@@ -15,6 +15,7 @@
 #include "game/model_preview.h"
 #include "game/settings.h"
 #include "planet/civilization.h"
+#include "ui/i18n.h"
 
 namespace {
 void usage() {
@@ -34,6 +35,7 @@ void usage() {
         "  --aa N              antialiasing samples per pixel: 1 (off), 2, 4 or 8 (default: the settings, 4)\n"
         "  --ship DESIGN       the ship's design for this run, modern, classic or runic (default: the settings, modern)\n"
         "  --livery NAME       the ship's hull livery for this run: default, dawn_gold, obsidian, cobalt, crimson, emerald\n"
+        "  --lang CODE         UI language for this run: en or fr (default: the settings, en)\n"
         "  --cockpit           start in the cockpit view instead of the chase view\n"
         "  --look YAW,PITCH    for scripted checks: turn the view YAW degrees to the left and PITCH degrees up\n"
         "  --scene NAME        start at: far, disk, system, star, orbit, surface, tour, city, gate, gatetour,\n"
@@ -207,6 +209,12 @@ int main(int argc, char** argv) {
             wx::ShipLivery livery;
             if (!wx::parseShipLivery(opt.livery, livery)) {
                 std::fprintf(stderr, "unknown ship livery '%s' (expected default, dawn_gold, obsidian, cobalt, crimson or emerald)\n", opt.livery.c_str());
+                return 2;
+            }
+        } else if (a == "--lang") {
+            opt.lang = value();
+            if (!wx::parseLanguage(opt.lang)) {
+                std::fprintf(stderr, "unknown language '%s' (expected en or fr)\n", opt.lang.c_str());
                 return 2;
             }
         }

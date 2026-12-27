@@ -99,6 +99,7 @@ struct Options {
     int antialiasing = 0;              // samples per pixel (1, 2, 4 or 8); 0: as the settings say
     std::string ship;                  // the ship's design for this run, "modern" or "classic"; empty: as the settings say
     std::string livery;                // the ship's hull livery for this run; empty: as the settings say
+    std::string lang;                  // UI language for this run ("en" or "fr"); empty: as the settings say
 };
 
 // Runs the game until the window is closed. Returns a process exit code.

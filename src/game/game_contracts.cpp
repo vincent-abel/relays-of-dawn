@@ -1,5 +1,6 @@
 // Courier contracts, credits economy, and settlement market UI.
 #include "game/game.h"
+#include "ui/i18n.h"
 
 namespace wx {
 
@@ -350,7 +351,7 @@ void Game::drawContractUi() {
     const float h = std::min(H - ui.px(40), ui.px(650));
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(20), (H - h) / 2)), w, h},
-        "Courier Contracts & Ship Systems",
+        tr("market.header.contracts"),
         "Tab: Trade Market -> Crafting   Click or press key to buy   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     const float mx = float(cursorX_), my = float(cursorY_);
@@ -361,7 +362,7 @@ void Game::drawContractUi() {
     float y = inside.y;
     const float step = lh + ui.px(6);
     {
-        const char* tabLabels[3] = {"Contracts & Upgrades", "Trade Market", "Crafting"};
+        const char* tabLabels[3] = {tr("market.tab.contracts_upgrades"), tr("market.tab.trade_market"), tr("market.tab.crafting")};
         const float tabGap = ui.px(8);
         const float tabW = (inside.w - 2.0f * tabGap) / 3.0f;
         const float tabH = lhLabel + ui.px(8);
@@ -406,7 +407,7 @@ void Game::drawContractUi() {
         ui.hints(inside.x, y, fmt("From %s (%.1f ly)   %s: target its star", c.fromName.c_str(), c.distanceLy, keyName('T').c_str()));
         y += lhSmall + ui.px(6);
     } else {
-        ui.text(inside.x, y, "Active Contract: None", Type::Body, ui.tone(Tone::Dim));
+        ui.text(inside.x, y, tr("market.active_contract_none"), Type::Body, ui.tone(Tone::Dim));
         y += step;
     }
 
@@ -533,7 +534,7 @@ void Game::drawContractUi() {
     t.rect(telemRect.x, telemRect.y, telemRect.w, 1, ui.tone(Tone::Accent, 0.35f));
     const float tpad = ui.px(10);
     float ty = telemRect.y + ui.px(6);
-    ui.text(telemRect.x + tpad, ty, "SHIP TELEMETRY", Type::Label, ui.tone(Tone::Accent));
+    ui.text(telemRect.x + tpad, ty, tr("market.ship_telemetry"), Type::Label, ui.tone(Tone::Accent));
     ty += lhLabel + ui.px(4);
     ui.text(telemRect.x + tpad, ty,
             fmt("Fuel Mult: x%.2f    Cargo Cap: %.0f mat    Jump Range: x%.2f    Probe Strength: x%.2f",
@@ -563,7 +564,7 @@ void Game::drawCraftingUi() {
     const float h = std::min(H - ui.px(40), ui.px(650));
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(20), (H - h) / 2)), w, h},
-        "Field Fabricator & Blueprint Crafting",
+        tr("market.header.crafting"),
         "Tab: Contracts -> Trade   Click or press [1]-[4] to craft   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     const float mx = float(cursorX_), my = float(cursorY_);
@@ -575,7 +576,7 @@ void Game::drawCraftingUi() {
 
     // Tab bar
     {
-        const char* tabLabels[3] = {"Contracts & Upgrades", "Trade Market", "Crafting"};
+        const char* tabLabels[3] = {tr("market.tab.contracts_upgrades"), tr("market.tab.trade_market"), tr("market.tab.crafting")};
         const float tabGap = ui.px(8);
         const float tabW = (inside.w - 2.0f * tabGap) / 3.0f;
         const float tabH = lhLabel + ui.px(8);
@@ -608,7 +609,7 @@ void Game::drawCraftingUi() {
     // Rare Resource Pouch
     t.rect(inside.x, y, inside.w, 1, ui.tone(Tone::Accent, 0.2f));
     y += ui.px(8);
-    ui.text(inside.x, y, "Rare Resource Pouch:", Type::Label, ui.tone(Tone::Dim));
+    ui.text(inside.x, y, tr("market.rare_pouch"), Type::Label, ui.tone(Tone::Dim));
     y += lhLabel + ui.px(6);
 
     const ResourcePouch& pouch = rareResources();
@@ -631,7 +632,7 @@ void Game::drawCraftingUi() {
     // Craftable Blueprints
     t.rect(inside.x, y, inside.w, 1, ui.tone(Tone::Accent, 0.2f));
     y += ui.px(8);
-    ui.text(inside.x, y, "Craftable Blueprints:", Type::Label, ui.tone(Tone::Dim));
+    ui.text(inside.x, y, tr("market.craftable_blueprints"), Type::Label, ui.tone(Tone::Dim));
     y += lhLabel + ui.px(8);
 
     const float bpGap = ui.px(10);

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "render/text.h"
+#include "ui/i18n.h"
 
 namespace wx {
 
@@ -49,7 +50,7 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
     const std::vector<MenuRow> rows = menu.rows(at);
     const int count = int(rows.size());
     const MenuBox first = menuBox(ui, menu, at, 0, count, fbW, fbH), last = menuBox(ui, menu, at, count - 1, count, fbW, fbH);
-    const char* titles[] = {"", "RELAYS OF DAWN  -  PAUSED", "AUDIO", "KEY BINDINGS", "NEW GALAXY", "MULTIPLAYER", "TUTORIAL", "BOOKMARKS", "THE GUIDE"};
+    const char* titles[] = {"", tr("title.paused"), tr("title.audio"), tr("title.keys"), tr("title.new_galaxy"), tr("title.multiplayer"), tr("title.tutorial"), tr("title.bookmarks"), tr("title.guide")};
     const std::string title = titleMenu ? "RELAYS OF DAWN" : titles[int(menu.page())];
     std::string hint = "Arrows or mouse: choose    Enter or click: select    Esc: back";
     if (menu.page() == MenuPage::Audio) hint = "Left / Right: change the level or the radio    Click: a bar or the radio    Esc: back";

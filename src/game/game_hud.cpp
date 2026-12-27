@@ -1,5 +1,6 @@
 // The HUD: labels over stars, galaxies and worlds, the gate dial, notices and the controls.
 #include "game/game.h"
+#include "ui/i18n.h"
 
 namespace wx {
 
@@ -940,7 +941,7 @@ void Game::drawHud() {
         const int hopNum = activeRoute_.completedHops + 1;
         const int totalHops = activeRoute_.completedHops + int(activeRoute_.hops.size());
         const bool refuel = rulesHold() && (activeRoute_.needsRefuel || activeRoute_.totalFuel > hold().fuel + 1e-9);
-        const std::string tag = "NAV ROUTE";
+        const std::string tag = tr("hud.nav_route");
         const std::string line = fmt("ROUTE: Hop %d/%d -> %s (%.0f Ly) | Total %.0f Ly%s",
                                      hopNum, totalHops, hop.star.name.c_str(), hop.legLy,
                                      activeRoute_.totalLy, refuel ? " [Refuel needed]" : "");
@@ -1323,7 +1324,8 @@ float Game::drawWeatherBadge(float x, float y) {
     using ui::Type;
     const float pad = ui.px(14), lh = ui.lineHeight(Type::Label);
     const std::string val = fmt("%s (%.0f km/h)", currentWeather_.label(), double(currentWeather_.windSpeedMs) * 3.6);
-    const float labelW = ui.textWidth("WEATHER", Type::Label);
+    const char* weatherTag = tr("hud.weather");
+    const float labelW = ui.textWidth(weatherTag, Type::Label);
     const float valW = ui.textWidth(val, Type::Label);
     const float w = std::round(std::max(ui.px(250), 2 * pad + labelW + ui.px(16) + valW));
     const ui::Rect box{x, y, w, 2 * ui.px(8) + lh};
@@ -1332,7 +1334,7 @@ float Game::drawWeatherBadge(float x, float y) {
     const Tone tone = currentWeather_.intensity > 0.65f ? Tone::Warn
                     : currentWeather_.intensity > 0.15f ? Tone::Accent
                                                         : Tone::Dim;
-    ui.text(box.x + pad, at, "WEATHER", Type::Label, ui.tone(tone));
+    ui.text(box.x + pad, at, weatherTag, Type::Label, ui.tone(tone));
     ui.text(box.x + box.w - pad, at, val, Type::Label, ui.tone(Tone::Text), ui::Align::Right);
     return box.y + box.h;
 }
