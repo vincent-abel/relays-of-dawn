@@ -92,6 +92,7 @@
 #include "planet/civilization.h"
 #include "planet/collision.h"
 #include "planet/site.h"
+#include "planet/weather.h"
 #include "render/ship_renderer.h"
 #include "render/cockpit_renderer.h"
 #include "render/effects_renderer.h"
@@ -1245,6 +1246,10 @@ private:
     bool tradeUiKey(int key);
     void drawTradeUi();
     float drawTradeBadge(float x, float y);
+    void updateWeather();
+    void drawWeatherOverlay();
+    float drawWeatherBadge(float x, float y);
+    WeatherState currentWeather_;
 
     // "Find Earth" long-term quest mode (world/quest.h).
     double questCompleteBannerTime_ = -1e9;

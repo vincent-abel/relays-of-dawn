@@ -352,6 +352,7 @@ bool Game::dialUiClick() {
 
 void Game::drawHud() {
     if (opt_.noHud) return;       // for scripted checks: the place is seen clean, without the reticle over it
+    drawWeatherOverlay();
     TextRenderer& t = *text_;
     ui::Canvas& ui = *ui_;
     using ui::Align;
@@ -436,12 +437,16 @@ void Game::drawHud() {
             ui.hints(cx, bar.y + ui.px(10), prompt, Align::Centre);
         }
         drawWading(cx, H - lhSmall - ui.px(20) - ui.px(18) - ui.px(8));
-        const float holdBottom = drawHold(ui.px(12), ui.px(14));
-        const float tradeTop = holdBottom + ui.px(10);
-        const float tradeBottom = drawTradeBadge(ui.px(12), tradeTop);
-        const float opsTop = (tradeBottom > tradeTop ? tradeBottom : holdBottom) + ui.px(10);
-        const float opsBottom = drawOutpostOpsHud(ui.px(12), opsTop);
-        const float msTop = (opsBottom > opsTop ? opsBottom : (tradeBottom > tradeTop ? tradeBottom : holdBottom)) + ui.px(10);
+        float leftBottom = drawHold(ui.px(12), ui.px(14));
+        auto stackBadge = [&](auto fn) {
+            const float top = leftBottom + (leftBottom > ui.px(14) ? ui.px(10) : 0.0f);
+            const float bot = fn(ui.px(12), top);
+            if (bot > top) leftBottom = bot;
+        };
+        stackBadge([&](float x, float y) { return drawWeatherBadge(x, y); });
+        stackBadge([&](float x, float y) { return drawTradeBadge(x, y); });
+        stackBadge([&](float x, float y) { return drawOutpostOpsHud(x, y); });
+        const float msTop = leftBottom + (leftBottom > ui.px(14) ? ui.px(10) : 0.0f);
         drawMilestoneTracker(ui.px(12), msTop);
         ui.notice(cx, H * 0.16f, gateMessage_, noticeTone(gateMessage_), noticeVisible(time_ - gateMessageTime_, 4.0));
         drawReputationBanner();
@@ -758,6 +763,9 @@ void Game::drawHud() {
     }
 
     status.h = drawHold(status.x, status.y + status.h + ui.px(10)) - status.y - (rulesHold() ? 0.0f : ui.px(10));
+    if (const float weatherTop = status.y + status.h + ui.px(10), weatherBot = drawWeatherBadge(status.x, weatherTop); weatherBot > weatherTop) {
+        status.h = weatherBot - status.y;
+    }
     if (const float tradeTop = status.y + status.h + ui.px(10), tradeBot = drawTradeBadge(status.x, tradeTop); tradeBot > tradeTop) {
         status.h = tradeBot - status.y;
     }
@@ -995,6 +1003,122 @@ void Game::drawReputationBanner() {
     ui.panel(box, 0.78f * alpha, reputationBannerIsRankUp_);
     ui.text(cx, box.y + ui.px(14), heading, Type::Title, ui.tone(reputationBannerIsRankUp_ ? Tone::Accent : Tone::Warn, alpha), ui::Align::Centre);
     ui.text(cx, box.y + ui.px(14) + ui.lineHeight(Type::Title) + ui.px(8), sub, Type::Body, ui.tone(Tone::Text, alpha), ui::Align::Centre);
+}
+
+void Game::drawWeatherOverlay() {
+    if (!inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) return;
+    if (!system_.planets[size_t(nearPlanet_)].atmosphere) return;
+    if (!onFoot_ && altitudeKm_ >= 12.0) return;
+    if (onFoot_ && wader_.underM() > 0.0) return;
+    if (currentWeather_.intensity <= 0.05f) return;
+    if (currentWeather_.kind == WeatherKind::Clear || currentWeather_.kind == WeatherKind::Overcast) return;
+
+    TextRenderer& t = *text_;
+    const float W = float(fbW_);
+    const float H = float(fbH_);
+    const float s = ui_->scale();
+    const float intensity = currentWeather_.intensity;
+    const float windNorm = float(clampd(double(currentWeather_.windSpeedMs) / 28.0, 0.0, 1.0));
+    // Screen-space horizontal wind slant derived from wind heading and speed.
+    const float windDir = std::sin(currentWeather_.windHeadingRad - float(camYaw_));
+    const float slantX = windDir * (0.25f + 0.95f * windNorm);
+
+    // Subtle atmospheric haze veil during heavy dust or ash storms.
+    if (currentWeather_.kind == WeatherKind::DustStorm) {
+        t.rect(0.0f, 0.0f, W, H, {0.62f, 0.44f, 0.22f, 0.07f * intensity});
+    } else if (currentWeather_.kind == WeatherKind::AshWind) {
+        t.rect(0.0f, 0.0f, W, H, {0.22f, 0.14f, 0.10f, 0.07f * intensity});
+    }
+
+    const int count = std::clamp(int(36.0f + 104.0f * intensity), 24, 140);
+    const double now = time_;
+
+    for (int i = 0; i < count; ++i) {
+        // Deterministic per-particle hash in [0, 1).
+        uint32_t h = static_cast<uint32_t>(i) * 2654435761u ^ 0x9e3779b9u;
+        h ^= h >> 16;
+        h *= 0x85ebca6bu;
+        h ^= h >> 13;
+        const float u0 = float(h & 0xFFFFu) / 65536.0f;
+        const float u1 = float((h >> 16) & 0xFFFFu) / 65536.0f;
+        const float depth = 0.55f + 0.45f * float((h >> 8) & 0xFFu) / 255.0f;
+
+        if (currentWeather_.kind == WeatherKind::Rain) {
+            const float speedY = (580.0f + 360.0f * depth) * s;
+            const float speedX = slantX * 320.0f * depth * s;
+            float x = std::fmod(u0 * W + float(now) * speedX, W);
+            float y = std::fmod(u1 * H + float(now) * speedY, H);
+            if (x < 0.0f) x += W;
+            if (y < 0.0f) y += H;
+            const float len = (14.0f + 16.0f * depth) * (0.7f + 0.5f * intensity) * s;
+            const float dx = slantX * len * 0.45f;
+            const float dy = len;
+            const float alpha = (0.14f + 0.24f * intensity) * depth;
+            t.line(x, y, x + dx, y + dy, std::max(1.0f, 1.15f * s), {0.72f, 0.85f, 0.98f, alpha});
+        } else if (currentWeather_.kind == WeatherKind::Snow) {
+            const float speedY = (68.0f + 72.0f * depth) * s;
+            const float speedX = (slantX * 140.0f * depth) * s;
+            const float flutter = std::sin(float(now) * (1.8f + depth) + u0 * 25.0f) * 14.0f * s;
+            float x = std::fmod(u0 * W + float(now) * speedX + flutter, W);
+            float y = std::fmod(u1 * H + float(now) * speedY, H);
+            if (x < 0.0f) x += W;
+            if (y < 0.0f) y += H;
+            const float radius = (1.4f + 1.8f * depth) * s;
+            const float alpha = (0.22f + 0.34f * intensity) * depth;
+            t.disc(x, y, radius, {0.93f, 0.96f, 1.0f, alpha});
+        } else if (currentWeather_.kind == WeatherKind::DustStorm) {
+            const float dirSign = windDir >= 0.0f ? 1.0f : -1.0f;
+            const float speedX = dirSign * (340.0f + 420.0f * windNorm) * depth * s;
+            const float speedY = (28.0f + 40.0f * depth) * s;
+            float x = std::fmod(u0 * W + float(now) * speedX, W);
+            float y = std::fmod(u1 * H + float(now) * speedY, H);
+            if (x < 0.0f) x += W;
+            if (y < 0.0f) y += H;
+            const float len = (24.0f + 40.0f * depth) * (0.6f + 0.6f * intensity) * s;
+            const float alpha = (0.12f + 0.22f * intensity) * depth;
+            t.line(x, y, x + dirSign * len, y + len * 0.14f, std::max(1.0f, 1.4f * s), {0.84f, 0.68f, 0.44f, alpha});
+        } else if (currentWeather_.kind == WeatherKind::AshWind) {
+            const float dirSign = windDir >= 0.0f ? 1.0f : -1.0f;
+            const float speedX = dirSign * (180.0f + 240.0f * windNorm) * depth * s;
+            const float speedY = (55.0f + 65.0f * depth) * s;
+            float x = std::fmod(u0 * W + float(now) * speedX, W);
+            float y = std::fmod(u1 * H + float(now) * speedY, H);
+            if (x < 0.0f) x += W;
+            if (y < 0.0f) y += H;
+            const bool ember = (i % 7) == 0;
+            const float alpha = (0.18f + 0.30f * intensity) * depth;
+            if (ember) {
+                t.disc(x, y, (1.4f + 1.2f * depth) * s, {1.0f, 0.48f, 0.16f, std::min(0.85f, alpha * 1.4f)});
+            } else {
+                const float len = (10.0f + 14.0f * depth) * s;
+                t.line(x, y, x + dirSign * len, y + len * 0.35f, std::max(1.0f, 1.2f * s), {0.42f, 0.39f, 0.36f, alpha});
+            }
+        }
+    }
+}
+
+float Game::drawWeatherBadge(float x, float y) {
+    if (!inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) return y;
+    if (!system_.planets[size_t(nearPlanet_)].atmosphere) return y;
+    if (!onFoot_ && !landed_ && altitudeKm_ >= 12.0) return y;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+    const float pad = ui.px(14), lh = ui.lineHeight(Type::Label);
+    const std::string val = fmt("%s (%.0f km/h)", currentWeather_.label(), double(currentWeather_.windSpeedMs) * 3.6);
+    const float labelW = ui.textWidth("WEATHER", Type::Label);
+    const float valW = ui.textWidth(val, Type::Label);
+    const float w = std::round(std::max(ui.px(250), 2 * pad + labelW + ui.px(16) + valW));
+    const ui::Rect box{x, y, w, 2 * ui.px(8) + lh};
+    ui.panel(box, 0.55f);
+    const float at = box.y + ui.px(8);
+    const Tone tone = currentWeather_.intensity > 0.65f ? Tone::Warn
+                    : currentWeather_.intensity > 0.15f ? Tone::Accent
+                                                        : Tone::Dim;
+    ui.text(box.x + pad, at, "WEATHER", Type::Label, ui.tone(tone));
+    ui.text(box.x + box.w - pad, at, val, Type::Label, ui.tone(Tone::Text), ui::Align::Right);
+    return box.y + box.h;
 }
 
 }  // namespace wx

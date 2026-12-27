@@ -164,6 +164,16 @@ void Game::moveBy(const dvec3& ly) {
     }
 }
 
+void Game::updateWeather() {
+    if (!inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) {
+        currentWeather_ = WeatherState{};
+        return;
+    }
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const double altM = onFoot_ ? 0.0 : std::max(0.0, altitudeKm_ * 1000.0);
+    currentWeather_ = evaluatePlanetaryWeather(p.seed, static_cast<int>(p.type), p.atmosphere, clock_.now(), altM);
+}
+
 void Game::updateShip(double dt) {
     time_ += dt;
     advanceClock(dt);       // before anything looks at the ground: the planets turn, and carry what stands on them
@@ -201,6 +211,7 @@ void Game::updateShip(double dt) {
         boostLevel_ = 0;
         updateTour(dt);
         updateOnFoot(dt);
+        updateWeather();
         updateFuel(dt);
         checkContractDelivery();
         updateShipAfloat(dt);
@@ -252,6 +263,17 @@ void Game::updateShip(double dt) {
 
     // For scripted checks: the ship flies straight ahead at a set speed, as if the pilot held the stick.
     if (opt_.flyMS != 0 && inSystem_ && !onFoot_ && hyperdrive_.phase() == Drive::Normal) moveBy(b.fwd * (opt_.flyMS * dt / 1000.0 / kLyKm));
+    // Subtle atmospheric flight turbulence in low-altitude storms (faded out near ground so landing stays crisp).
+    if (!landed_ && inSystem_ && nearPlanet_ >= 0 && hyperdrive_.phase() == Drive::Normal &&
+        (tour_ == Tour::Off || tour_ == Tour::Done) && opt_.flyMS == 0 &&
+        currentWeather_.intensity > 0.25f && currentWeather_.turbulence > 0.0f && altitudeKm_ > 0.025) {
+        const double altFade = smoothstep(0.025, 0.12, altitudeKm_);
+        const double gust = double(currentWeather_.turbulence) * altFade;
+        const double swayR = std::sin(time_ * 1.7 + 0.5) * 0.65 + std::sin(time_ * 3.9) * 0.35;
+        const double swayU = std::cos(time_ * 1.3 + 1.1) * 0.60 + std::sin(time_ * 3.1 + 0.4) * 0.40;
+        const double driftKmS = 0.00018 * double(currentWeather_.windSpeedMs) * gust;
+        moveBy((b.right * swayR + b.up * (swayU * 0.6)) * (driftKmS * dt / kLyKm));
+    }
     // Stay out of the star and above the ground.
     const bool wasLanded = landed_;
     landed_ = giantFloor_ = false;
@@ -303,6 +325,7 @@ void Game::updateShip(double dt) {
         // fast as light (the picture's swirl round the hole is not its speed).
         if (hole_.falling()) speedKmS_ = fallSpeed() * kLightSpeedKmS;
     }
+    updateWeather();
     updateFuel(dt);
     checkContractDelivery();
     updateShipLook(dt);
@@ -336,10 +359,19 @@ void Game::updateShipLook(double dt) {
     wasLandedLook_ = landed_;
     settleVel_ += (-70.0 * settle_ - 7.0 * settleVel_) * dt;
     settle_ = clampd(settle_ + settleVel_ * dt, -0.08, 0.08);
+    double turbRoll = 0.0, turbPitch = 0.0;
+    dvec3 turbSway;
+    if (!onFoot_ && !landed_ && inSystem_ && nearPlanet_ >= 0 && hyperdrive_.phase() == Drive::Normal &&
+        currentWeather_.intensity > 0.25f && currentWeather_.turbulence > 0.0f) {
+        const double g = double(currentWeather_.turbulence);
+        turbRoll = (std::sin(time_ * 2.3) * 0.65 + std::sin(time_ * 5.1 + 1.2) * 0.35) * 0.024 * g;
+        turbPitch = (std::cos(time_ * 1.9 + 0.7) * 0.65 + std::sin(time_ * 4.7) * 0.35) * 0.015 * g;
+        turbSway = dvec3(std::sin(time_ * 2.7) * 0.20 * g, std::cos(time_ * 2.1 + 0.5) * 0.14 * g, 0.0);
+    }
     leanTurnRoll_ += (roll - leanTurnRoll_) * std::min(1.0, 3.5 * dt);
-    leanRoll_ = leanTurnRoll_ + afloat_ * bobRoll_;
+    leanRoll_ = leanTurnRoll_ + afloat_ * bobRoll_ + turbRoll;
     leanTurnPitch_ += (pitch - leanTurnPitch_) * std::min(1.0, 3.5 * dt);
-    leanPitch_ = leanTurnPitch_ + (onFoot_ ? 0.0 : settle_) + afloat_ * bobPitch_;
+    leanPitch_ = leanTurnPitch_ + (onFoot_ ? 0.0 : settle_) + afloat_ * bobPitch_ + turbPitch;
 
     // Friction: the product of the air's density and the square of the speed, with a ceiling.
     double heat = 0.0;
@@ -352,7 +384,7 @@ void Game::updateShipLook(double dt) {
     // The chase camera is not bolted to the ship: it falls back when the engines push, swings to the
     // outside of a turn, and comes back like a weight on a spring.
     const dvec3 swayTo = onFoot_ ? dvec3() : dvec3(clampd(yawRate * 2.6, -5.0, 5.0), clampd(-pitchRate * 1.6, -3.0, 3.0),
-                                                    3.5 * thrust_ + (hyperdrive_.phase() == Drive::Hyper ? 7.0 : 0.0) + (hyperdrive_.phase() == Drive::Charging ? -2.0 : 0.0));
+                                                    3.5 * thrust_ + (hyperdrive_.phase() == Drive::Hyper ? 7.0 : 0.0) + (hyperdrive_.phase() == Drive::Charging ? -2.0 : 0.0)) + turbSway;
     const double stiff = 4.5;
     camSwayVel_ += ((swayTo - camSwayM_) * (stiff * stiff) - camSwayVel_ * (2.0 * stiff)) * dt;
     camSwayM_ += camSwayVel_ * dt;
