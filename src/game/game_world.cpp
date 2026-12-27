@@ -10,6 +10,7 @@ void Game::enterSystem(const StarHit& hit) {
     solarEclipse_ = 0.0f;
     sysKm_ = (gal_ - system_.starPos) * kLyKm;
     inSystem_ = true;
+    refreshSystemNpcTraffic();
     {
         WX_TRACE("planets-system");
         planets_->setSystem(&system_);
@@ -183,6 +184,7 @@ void Game::leaveSystem() {
     gal_ = system_.starPos + sysKm_ / kLyKm;
     inSystem_ = false;
     systemMoons_.clear();
+    systemNpcTraffic_.clear();
     solarEclipse_ = 0.0f;
     carrier_.forget();
     nearPlanet_ = -1;

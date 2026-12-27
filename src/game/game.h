@@ -91,6 +91,7 @@
 #include "game/settings.h"
 #include "game/world_clock.h"
 #include "game/world_naming.h"
+#include "world/npc_traffic.h"
 #include "net/client.h"
 #include "net/protocol.h"
 #include "planet/civilization.h"
@@ -722,6 +723,7 @@ private:
     bool inSystem_ = false;
     StarSystem system_;
     std::vector<MoonBody> systemMoons_;
+    std::vector<NpcFreighterRoute> systemNpcTraffic_;
     float solarEclipse_ = 0.0f;            // 0..1 live solar eclipse occlusion at the camera
     dvec3 sysKm_;                       // position relative to the current star, km (authoritative in a system)
     int nearPlanet_ = -1;
@@ -1259,6 +1261,11 @@ private:
     build::OutpostYieldSnapshot previewOutpostYield(const ActiveParcel& parcel, const build::OutpostCapabilities& caps) const;
     bool collectOutpostYield();
     bool cycleOutpostPolicy();
+    bool hasAutomatedTradeLink(const PlanetKey& key) const;
+    int activeSystemAutomatedLinks() const;
+    void refreshSystemNpcTraffic();
+    bool fundAutomatedTradeLink();
+    void drawNpcTrafficMarkers();
     double currentBeaconTradeBonus() const;
     float drawOutpostOpsHud(float x, float y);
 

@@ -268,6 +268,15 @@ bool Progress::save(std::string& error, uint64_t now) {
                     if (whId != 0) out << "wormhole_traversed " << whId << "\n";
                 }
             }
+            if (!u.automatedLinks.empty()) {
+                std::vector<PlanetKey> linkKeys(u.automatedLinks.begin(), u.automatedLinks.end());
+                std::sort(linkKeys.begin(), linkKeys.end(), earlier);
+                for (const PlanetKey& lk : linkKeys) {
+                    out << "automated_links";
+                    writeKey(out, lk);
+                    out << "\n";
+                }
+            }
         }
         out.flush();
         if (!out) {
@@ -491,6 +500,9 @@ void Progress::read() {
         } else if (word == "wormhole_traversed") {
             uint64_t whId = 0;
             if ((f >> whId) && whId != 0) u->traversedWormholes.insert(whId);
+        } else if (word == "automated_links") {
+            PlanetKey lk;
+            if (readKey(f, lk)) u->automatedLinks.insert(lk);
         } else if (word == "trade_market") {
             MarketState m;
             int prof = 0;

@@ -57,6 +57,7 @@ struct UniverseProgress {
     LoreState lore;                          // decoded Ancient Ruins Dawn Archive lore tablets
     ResourcePouch rareResources;             // biome-specific rare resources for blueprint crafting
     std::unordered_set<uint64_t> traversedWormholes;  // wormhole pairIds already traversed (for first-traversal reward)
+    std::unordered_set<PlanetKey, PlanetKeyHash> automatedLinks;  // planets with funded automated outpost trade links
 };
 
 class Progress {

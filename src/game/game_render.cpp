@@ -1038,6 +1038,35 @@ void Game::render() {
             rship.bloom = bloom;
             ship_->draw(rship);
         }
+        if (inSystem_ && !systemNpcTraffic_.empty()) {
+            const dvec3 camKm = sysKm_ + cameraOffsetKm;
+            const double worldSec = clock_.now();
+            float rgb[3] = {1.0f, 0.93f, 0.85f};
+            temperatureToRgb(system_.star.temp, rgb);
+            for (const NpcFreighterRoute& route : systemNpcTraffic_) {
+                const NpcFreighterPose pose = evaluateFreighterPose(route, worldSec);
+                const dvec3 npcSysKm = pose.posM * 0.001;
+                const dvec3 relKm = npcSysKm - camKm;
+                if (length(relKm) >= 50000.0) continue;
+                ShipView nship;
+                nship.design = route.shipDesign < kShipDesignCount ? ShipDesign(route.shipDesign) : ShipDesign::Modern;
+                nship.livery = saneLivery(route.liveryId);
+                nship.positionKm = relKm;
+                nship.ship = basisFromQuat(quatLookAt(pose.forwardDir, pose.upDir));
+                nship.viewProj = steadyViewProj;
+                for (int i = 0; i < 3; ++i) nship.sunColor[i] = float((0.5 + 0.5 * rgb[i]) * double(eclipseDim));
+                nship.sunDir = length(npcSysKm) > 1e-6 ? normalize(-npcSysKm) : dvec3(0.0, 1.0, 0.0);
+                nship.thrust = clampd(pose.speedMs / 800.0, 0.25, 0.95);
+                nship.hyperspace = false;
+                nship.gear = 0.0;
+                nship.ramp = 0.0;
+                nship.enginesOn = true;
+                nship.time = time_;
+                nship.overPicture = over;
+                nship.bloom = bloom;
+                ship_->draw(nship);
+            }
+        }
     };
     const bool occlude = settings_.ambientOcclusion && !opt_.noAmbientOcclusion && nearGround > 0.0 && (scene == hdrColor_ || cityWh);
     temporal = temporal && !shipsOver && !inTunnel && scene == hdrColor_;

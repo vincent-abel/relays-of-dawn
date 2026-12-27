@@ -709,6 +709,9 @@ void Game::drawHud() {
         }
     }
 
+    // Ambient NPC freighter & automated outpost shuttle HUD brackets within visual/scanner range.
+    drawNpcTrafficMarkers();
+
     // The city of a gate world, once known, from its planet's neighbourhood until one is in it.
     if (const std::optional<dvec3> city = citySiteKm()) {
         const Planet& p = system_.planets[size_t(sitePlanet_)];
@@ -1474,6 +1477,39 @@ void Game::drawLandmarkMarkers() {
         text_->disc(tx, ty, dotR, ui.tone(tone));
         const std::string distTxt = fmt("%.0fm", distM);
         ui.tag(tx, ty - ui.lineHeight() - ui.px(6), lm.label(), distTxt, tone, ui::Align::Centre);
+    }
+}
+
+void Game::drawNpcTrafficMarkers() {
+    if (!inSystem_ || systemNpcTraffic_.empty() || gate_.transit() > 0 || onFoot_) return;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+
+    const float W = float(fbW_);
+    const float H = float(fbH_);
+    const dvec3 camKm = sysKm_ + cameraOffsetKm_;
+    const double worldSec = clock_.now();
+    constexpr double kMaxRangeKm = 25000.0;
+
+    for (const NpcFreighterRoute& route : systemNpcTraffic_) {
+        const NpcFreighterPose pose = evaluateFreighterPose(route, worldSec);
+        const dvec3 relKm = pose.posM * 0.001 - camKm;
+        const double distKm = length(relKm);
+        if (distKm < 0.05 || distKm > kMaxRangeKm) continue;
+
+        float x = 0.0f;
+        float y = 0.0f;
+        if (!project(relKm, x, y)) continue;
+        if (x < ui.px(24) || x > W - ui.px(24) || y < ui.px(24) || y > H - ui.px(24)) continue;
+
+        const float distFade = float(1.0 - smoothstep(kMaxRangeKm * 0.65, kMaxRangeKm, distKm));
+        const float opacity = (route.isAutomatedPlayerLink ? 0.85f : 0.65f) * distFade;
+        if (opacity < 0.08f) continue;
+
+        const std::string distText = distKm < 1000.0 ? fmt("%.1f km", distKm) : formatDistanceKm(distKm);
+        const std::string label = "[NPC] " + route.callsign + " (" + distText + ")";
+        ui.marker(x, y, label, "", route.isAutomatedPlayerLink ? Tone::Accent : Tone::Dim, opacity);
     }
 }
 
