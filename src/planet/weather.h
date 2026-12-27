@@ -26,9 +26,19 @@ struct WeatherState {
     const char* label() const;
 };
 
+struct WeatherAtmosphereParams {
+    float fogDensityBoost = 0.0f;                  // 0.0 clear, up to +1.8 in heavy storms
+    float fogTintRgb[3] = {0.58f, 0.62f, 0.68f};   // biome-appropriate storm haze tint in [0, 1]
+    float hazeStrength = 0.0f;                     // [0, 0.65] blend weight for storm haze
+    float particleDensity = 0.0f;                  // [0, 1] for 3D world-space precipitation
+};
+
 // Evaluates deterministic planetary weather at a given world clock (seconds) and altitude (metres).
 // `biomeId` corresponds to static_cast<int>(PlanetType).
 WeatherState evaluatePlanetaryWeather(uint64_t planetSeed, int biomeId, bool hasAtmosphere, double worldClockSec,
                                       double altitudeM);
+
+// Pure mapping from weather state to shader fog coupling and 3D precipitation parameters.
+WeatherAtmosphereParams computeWeatherAtmosphere(const WeatherState& w);
 
 }  // namespace wx

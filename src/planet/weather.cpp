@@ -156,4 +156,70 @@ WeatherState evaluatePlanetaryWeather(uint64_t planetSeed, int biomeId, bool has
     return s;
 }
 
+WeatherAtmosphereParams computeWeatherAtmosphere(const WeatherState& w) {
+    WeatherAtmosphereParams out;
+    float fogScale = 0.0f;
+    float hazeScale = 0.0f;
+    bool hasPrecip = false;
+
+    switch (w.kind) {
+        case WeatherKind::Clear:
+            out.fogTintRgb[0] = 0.58f;
+            out.fogTintRgb[1] = 0.62f;
+            out.fogTintRgb[2] = 0.68f;
+            return out;
+        case WeatherKind::Overcast:
+            out.fogTintRgb[0] = 0.56f;
+            out.fogTintRgb[1] = 0.59f;
+            out.fogTintRgb[2] = 0.63f;
+            fogScale = 0.45f;
+            hazeScale = 0.40f;
+            break;
+        case WeatherKind::Rain:
+            out.fogTintRgb[0] = 0.36f;
+            out.fogTintRgb[1] = 0.45f;
+            out.fogTintRgb[2] = 0.58f;
+            fogScale = 0.85f;
+            hazeScale = 0.85f;
+            hasPrecip = true;
+            break;
+        case WeatherKind::Snow:
+            out.fogTintRgb[0] = 0.84f;
+            out.fogTintRgb[1] = 0.89f;
+            out.fogTintRgb[2] = 0.96f;
+            fogScale = 0.92f;
+            hazeScale = 0.92f;
+            hasPrecip = true;
+            break;
+        case WeatherKind::DustStorm:
+            out.fogTintRgb[0] = 0.78f;
+            out.fogTintRgb[1] = 0.56f;
+            out.fogTintRgb[2] = 0.31f;
+            fogScale = 1.00f;
+            hazeScale = 1.00f;
+            hasPrecip = true;
+            break;
+        case WeatherKind::AshWind:
+            out.fogTintRgb[0] = 0.32f;
+            out.fogTintRgb[1] = 0.24f;
+            out.fogTintRgb[2] = 0.20f;
+            fogScale = 0.96f;
+            hazeScale = 0.96f;
+            hasPrecip = true;
+            break;
+    }
+
+    const float intensity = std::clamp(w.intensity, 0.0f, 1.0f);
+    if (intensity <= 1e-6f) return out;
+
+    const float visLoss = std::clamp(1.0f - w.visibilityFactor, 0.0f, 1.0f);
+    const float visNorm = std::clamp(visLoss / 0.55f, 0.0f, 1.0f);
+    const float severity = std::clamp(0.55f * intensity + 0.45f * visNorm, 0.0f, 1.0f);
+
+    out.fogDensityBoost = std::clamp(1.8f * fogScale * (0.35f * severity + 0.65f * severity * severity), 0.0f, 1.8f);
+    out.hazeStrength = std::clamp(0.65f * hazeScale * (0.40f * severity + 0.60f * severity * severity), 0.0f, 0.65f);
+    out.particleDensity = hasPrecip ? intensity : 0.0f;
+    return out;
+}
+
 }  // namespace wx

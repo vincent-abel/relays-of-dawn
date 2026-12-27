@@ -136,11 +136,127 @@ static void testBoundsSmoothnessAndAltitudeFade() {
     }
 }
 
+static void testWeatherAtmosphereParams() {
+    const WeatherKind allKinds[] = {
+        WeatherKind::Clear,
+        WeatherKind::Overcast,
+        WeatherKind::Rain,
+        WeatherKind::Snow,
+        WeatherKind::DustStorm,
+        WeatherKind::AshWind,
+    };
+
+    // Clear weather must always produce zero fog boost, zero haze, and zero precipitation.
+    {
+        WeatherState clearDefault{};
+        const WeatherAtmosphereParams a = computeWeatherAtmosphere(clearDefault);
+        CHECK(a.fogDensityBoost == 0.0f);
+        CHECK(a.hazeStrength == 0.0f);
+        CHECK(a.particleDensity == 0.0f);
+
+        WeatherState clearOdd{};
+        clearOdd.kind = WeatherKind::Clear;
+        clearOdd.intensity = 0.8f;
+        clearOdd.visibilityFactor = 0.5f;
+        const WeatherAtmosphereParams b = computeWeatherAtmosphere(clearOdd);
+        CHECK(b.fogDensityBoost == 0.0f);
+        CHECK(b.hazeStrength == 0.0f);
+        CHECK(b.particleDensity == 0.0f);
+    }
+
+    // Collect tints for all 6 kinds and verify bounds, monotonicity with intensity, and distinctiveness.
+    float tints[6][3]{};
+    for (int k = 0; k < 6; ++k) {
+        const WeatherKind kind = allKinds[k];
+        WeatherState sample{};
+        sample.kind = kind;
+        sample.intensity = 0.75f;
+        sample.visibilityFactor = 0.60f;
+        const WeatherAtmosphereParams sp = computeWeatherAtmosphere(sample);
+        for (int c = 0; c < 3; ++c) {
+            tints[k][c] = sp.fogTintRgb[c];
+            CHECK(tints[k][c] >= 0.0f && tints[k][c] <= 1.0f);
+        }
+
+        if (kind == WeatherKind::Clear) continue;
+
+        const bool expectsPrecip = (kind != WeatherKind::Overcast);
+        float prevFog = -1.0f;
+        float prevHaze = -1.0f;
+        float prevPart = -1.0f;
+        const float levels[] = {0.0f, 0.2f, 0.45f, 0.7f, 1.0f};
+        for (float level : levels) {
+            WeatherState w{};
+            w.kind = kind;
+            w.intensity = level;
+            w.visibilityFactor = 1.0f - 0.55f * level;
+            const WeatherAtmosphereParams p = computeWeatherAtmosphere(w);
+
+            CHECK(p.fogDensityBoost >= 0.0f && p.fogDensityBoost <= 1.8f);
+            CHECK(p.hazeStrength >= 0.0f && p.hazeStrength <= 0.65f);
+            CHECK(p.particleDensity >= 0.0f && p.particleDensity <= 1.0f);
+            for (int c = 0; c < 3; ++c) CHECK(p.fogTintRgb[c] >= 0.0f && p.fogTintRgb[c] <= 1.0f);
+
+            if (level == 0.0f) {
+                CHECK(p.fogDensityBoost == 0.0f);
+                CHECK(p.hazeStrength == 0.0f);
+                CHECK(p.particleDensity == 0.0f);
+            } else {
+                CHECK(p.fogDensityBoost > prevFog);
+                CHECK(p.hazeStrength > prevHaze);
+                if (expectsPrecip) {
+                    CHECK(p.particleDensity > prevPart);
+                } else {
+                    CHECK(p.particleDensity == 0.0f);
+                }
+            }
+            prevFog = p.fogDensityBoost;
+            prevHaze = p.hazeStrength;
+            prevPart = p.particleDensity;
+        }
+    }
+
+    // Distinct biome-appropriate tints across all 6 kinds.
+    for (int i = 0; i < 6; ++i) {
+        for (int j = i + 1; j < 6; ++j) {
+            const float diff = std::fabs(tints[i][0] - tints[j][0]) +
+                               std::fabs(tints[i][1] - tints[j][1]) +
+                               std::fabs(tints[i][2] - tints[j][2]);
+            CHECK(diff > 0.05f);
+        }
+    }
+
+    // Semantic biome color checks:
+    // Rain (2): cool slate-blue (B > R)
+    CHECK(tints[2][2] > tints[2][0] + 0.10f);
+    // Snow (3): crisp pale-white (bright across all channels)
+    CHECK(tints[3][0] > 0.78f && tints[3][1] > 0.82f && tints[3][2] > 0.88f);
+    // DustStorm (4): warm ochre-sand (R > G > B)
+    CHECK(tints[4][0] > tints[4][1] && tints[4][1] > tints[4][2]);
+    // AshWind (5): smoky charcoal-ember (dark warm-charcoal)
+    CHECK(tints[5][0] < 0.45f && tints[5][1] < 0.35f && tints[5][2] < 0.35f && tints[5][0] > tints[5][2]);
+    // Overcast (1): neutral grey (channels close together)
+    CHECK(std::fabs(tints[1][0] - tints[1][2]) < 0.12f);
+
+    // Out-of-range inputs still clamp cleanly within bounds.
+    {
+        WeatherState extreme{};
+        extreme.kind = WeatherKind::DustStorm;
+        extreme.intensity = 2.5f;
+        extreme.visibilityFactor = -0.5f;
+        const WeatherAtmosphereParams p = computeWeatherAtmosphere(extreme);
+        CHECK(p.fogDensityBoost >= 0.0f && p.fogDensityBoost <= 1.8f);
+        CHECK(p.hazeStrength >= 0.0f && p.hazeStrength <= 0.65f);
+        CHECK(p.particleDensity >= 0.0f && p.particleDensity <= 1.0f);
+    }
+}
+
 int main() {
     testAirlessAndSpace();
     testDeterminism();
     testBiomeMapping();
     testBoundsSmoothnessAndAltitudeFade();
+    testWeatherAtmosphereParams();
     if (failures == 0) std::printf("weather: ok\n");
     return failures == 0 ? 0 : 1;
 }

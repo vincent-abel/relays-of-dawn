@@ -179,6 +179,9 @@ uniform vec3 uDetailTile[24];
 uniform float uDetailKm;     // height of the features one kilometre across
 uniform float uMeshSpacing;  // distance between the mesh's vertices, per km of distance to the camera
 uniform float uPixelSize;    // size of a pixel, per km of distance
+uniform float uWeatherFogBoost;
+uniform vec3 uWeatherFogTint;
+uniform float uWeatherHaze;
 out vec4 oCol;
 const vec3 kTileKm = vec3(0.016, 0.45, 14.0);
 float noise(vec3 p) { return texture(uNoise, p).r - 0.5; }
@@ -881,8 +884,16 @@ void main() {
             weight *= 0.45 + 0.55 * exp(-ground / 1.5);
             // Per kilometre of air near the ground: enough that a range three kilometres off takes a
             // quarter of the sky's colour and one at ten takes most of it, so the depth reads.
-            float fog = 1.0 - exp(-path * weight * uAtmStrength * 0.10);
-            col = mix(col, skyRayColor(point, view), fog);
+            float fogScale = 0.10;
+            vec3 fogCol = skyRayColor(point, view);
+            if (uWeatherHaze > 0.001) {
+                fogScale *= (1.0 + uWeatherFogBoost);
+                float dayLit = 0.12 + 0.88 * smoothstep(-0.14, 0.28, dot(uPlanetUp, uSunDir));
+                vec3 stormTint = uWeatherFogTint * uSunColor * dayLit;
+                fogCol = mix(fogCol, stormTint, uWeatherHaze);
+            }
+            float fog = 1.0 - exp(-path * weight * uAtmStrength * fogScale);
+            col = mix(col, fogCol, fog);
         }
 
         // From orbit: physical Rayleigh/Mie limb scattering across both terrestrial worlds and gas giants.
@@ -1657,6 +1668,8 @@ void PlanetRenderer::setSystem(const StarSystem* system) {
     ++generation_;   // results of jobs still running for the old system are ignored
     terrains_.clear();
     clearRingTextures();
+    weatherPlanet_ = -1;
+    weatherAtmosphere_ = {};
     hasSystem_ = system != nullptr;
     if (!system) return;
     system_ = *system;
@@ -1696,6 +1709,11 @@ void PlanetRenderer::setClock(double clock) {
 void PlanetRenderer::setWaterLights(int planet, WaterLights lights) {
     lightsPlanet_ = planet;
     waterLights_ = std::move(lights);
+}
+
+void PlanetRenderer::setWeatherAtmosphere(int planet, const WeatherAtmosphereParams& weather) {
+    weatherPlanet_ = planet;
+    weatherAtmosphere_ = weather;
 }
 
 const Terrain* PlanetRenderer::terrain(int planet) const {
@@ -2052,6 +2070,11 @@ void PlanetRenderer::drawPlanet(int index, const FrameView& systemView) {
         glUniformMatrix3fv(glGetUniformLocation(terrainProgram_, "uSpin"), 1, GL_FALSE, m);
     }
     setAtmosphere(terrainProgram_);
+    const bool activeWeather = (index == weatherPlanet_) && weatherAtmosphere_.hazeStrength > 0.001f;
+    setFloat(terrainProgram_, "uWeatherFogBoost", activeWeather ? double(weatherAtmosphere_.fogDensityBoost) : 0.0);
+    glUniform3f(glGetUniformLocation(terrainProgram_, "uWeatherFogTint"), weatherAtmosphere_.fogTintRgb[0], weatherAtmosphere_.fogTintRgb[1],
+                weatherAtmosphere_.fogTintRgb[2]);
+    setFloat(terrainProgram_, "uWeatherHaze", activeWeather ? double(weatherAtmosphere_.hazeStrength) : 0.0);
     // Night moonlight direction: pick the brightest companion planet above the horizon, else opposite the sun.
     dvec3 moonDir = -sunDir;
     double bestMoonScore = 0.0;

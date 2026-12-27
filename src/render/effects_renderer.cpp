@@ -260,6 +260,145 @@ void main() {
     }
 })";
 
+// 3D world-space camera-anchored volumetric weather precipitation (Rain, Snow, DustStorm, AshWind).
+// Particles wrap smoothly in a 3D box anchored to the planet frame and move with true wind + gravity,
+// orienting rain/dust streaks along their 3D velocity vector so looking around feels volumetric.
+const char* kPrecipVs = R"(#version 450 core
+uniform mat4 uViewProj;
+uniform vec3 uCamRight, uCamUp;
+uniform mat3 uAxes;          // local planet frame: east, up, north
+uniform vec3 uCamWrap;       // camera position in local frame modulo uBoxM (metres)
+uniform vec3 uWind;          // wind velocity in local (east, up, north) frame (m/s)
+uniform float uTime, uDensity, uBoxM;
+uniform int uPrecipKind;     // 1 Rain, 2 Snow, 3 DustStorm, 4 AshWind
+out vec2 vCorner; out float vFade; out float vSeed;
+float hash1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
+void main() {
+    int id = gl_VertexID / 6, corner = gl_VertexID % 6;
+    vec2 q = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : -1.0,
+                  corner == 2 || corner == 4 || corner == 5 ? 1.0 : -1.0);
+    float k = float(id);
+    float h1 = hash1(k * 1.61 + 0.17);
+    float h2 = hash1(k * 2.93 + 0.41);
+    float h3 = hash1(k * 4.37 + 0.79);
+    float h4 = hash1(k * 6.47 + 0.23);
+    float h5 = hash1(k * 8.81 + 0.59);
+
+    vec3 base = vec3(h1, h2, h3) * uBoxM;
+    vec3 drift = vec3(0.0);
+    vec3 velLocal = vec3(0.0, -1.0, 0.0);
+    bool velocityAligned = false;
+    float halfW = 0.025;
+    float halfL = 0.025;
+
+    if (uPrecipKind == 1) {
+        // Rain: fast falling, wind-slanted 3D streaks.
+        float fall = 13.0 + 6.0 * h4;
+        float wScale = 0.42 + 0.22 * h5;
+        velLocal = vec3(uWind.x * wScale, -fall, uWind.z * wScale);
+        drift = velLocal * uTime;
+        velocityAligned = true;
+        halfW = 0.008 + 0.005 * h4;
+        halfL = 0.24 + 0.20 * h5;
+    } else if (uPrecipKind == 2) {
+        // Snow: gentle swirling flakes carried by wind.
+        float fall = 1.1 + 0.85 * h4;
+        float ph = h5 * 6.2832;
+        vec3 swirl = vec3(1.15 * sin(uTime * 0.85 + ph),
+                          0.18 * sin(uTime * 0.62 + ph * 1.7),
+                          1.05 * cos(uTime * 0.74 + ph * 1.3));
+        drift = vec3(uWind.x * 0.35, -fall, uWind.z * 0.35) * uTime + swirl;
+        halfW = 0.028 + 0.032 * h4;
+        halfL = halfW;
+    } else if (uPrecipKind == 3) {
+        // DustStorm: fast horizontal wind-driven ochre streaks.
+        float wLen = length(uWind.xz);
+        vec2 wDir = wLen > 0.1 ? (uWind.xz / wLen) : vec2(1.0, 0.0);
+        float speed = max(wLen, 8.0) * (0.85 + 0.45 * h4);
+        velLocal = vec3(wDir.x * speed, -0.35 + 0.70 * (h5 - 0.5), wDir.y * speed);
+        float ph = h5 * 6.2832;
+        drift = velLocal * uTime + vec3(0.0, 0.45 * sin(uTime * 1.35 + ph), 0.0);
+        velocityAligned = true;
+        halfW = 0.022 + 0.024 * h4;
+        halfL = 0.30 + 0.34 * h5;
+    } else {
+        // AshWind: glowing buoyant embers (h5 > 0.62) mixed with drifting dark volcanic ash.
+        bool ember = h5 > 0.62;
+        float vert = ember ? (0.35 + 0.65 * h4) : -(0.95 + 0.85 * h4);
+        float ph = h5 * 6.2832;
+        vec3 swirl = vec3(0.95 * sin(uTime * 0.92 + ph),
+                          0.35 * sin(uTime * 0.71 + ph * 1.5),
+                          0.85 * cos(uTime * 0.81 + ph * 1.2));
+        drift = vec3(uWind.x * 0.55, vert, uWind.z * 0.55) * uTime + swirl;
+        halfW = 0.024 + 0.032 * h4;
+        halfL = ember ? halfW * 1.38 : halfW * 1.12;
+    }
+
+    vec3 rel = mod(base + drift - uCamWrap + 0.5 * uBoxM, uBoxM) - 0.5 * uBoxM;
+    float d = length(rel);
+    float fade = uDensity * smoothstep(1.2, 3.2, d) * smoothstep(0.5 * uBoxM, 0.28 * uBoxM, d);
+    vec3 centreKm = (uAxes * rel) * 0.001;
+
+    vec3 rightDir = uCamRight;
+    vec3 upDir = uCamUp;
+    if (velocityAligned) {
+        vec3 velWorld = normalize(uAxes * velLocal);
+        vec3 viewDir = d > 1e-4 ? normalize(centreKm) : vec3(0.0, 0.0, -1.0);
+        vec3 side = cross(viewDir, velWorld);
+        float sideLen = length(side);
+        rightDir = sideLen > 0.02 ? (side / sideLen) : uCamRight;
+        upDir = velWorld;
+    }
+
+    vec3 pos = centreKm + (rightDir * (q.x * halfW) + upDir * (q.y * halfL)) * 0.001;
+    vCorner = q;
+    vFade = fade;
+    vSeed = h5;
+    gl_Position = uViewProj * vec4(pos, 1.0);
+})";
+
+const char* kPrecipFs = R"(#version 450 core
+in vec2 vCorner; in float vFade; in float vSeed;
+uniform vec3 uTint;
+uniform float uTime;
+uniform int uPrecipKind;
+out vec4 oCol;
+void main() {
+    float r2 = dot(vCorner, vCorner);
+    if (r2 > 1.0 || vFade <= 0.002) discard;
+    if (uPrecipKind == 1) {
+        // Rain streak: crisp thin core tapering smoothly at tips.
+        float streak = exp(-vCorner.x * vCorner.x * 6.5 - vCorner.y * vCorner.y * 2.2) * (1.0 - r2);
+        vec3 col = vec3(0.74, 0.85, 0.98) * uTint;
+        oCol = vec4(col, streak * vFade * 0.44);
+    } else if (uPrecipKind == 2) {
+        // Snow flake: soft crystalline halo with bright core.
+        float soft = exp(-r2 * 3.5) * (1.0 - r2);
+        float core = exp(-r2 * 7.2);
+        float glint = 0.88 + 0.12 * sin(uTime * 2.0 + vSeed * 21.0);
+        vec3 col = vec3(0.94, 0.97, 1.0) * uTint * glint;
+        oCol = vec4(col, (soft * 0.56 + core * 0.26) * vFade);
+    } else if (uPrecipKind == 3) {
+        // DustStorm: fast ochre-sand wind streaks.
+        float streak = exp(-vCorner.x * vCorner.x * 4.5 - vCorner.y * vCorner.y * 1.9) * (1.0 - r2);
+        vec3 col = vec3(0.88, 0.65, 0.36) * uTint;
+        oCol = vec4(col, streak * vFade * 0.38);
+    } else {
+        // AshWind: glowing drifting embers + dark volcanic ash flakes.
+        float soft = exp(-r2 * 3.4) * (1.0 - r2);
+        if (vSeed > 0.62) {
+            float pulse = 0.72 + 0.28 * sin(uTime * 2.4 + vSeed * 25.13);
+            float core = exp(-r2 * 7.5);
+            vec3 col = mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.70, 0.18), smoothstep(0.0, 0.65, soft));
+            col = mix(col, vec3(1.0, 0.94, 0.66), core * 0.65);
+            oCol = vec4(col * (0.95 + 0.45 * core), clamp((soft * 0.85 + core * 0.50) * vFade * pulse, 0.0, 1.0));
+        } else {
+            vec3 col = vec3(0.20, 0.17, 0.16) * (0.35 + 0.65 * uTint);
+            oCol = vec4(col, soft * vFade * 0.52);
+        }
+    }
+})";
+
 void setAxes(GLuint prog, const char* name, const dvec3 axes[3]) {
     const float m[9] = {float(axes[0].x), float(axes[0].y), float(axes[0].z), float(axes[1].x), float(axes[1].y),
                         float(axes[1].z), float(axes[2].x), float(axes[2].y), float(axes[2].z)};
@@ -272,6 +411,7 @@ EffectsRenderer::EffectsRenderer() {
     particleProgram_ = makeProgram("effect particles", kParticleVs, kParticleFs);
     shimmerProgram_ = makeProgram("heat shimmer", kShimmerVs, kShimmerFs);
     moteProgram_ = makeProgram("atmospheric motes", kMoteVs, kMoteFs);
+    precipProgram_ = makeProgram("weather precipitation", kPrecipVs, kPrecipFs);
     noise_ = makeNoiseTexture3D();
     glGenVertexArrays(1, &vao_);
 }
@@ -280,6 +420,7 @@ EffectsRenderer::~EffectsRenderer() {
     glDeleteProgram(particleProgram_);
     glDeleteProgram(shimmerProgram_);
     glDeleteProgram(moteProgram_);
+    glDeleteProgram(precipProgram_);
     glDeleteTextures(1, &noise_);
     glDeleteVertexArrays(1, &vao_);
     if (copyFbo_) {
@@ -343,10 +484,48 @@ void EffectsRenderer::drawMotes(const EffectsView& view) {
     glDrawArrays(GL_TRIANGLES, 0, count * 6);
 }
 
+void EffectsRenderer::drawPrecipitation(const EffectsView& view) {
+    if (view.precip == EffectsView::PrecipKind::None || view.precipDensity <= 0.01) return;
+    const int kind = int(view.precip);
+    const double density = std::clamp(view.precipDensity, 0.0, 1.0);
+    const double boxM = view.precip == EffectsView::PrecipKind::Rain      ? 28.0
+                      : view.precip == EffectsView::PrecipKind::DustStorm ? 34.0
+                                                                          : 32.0;
+    const int count = std::clamp(int(std::lround(120.0 + 280.0 * density)), 120, 400);
+    const dvec3 up = normalize(view.precipUp);
+    const dvec3 east = normalize(cross(up, std::fabs(up.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
+    const dvec3 north = cross(east, up);
+    const dvec3 axes[3] = {east, up, north};
+    auto wrapM = [&](double km) {
+        const double m = km * 1000.0;
+        return float(m - std::floor(m / boxM) * boxM);
+    };
+    const float camWrap[3] = {wrapM(dot(view.precipCamWorldKm, east)), wrapM(dot(view.precipCamWorldKm, up)),
+                              wrapM(dot(view.precipCamWorldKm, north))};
+    const float wind[3] = {float(std::sin(view.windHeadingRad) * view.windSpeedMs), 0.0f,
+                           float(std::cos(view.windHeadingRad) * view.windSpeedMs)};
+
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(precipProgram_);
+    setMat4(precipProgram_, "uViewProj", view.viewProj);
+    setVec3(precipProgram_, "uCamRight", view.camera.right);
+    setVec3(precipProgram_, "uCamUp", view.camera.up);
+    setAxes(precipProgram_, "uAxes", axes);
+    glUniform3fv(glGetUniformLocation(precipProgram_, "uCamWrap"), 1, camWrap);
+    glUniform3fv(glGetUniformLocation(precipProgram_, "uWind"), 1, wind);
+    setFloat(precipProgram_, "uTime", std::fmod(view.time, 3600.0));
+    setFloat(precipProgram_, "uDensity", density);
+    setFloat(precipProgram_, "uBoxM", boxM);
+    setInt(precipProgram_, "uPrecipKind", kind);
+    glUniform3fv(glGetUniformLocation(precipProgram_, "uTint"), 1, view.precipTint);
+    glDrawArrays(GL_TRIANGLES, 0, count * 6);
+}
+
 void EffectsRenderer::draw(const EffectsView& view) {
     const double burn = view.hyperspace ? 1.0 : view.thrust;
     const bool hasMotes = view.motes != EffectsView::MoteKind::None && view.moteAmount > 0.01;
-    if (burn < 0.01 && view.dust < 0.01 && view.heat < 0.01 && !hasMotes) return;
+    const bool hasPrecip = view.precip != EffectsView::PrecipKind::None && view.precipDensity > 0.01;
+    if (burn < 0.01 && view.dust < 0.01 && view.heat < 0.01 && !hasMotes && !hasPrecip) return;
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_GREATER);
     glDepthMask(GL_FALSE);
@@ -356,6 +535,9 @@ void EffectsRenderer::draw(const EffectsView& view) {
 
     // Ambient biome weather motes near a planet's surface.
     if (hasMotes) drawMotes(view);
+
+    // 3D world-space volumetric precipitation driven by dynamic planetary weather.
+    if (hasPrecip) drawPrecipitation(view);
 
     // Dust, under everything else.
     if (view.dust > 0.01) {
