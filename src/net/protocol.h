@@ -21,7 +21,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 6: and how far each of its legs stretches, so that its feet stand on a slope there too.
 // Version 7: each parcel carries its architectural outpost style, which its owner can change live.
 // Version 8: shared planet/outpost commodity markets, with live trade updates across peers.
-constexpr uint16_t kProtoVersion = 8;
+// Version 9: Explorer Rank sync, Co-op Waypoint Beacons, and Online Players Roster.
+constexpr uint16_t kProtoVersion = 9;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -57,6 +58,9 @@ enum class MsgType : uint16_t {
     MarketSnapshot = 71,       // server -> client: full shared commodity stock & price multipliers
     MarketTrade = 72,          // client -> server: execute a buy/sell trade on a planet's shared market
     MarketUpdate = 73,         // server -> peers on planet: live commodity stock & price multiplier delta
+    CoopBeacon = 80,           // bidirectional: client -> server -> all clients co-op waypoint beacon
+    OnlineRosterRequest = 81,  // client -> server: fetch list of currently connected pilots
+    OnlineRosterResponse = 82, // server -> client: list of currently connected pilots
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -65,6 +69,7 @@ struct HelloMsg {
     uint16_t version = kProtoVersion;
     std::string playerName;
     uint8_t avatarVariant = 0;
+    uint8_t explorerRank = 0;
 };
 
 struct WelcomeMsg {
@@ -251,6 +256,44 @@ struct MarketUpdateMsg {
     std::string traderName;
 };
 
+enum class CoopBeaconKind : uint8_t {
+    Rally = 0,
+    DormantRelay = 1,
+    RichSite = 2,
+};
+constexpr uint8_t kCoopBeaconKindCount = 3;
+constexpr uint32_t kDefaultCoopBeaconTtlSec = 120;
+constexpr uint32_t kMaxCoopBeaconTtlSec = 600;
+
+struct CoopBeaconMsg {
+    PlayerId senderId = 0;
+    std::string senderName;
+    uint8_t senderRank = 0;
+    uint8_t kind = 0;          // 0 = Rally, 1 = DormantRelay, 2 = RichSite
+    ZoneKey zone;
+    PlanetKey planet;
+    dvec3 posLocal;
+    std::string label;
+    uint32_t ttlSeconds = kDefaultCoopBeaconTtlSec;
+};
+
+struct OnlinePlayerEntry {
+    PlayerId playerId = 0;
+    std::string playerName;
+    uint8_t explorerRank = 0;
+    ZoneKey zone;
+    PlanetKey planet;
+    bool onFoot = false;
+};
+
+struct OnlineRosterRequestMsg {
+    uint32_t maxEntries = 64;
+};
+
+struct OnlineRosterResponseMsg {
+    std::vector<OnlinePlayerEntry> players;
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -341,5 +384,14 @@ bool decodeMarketTrade(const uint8_t* data, size_t len, MarketTradeMsg& out);
 
 std::vector<uint8_t> encodeMarketUpdate(const MarketUpdateMsg& m);
 bool decodeMarketUpdate(const uint8_t* data, size_t len, MarketUpdateMsg& out);
+
+std::vector<uint8_t> encodeCoopBeacon(const CoopBeaconMsg& m);
+bool decodeCoopBeacon(const uint8_t* data, size_t len, CoopBeaconMsg& out);
+
+std::vector<uint8_t> encodeOnlineRosterRequest(const OnlineRosterRequestMsg& m);
+bool decodeOnlineRosterRequest(const uint8_t* data, size_t len, OnlineRosterRequestMsg& out);
+
+std::vector<uint8_t> encodeOnlineRosterResponse(const OnlineRosterResponseMsg& m);
+bool decodeOnlineRosterResponse(const uint8_t* data, size_t len, OnlineRosterResponseMsg& out);
 
 }  // namespace wx::net

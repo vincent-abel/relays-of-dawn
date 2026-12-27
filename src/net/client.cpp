@@ -20,11 +20,13 @@ std::vector<T> takeQueue(std::vector<T>& q) {
 
 }  // namespace
 
-bool NetClient::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error) {
+bool NetClient::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error,
+                        uint8_t explorerRank) {
     disconnect();
 
     playerName_ = playerName.empty() ? "Pilot" : playerName.substr(0, kMaxPlayerNameLen);
     avatarVariant_ = avatarVariant;
+    explorerRank_ = explorerRank;
 
     if (!socket_.connectNonBlocking(host, port, error)) {
         state_ = ConnectionState::Failed;
@@ -62,6 +64,8 @@ void NetClient::disconnect() {
     leaderboards_.clear();
     marketSnapshots_.clear();
     marketUpdates_.clear();
+    coopBeacons_.clear();
+    onlineRosters_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -73,6 +77,7 @@ bool NetClient::sendHello() {
     m.version = kProtoVersion;
     m.playerName = playerName_;
     m.avatarVariant = avatarVariant_;
+    m.explorerRank = explorerRank_;
     if (!socket_.queueFrame(MsgType::Hello, encodeHello(m)) || !socket_.flushSend()) {
         state_ = ConnectionState::Failed;
         lastError_ = socket_.lastError().empty() ? "failed to send Hello" : socket_.lastError();
@@ -227,6 +232,16 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeMarketUpdate(p, n, m)) marketUpdates_.push_back(std::move(m));
             break;
         }
+        case MsgType::CoopBeacon: {
+            CoopBeaconMsg m;
+            if (decodeCoopBeacon(p, n, m)) coopBeacons_.push_back(std::move(m));
+            break;
+        }
+        case MsgType::OnlineRosterResponse: {
+            OnlineRosterResponseMsg m;
+            if (decodeOnlineRosterResponse(p, n, m)) onlineRosters_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -333,6 +348,16 @@ uint32_t NetClient::marketTrade(const PlanetKey& planet, uint8_t commodityId, in
     return id;
 }
 
+bool NetClient::sendCoopBeacon(const CoopBeaconMsg& beacon) {
+    if (state_ != ConnectionState::Connected) return false;
+    return socket_.queueFrame(MsgType::CoopBeacon, encodeCoopBeacon(beacon));
+}
+
+bool NetClient::requestOnlineRoster(uint32_t maxEntries) {
+    if (state_ != ConnectionState::Connected) return false;
+    return socket_.queueFrame(MsgType::OnlineRosterRequest, encodeOnlineRosterRequest({maxEntries}));
+}
+
 std::vector<ChatMessage> NetClient::drainChat() { return takeQueue(chat_); }
 std::vector<GateEventMsg> NetClient::drainGateEvents() { return takeQueue(gateEvents_); }
 std::vector<PlanetSnapshotMsg> NetClient::drainSnapshots() { return takeQueue(snapshots_); }
@@ -343,5 +368,7 @@ std::vector<WorldUpdateMsg> NetClient::drainWorldUpdates() { return takeQueue(wo
 std::vector<LeaderboardResponseMsg> NetClient::drainLeaderboards() { return takeQueue(leaderboards_); }
 std::vector<MarketSnapshotMsg> NetClient::drainMarketSnapshots() { return takeQueue(marketSnapshots_); }
 std::vector<MarketUpdateMsg> NetClient::drainMarketUpdates() { return takeQueue(marketUpdates_); }
+std::vector<CoopBeaconMsg> NetClient::drainCoopBeacons() { return takeQueue(coopBeacons_); }
+std::vector<OnlineRosterResponseMsg> NetClient::drainOnlineRoster() { return takeQueue(onlineRosters_); }
 
 }  // namespace wx::net

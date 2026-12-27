@@ -138,6 +138,7 @@ struct RemotePlayerState {
     // How much longer than at rest each leg of that ship is, so that its feet stand on a slope as his do
     // (metres, in the order of the design's feet; negative: shorter). Sent to the half centimetre.
     float legM[kNetShipFeet] = {};
+    uint8_t explorerRank = 0;
     uint64_t serverTimeMs = 0;
 };
 
@@ -202,6 +203,7 @@ struct ChatMessage {
     ZoneKey zone;
     std::string text;
     uint64_t timestampMs = 0;
+    uint8_t senderRank = 0;
 };
 
 }  // namespace wx

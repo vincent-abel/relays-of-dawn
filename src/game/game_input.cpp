@@ -137,7 +137,7 @@ void Game::onMouseButton(GLFWwindow* w, int button, int action, int) {
     }
 }
 
-void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
+void Game::onKey(GLFWwindow* w, int key, int, int action, int mods) {
     auto* g = static_cast<Game*>(glfwGetWindowUserPointer(w));
     ++g->inputEvents_;
     if (g->net_.chatOpen()) {
@@ -195,6 +195,10 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
     }
     if (!g->dialUi_ && g->net_.directoryOpen() && key == GLFW_KEY_TAB) {
         g->cycleDirectoryTab(false);
+        return;
+    }
+    if (!g->dialUi_ && !g->builder_.building() && key == GLFW_KEY_B && (mods & (GLFW_MOD_SHIFT | GLFW_MOD_ALT)) != 0) {
+        g->dropCoopBeacon();
         return;
     }
     if (g->onFoot_ && !g->dialUi_ && bound(Action::ClaimParcel)) {

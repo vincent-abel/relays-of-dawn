@@ -48,9 +48,12 @@ private:
         PlayerId playerId = 0;
         std::string name;
         uint8_t avatarVariant = 0;
+        uint8_t explorerRank = 0;
+        bool onFoot = false;
         ZoneKey zone;
         bool hasSubscribedPlanet = false;
         PlanetKey subscribedPlanet;
+        uint64_t lastCoopBeaconMs = 0;
         // What was changed in the universe, still to be told to someone who has just joined: one message
         // at a time, so that a long history does not fill his buffers. What changes meanwhile waits behind.
         std::deque<std::vector<uint8_t>> worldToSend;
@@ -72,6 +75,7 @@ private:
     void broadcastDelta(const PlanetKey& planet, const net::DeltaBroadcastMsg& delta);
     void broadcastMarketUpdate(const PlanetKey& planet, const net::MarketUpdateMsg& update, Peer* ensurePeer = nullptr);
     void sendDirectory(Peer& peer, uint32_t maxEntries);
+    void sendOnlineRoster(Peer& peer, uint32_t maxEntries);
     void sendWorld(Peer& peer);                                  // all that was changed, to someone who joins
     void broadcastWorld(const net::WorldUpdateMsg& update);      // a change, to everyone
     void sendDiscovery(Peer& peer, const DiscoveryRecord& discovery);

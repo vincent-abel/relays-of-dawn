@@ -51,6 +51,7 @@ struct FakeGame final : NetHost {
         std::string why;
     };
     std::vector<TradeAnswer> tradeAnswers;
+    std::vector<net::CoopBeaconMsg> coopBeacons;
 
     void notify(const std::string& text) override { notices.push_back(text); }
     void learn(const PlanetKey& place) override { learnt.push_back(place); }
@@ -73,6 +74,7 @@ struct FakeGame final : NetHost {
                              const std::string& why) override {
         tradeAnswers.push_back({p, c, qty, isBuy, accepted, unitPrice, why});
     }
+    void coopBeacon(const net::CoopBeaconMsg& b) override { coopBeacons.push_back(b); }
 
     bool noticed(const std::string& start) const {
         for (const std::string& n : notices)
@@ -150,9 +152,11 @@ void testOfflineChat() {
     CHECK(net.directoryOpen() && net.directory().empty() && net.remotePlayers().empty());
     CHECK(!net.installCore(planet) && !net.takeResource(planet, 1) && game.coreAnswers.empty() && game.refusedTakes.empty());
 
-    // The key of the directory: the worlds, the discoverers, closed.
+    // The key of the directory: the worlds, the discoverers, online pilots, closed.
     net.nextDirectoryTab();
     CHECK(net.directoryOpen() && net.directoryTab() == NetSession::DirectoryTab::Discoverers && net.leaderboard().empty());
+    net.nextDirectoryTab();
+    CHECK(net.directoryOpen() && net.directoryTab() == NetSession::DirectoryTab::Online && net.onlineRoster().empty());
     net.nextDirectoryTab();
     CHECK(!net.directoryOpen());
     net.nextDirectoryTab();

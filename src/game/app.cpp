@@ -552,6 +552,7 @@ int Game::run() {
             if (opt_.tracePlace) tracePlace();
         }
         if (net_.active()) net_.update(dt, netSituation());
+        updateCoopBeacons(dt);
         {
             WX_TRACE("stars");
             stars_->update(gal_);

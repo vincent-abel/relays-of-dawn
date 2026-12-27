@@ -5,14 +5,14 @@
 
 namespace wx {
 
-bool NetSession::connect(const std::string& host, uint16_t port, const std::string& playerName) {
+bool NetSession::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank) {
     disconnect();
     serverHost_ = host;
     playerName_ = playerName;
     client_ = std::make_unique<net::NetClient>();
     lastState_ = net::ConnectionState::Disconnected;
     std::string err;
-    if (client_->connect(host, port, playerName, 0, err)) return true;
+    if (client_->connect(host, port, playerName, 0, err, explorerRank)) return true;
     host_.notify("Offline: " + err);
     return false;
 }
@@ -32,6 +32,7 @@ void NetSession::close() {
     names_.clear();
     directory_.clear();
     leaderboard_.clear();
+    onlineRoster_.clear();
 }
 
 std::string NetSession::status() const {
@@ -65,6 +66,7 @@ void NetSession::update(double dt, const NetSituation& at) {
             host_.worldBegins();
             client_->requestDirectory(kDirectoryEntries);
             if (directoryOpen_ && directoryTab_ == DirectoryTab::Discoverers) requestLeaderboard();
+            if (directoryOpen_ && directoryTab_ == DirectoryTab::Online) requestOnlineRoster();
             subscribed_ = false;
         } else if (st == net::ConnectionState::Failed) {
             host_.notify("Server disconnected: " + client_->lastError());
@@ -104,7 +106,7 @@ void NetSession::sendState(double dt, const NetSituation& at) {
 #endif
 void NetSession::receive(const NetSituation& at) {
     for (const net::GateEventMsg& e : client_->drainGateEvents()) host_.gateEvent(e);
-    for (ChatMessage& m : client_->drainChat()) addChatLine(m.senderName, m.text, m.global);
+    for (ChatMessage& m : client_->drainChat()) addChatLine(m.senderName, m.text, m.global, m.senderRank);
     for (const net::WorldUpdateMsg& m : client_->drainWorldUpdates()) {
         for (const GateRecord& g : m.gates) host_.gateChanged(g);
         for (const TakenRecord& t : m.taken) host_.resourceTaken(t);
@@ -144,6 +146,9 @@ void NetSession::receive(const NetSituation& at) {
     if (!boards.empty()) leaderboard_ = std::move(boards.back().rows);
     for (const net::MarketSnapshotMsg& snap : client_->drainMarketSnapshots()) host_.marketSnapshot(snap);
     for (const net::MarketUpdateMsg& upd : client_->drainMarketUpdates()) host_.marketUpdate(upd);
+    for (const net::CoopBeaconMsg& beacon : client_->drainCoopBeacons()) host_.coopBeacon(beacon);
+    auto rosters = client_->drainOnlineRoster();
+    if (!rosters.empty()) onlineRoster_ = std::move(rosters.back().players);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {
@@ -277,6 +282,11 @@ bool NetSession::marketTrade(const PlanetKey& planet, Commodity commodity, int q
     return id != 0;
 }
 
+bool NetSession::sendCoopBeacon(const net::CoopBeaconMsg& beacon) {
+    if (!online()) return false;
+    return client_->sendCoopBeacon(beacon);
+}
+
 void NetSession::nameWorld(const PlanetKey& planet, const std::string& name) {
     if (!online()) return;
     const std::string clean = cleanWorldName(name);
@@ -320,7 +330,7 @@ void NetSession::submit(const NetSituation& at) {
         const std::string msg = chatDraft_.substr(3);
         if (!msg.empty()) {
             if (on) client_->sendChat(true, at.zone, msg);
-            else addChatLine(at.playerName, msg, true);
+            else addChatLine(at.playerName, msg, true, at.self.explorerRank);
         }
         return;
     }
@@ -350,12 +360,13 @@ void NetSession::submit(const NetSituation& at) {
         return;
     }
     if (on) client_->sendChat(false, at.zone, chatDraft_);
-    else addChatLine(at.playerName, chatDraft_, false);
+    else addChatLine(at.playerName, chatDraft_, false, at.self.explorerRank);
 }
 
-void NetSession::addChatLine(const std::string& sender, const std::string& text, bool global) {
+void NetSession::addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank) {
     ChatMessage m;
     m.senderName = sender;
+    m.senderRank = senderRank;
     m.text = text;
     m.global = global;
     chatLog_.push_back(std::move(m));
@@ -369,16 +380,23 @@ void NetSession::setDirectoryOpen(bool open, DirectoryTab tab) {
     directoryTab_ = tab;
     if (!open || !online()) return;
     if (tab == DirectoryTab::Discoverers) requestLeaderboard();
+    else if (tab == DirectoryTab::Online) requestOnlineRoster();
     else client_->requestDirectory(kDirectoryEntries);
 }
 
 void NetSession::nextDirectoryTab() {
     if (!directoryOpen_) setDirectoryOpen(true);
-    else setDirectoryOpen(directoryTab_ == DirectoryTab::Worlds, DirectoryTab::Discoverers);
+    else if (directoryTab_ == DirectoryTab::Worlds) setDirectoryOpen(true, DirectoryTab::Discoverers);
+    else if (directoryTab_ == DirectoryTab::Discoverers) setDirectoryOpen(true, DirectoryTab::Online);
+    else setDirectoryOpen(false);
 }
 
 void NetSession::requestLeaderboard() {
     if (online()) client_->requestLeaderboard(kLeaderboardRows);
+}
+
+void NetSession::requestOnlineRoster() {
+    if (online()) client_->requestOnlineRoster(kOnlineRosterLimit);
 }
 
 }  // namespace wx
