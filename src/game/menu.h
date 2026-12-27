@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "game/settings.h"
+#include "net/lan_discovery.h"
 
 namespace wx {
 
@@ -40,6 +41,7 @@ struct MenuSituation {
     int lesson = -1;                   // of the tutorial, being played (a Lesson); -1: none
     int nowPlaying = -1;               // the theme the automatic radio plays; -1: none to name
     double time = 0;                   // seconds, for the blinking cursor of the fields
+    std::vector<net::LanServerEntry> lanServers;   // discovered LAN servers shown on the Multiplayer page
 };
 
 // What the game is asked to do. The menu has already done its own part (the settings changed and

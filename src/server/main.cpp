@@ -16,7 +16,7 @@ volatile std::sig_atomic_t gRunning = 1;
 void onSignal(int) { gRunning = 0; }
 
 void printUsage(const char* argv0) {
-    std::printf("Usage: %s [--host ADDR] [--port PORT] [--seed N] [--db PATH]\n", argv0);
+    std::printf("Usage: %s [--host ADDR] [--port PORT] [--seed N] [--db PATH] [--server-name NAME] [--no-lan-discovery]\n", argv0);
 }
 
 }  // namespace
@@ -52,6 +52,12 @@ int main(int argc, char** argv) {
             const char* v = nextArg("--db");
             if (!v) return 1;
             cfg.dbPath = v;
+        } else if (arg == "--server-name") {
+            const char* v = nextArg("--server-name");
+            if (!v) return 1;
+            cfg.serverName = v;
+        } else if (arg == "--no-lan-discovery") {
+            cfg.lanDiscovery = false;
         } else if (arg == "--help" || arg == "-h") {
             printUsage(argv[0]);
             return 0;

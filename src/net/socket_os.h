@@ -38,12 +38,18 @@ void closeSocket(int fd);
 // Non-blocking, no delay on small writes, and not inherited by child processes.
 bool configure(int fd);
 void reuseAddress(int fd);
+void reuseAddressUdp(int fd);
+void enableBroadcast(int fd);
 int connectTo(int fd, const sockaddr* address, size_t length);   // 0, or -1 with lastError()
+bool bindSocket(int fd, const sockaddr* address, size_t length);
 bool bindAndListen(int fd, const sockaddr* address, size_t length, int backlog);
 int acceptOne(int fd);                                            // -1 when none is waiting
 int pendingError(int fd);                                         // SO_ERROR of a connecting socket
 long long sendSome(int fd, const uint8_t* data, size_t length);   // bytes sent, or -1
 long long receiveSome(int fd, uint8_t* data, size_t length);      // bytes read, 0 at the end, or -1
+long long sendTo(int fd, const uint8_t* data, size_t length, const sockaddr* address, size_t addrLength);
+long long receiveFrom(int fd, uint8_t* data, size_t length, sockaddr* address, size_t* addrLength);
+std::string formatAddress(const sockaddr* address);
 uint16_t localPort(int fd);
 
 // One entry of a poll: the socket and the events waited for.
