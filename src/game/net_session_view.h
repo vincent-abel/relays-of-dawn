@@ -9,6 +9,7 @@
 #include "game/net_session.h"
 #include "ui/hud_style.h"
 #include "world/codex.h"
+#include "world/community_event.h"
 #include "world/lore.h"
 #include "world/reputation.h"
 
@@ -60,6 +61,7 @@ struct DirectoryView {
     std::string key;                 // opens/cycles the directory
     std::string self;                // the player's name, lit in the table
     ExplorerStats reputation;        // player's Explorer Rank & network progress
+    CommunityEventState communityEvent; // active Galactic Community Event (server-synced or offline solo)
     CodexState codex;                // player's Explorer's Codex & personal galactic records
     LoreState lore;                  // player's decoded Ancient Ruins Dawn Chronicles
     std::vector<World> worlds;       // filtered worlds for the active tab

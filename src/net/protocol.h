@@ -25,7 +25,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // co-op relay reignition bonuses, and visitor-open outpost landing pads.
 // Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
 // Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
-constexpr uint16_t kProtoVersion = 11;
+// Version 12: Galactic Community Events sync (CommunityEventSync).
+constexpr uint16_t kProtoVersion = 12;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -70,6 +71,8 @@ enum class MsgType : uint16_t {
     SetParcelPolicy = 88,      // client -> server: change parcel access policy (owner-only)
     CollectOutpostYield = 89,  // client -> server: collect authoritative passive yield from owned outpost
     OutpostYieldResult = 90,   // server -> client: authoritative outpost yield collection result
+    // 92-93 reserved for squads/guilds
+    CommunityEventSync = 95,   // server -> clients: current Galactic Community Event state & completion sync
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -350,6 +353,17 @@ struct OutpostYieldResultMsg {
     std::string reason;
 };
 
+struct CommunityEventSyncMsg {
+    uint32_t cycleId = 1;
+    uint8_t kind = 0;
+    uint32_t progress = 0;
+    uint32_t target = 5;
+    int64_t rewardCredits = 500;
+    int32_t rewardXp = 250;
+    bool justCompleted = false;
+    std::string title;
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -467,5 +481,8 @@ bool decodeCollectOutpostYield(const uint8_t* data, size_t len, CollectOutpostYi
 
 std::vector<uint8_t> encodeOutpostYieldResult(const OutpostYieldResultMsg& m);
 bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResultMsg& out);
+
+std::vector<uint8_t> encodeCommunityEventSync(const CommunityEventSyncMsg& m);
+bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyncMsg& out);
 
 }  // namespace wx::net

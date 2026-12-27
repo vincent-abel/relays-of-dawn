@@ -77,6 +77,7 @@ add_library(wx_core STATIC
   src/world/livery.cpp
   src/world/probe_scan.cpp
   src/world/wormholes.cpp
+  src/world/community_event.cpp
   src/game/progress.cpp
   src/game/world_naming.cpp
   src/game/training.cpp
@@ -504,6 +505,9 @@ if(WX_BUILD_SERVER)
   add_executable(test_mp_perms tests/test_mp_perms.cpp)
   target_link_libraries(test_mp_perms PRIVATE wx_server)
   add_test(NAME mp_perms COMMAND test_mp_perms)
+  add_executable(test_community_events tests/test_community_events.cpp)
+  target_link_libraries(test_community_events PRIVATE wx_server)
+  add_test(NAME community_events COMMAND test_community_events)
 endif()
 
 # The game itself, run hidden and muted for a moment from the title menu and in a few scenes, quitting

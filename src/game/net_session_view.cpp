@@ -26,6 +26,8 @@ struct DirectoryLayout {
     float w = 0;
     float pad = 0;
     float rankH = 0;
+    float eventY = 0;
+    float eventH = 0;
     float tabsY = 0;
     float tabsH = 0;
     float headH = 0;
@@ -45,9 +47,12 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
     // Explorer Rank & Progress header height:
     // top pad + rank title/xp row + progress bar + stats/perks row + divider gap.
     L.rankH = std::round(ui.px(12) + lhLabel + ui.px(6) + ui.px(4) + ui.px(6) + lhSmall + ui.px(12));
-    L.tabsY = L.y + L.rankH + ui.px(8);
+    // Compact GALACTIC EVENT progress strip right below the Explorer Rank header.
+    L.eventY = L.y + L.rankH + ui.px(8);
+    L.eventH = std::round(lhLabel + ui.px(5) + ui.px(4) + ui.px(8));
+    L.tabsY = L.eventY + L.eventH + ui.px(8);
     L.tabsH = std::round(lhLabel + ui.px(14));
-    L.headH = L.rankH + ui.px(8) + L.tabsH + ui.px(4);
+    L.headH = (L.tabsY - L.y) + L.tabsH + ui.px(4);
 
     static constexpr DirectoryTabFilter kOrder[kDirectoryTabCount] = {
         DirectoryTabFilter::All,
@@ -216,6 +221,26 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
 
     // Divider under rank header.
     t.rect(x + pad, y + L.rankH, w - 2 * pad, 1, ui.tone(Tone::Accent, 0.22f));
+
+    // ---- Galactic Community Event strip --------------------------------------------------------
+    {
+        const CommunityEventState& ev = view.communityEvent;
+        float ey = L.eventY;
+        const std::string evTag = "GALACTIC EVENT";
+        const std::string evRight = fmt("%u / %u  (+%lld cr / +%d XP)",
+                                        ev.progress, ev.target,
+                                        static_cast<long long>(ev.rewardCredits), ev.rewardXp);
+        const float tagW = ui.textWidth(evTag, Type::Label);
+        const float rightW = ui.textWidth(evRight, Type::Small);
+        const float titleX = rx + tagW + ui.px(10);
+        const float maxTitleW = std::max(ui.px(80), (x + w - pad - rightW - ui.px(10)) - titleX);
+        ui.text(rx, ey, evTag, Type::Label, ui.tone(Tone::Accent));
+        ui.text(titleX, ey + ui.px(1), ui.fit(ev.title, maxTitleW, Type::Small), Type::Small, ui.tone(Tone::Text));
+        ui.text(x + w - pad, ey + ui.px(1), evRight, Type::Small, ui.tone(Tone::Dim), Align::Right);
+        ey += lhLabel + ui.px(5);
+        ui.progress({rx, ey, w - 2 * pad, ui.px(4)}, communityProgressPct(ev) * 0.01f, Tone::Accent);
+        t.rect(x + pad, L.eventY + L.eventH, w - 2 * pad, 1, ui.tone(Tone::Accent, 0.22f));
+    }
 
     // ---- Filterable tabs -----------------------------------------------------------------------
     for (const TabRect& tr : L.tabs) {

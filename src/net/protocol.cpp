@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "build/prefabs.h"
+#include "world/community_event.h"
 #include "world/gameplay.h"
 
 namespace wx::net {
@@ -1192,6 +1193,37 @@ bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResul
     out.materialsAwarded = r.f64();
     out.reason = r.str(kMaxStringBytes);
     if (!r.ok() || out.creditsAwarded < 0 || !std::isfinite(out.materialsAwarded) || out.materialsAwarded < 0.0) {
+        return false;
+    }
+    return r.done();
+}
+
+std::vector<uint8_t> encodeCommunityEventSync(const CommunityEventSyncMsg& m) {
+    ByteWriter w;
+    w.u32(m.cycleId);
+    w.u8(m.kind);
+    w.u32(m.progress);
+    w.u32(m.target);
+    w.i64(m.rewardCredits);
+    w.i32(m.rewardXp);
+    w.bool8(m.justCompleted);
+    w.str(m.title, kMaxStringBytes);
+    return w.take();
+}
+
+bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyncMsg& out) {
+    ByteReader r(data, len);
+    out = CommunityEventSyncMsg{};
+    out.cycleId = r.u32();
+    out.kind = r.u8();
+    out.progress = r.u32();
+    out.target = r.u32();
+    out.rewardCredits = r.i64();
+    out.rewardXp = r.i32();
+    out.justCompleted = r.bool8();
+    out.title = r.str(kMaxStringBytes);
+    if (!r.ok() || out.cycleId == 0 || !isValidCommunityGoalKind(out.kind) || out.target == 0 ||
+        out.rewardCredits < 0 || out.rewardXp < 0) {
         return false;
     }
     return r.done();

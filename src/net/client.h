@@ -77,6 +77,7 @@ public:
     std::vector<RelayCoopBonusMsg> drainRelayCoopBonuses();
     std::vector<VisitorTipMsg> drainVisitorTips();
     std::vector<OutpostYieldResultMsg> drainOutpostYieldResults();
+    std::vector<CommunityEventSyncMsg> drainCommunityEvents();
 
 private:
     bool sendHello();
@@ -113,6 +114,7 @@ private:
     std::vector<RelayCoopBonusMsg> relayCoopBonuses_;
     std::vector<VisitorTipMsg> visitorTips_;
     std::vector<OutpostYieldResultMsg> outpostYieldResults_;
+    std::vector<CommunityEventSyncMsg> communityEvents_;
 };
 
 }  // namespace wx::net

@@ -152,6 +152,7 @@ void NetSession::receive(const NetSituation& at) {
     for (const net::RelayCoopBonusMsg& b : client_->drainRelayCoopBonuses()) host_.relayCoopBonus(b);
     for (const net::VisitorTipMsg& tip : client_->drainVisitorTips()) host_.visitorTip(tip);
     for (const net::OutpostYieldResultMsg& y : client_->drainOutpostYieldResults()) host_.outpostYieldResult(y);
+    for (const net::CommunityEventSyncMsg& ev : client_->drainCommunityEvents()) host_.communityEventSync(ev);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {

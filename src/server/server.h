@@ -36,6 +36,7 @@ public:
     uint16_t localPort() const { return listener_.localPort(); }
     const PlanetKey& hubPlanet() const { return hubPlanet_; }
     WorldStore& store() { return store_; }
+    const CommunityEventState& communityEvent() const { return communityEvent_; }
     size_t indexedZoneCount() const { return zonePeers_.size(); }
     size_t indexedPlanetCount() const { return planetPeers_.size(); }
     size_t zonePeerCount(const ZoneKey& zone) const;
@@ -80,6 +81,9 @@ private:
     void sendWorld(Peer& peer);                                  // all that was changed, to someone who joins
     void broadcastWorld(const net::WorldUpdateMsg& update);      // a change, to everyone
     void sendDiscovery(Peer& peer, const DiscoveryRecord& discovery);
+    void sendCommunityEvent(Peer& peer, bool justCompleted = false);
+    void broadcastCommunityEvent(bool justCompleted);
+    void advanceCommunityEvent(CommunityGoalKind actionKind, uint32_t amount);
 
     struct VisitorCooldownKey {
         PlayerId visitorId = 0;
@@ -108,6 +112,7 @@ private:
     std::vector<std::pair<PlayerId, ZoneKey>> departed_;
     PlayerId nextPlayerId_ = 1;
     uint64_t purgedAt_ = 0;         // unix seconds, when the resources that came back were last forgotten
+    CommunityEventState communityEvent_ = makeCommunityEvent(1);
 };
 
 }  // namespace wx::server

@@ -176,6 +176,7 @@ void Game::coreInstalled(const GateRecord& gate, bool mine) {
         const bool firstRelighter = gate.litBy.empty() || gate.litBy == selfName;
         const ReputationAward award = awardRelayReignite(reputation(), firstRelighter);
         applyReputationAward(award, firstRelighter ? "Relay Reignited (First Relighter)" : "Relay Reignited", false);
+        contributeOfflineCommunityEvent(CommunityGoalKind::ReigniteRelays, 1);
     }
     if (mine) triggerMilestone(MilestoneId::ReigniteTheDawn);
     if (mine && findEarth().active && !findEarth().earthFound) {

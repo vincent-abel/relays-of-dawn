@@ -13,6 +13,7 @@
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
 #include "net/protocol.h"
+#include "world/community_event.h"
 #include "world/gate_state.h"
 #include "world/trade.h"
 #include "world/types.h"
@@ -109,6 +110,10 @@ public:
     // Validates that `parcelId` exists on `planet`, belongs to `expectedOwnerId`, and has a LandingPad.
     ActionError validateVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId expectedOwnerId,
                                       std::string& outMsg);
+
+    // Galactic Community Event singleton persistence.
+    bool loadCommunityEvent(CommunityEventState& out, std::string& error);
+    bool saveCommunityEvent(const CommunityEventState& ev, std::string& error);
 
 private:
     bool initSchema(std::string& error);

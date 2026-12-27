@@ -69,6 +69,7 @@ void NetClient::disconnect() {
     relayCoopBonuses_.clear();
     visitorTips_.clear();
     outpostYieldResults_.clear();
+    communityEvents_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -260,6 +261,11 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeOutpostYieldResult(p, n, m)) outpostYieldResults_.push_back(std::move(m));
             break;
         }
+        case MsgType::CommunityEventSync: {
+            CommunityEventSyncMsg m;
+            if (decodeCommunityEventSync(p, n, m)) communityEvents_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -413,5 +419,6 @@ std::vector<OnlineRosterResponseMsg> NetClient::drainOnlineRoster() { return tak
 std::vector<RelayCoopBonusMsg> NetClient::drainRelayCoopBonuses() { return takeQueue(relayCoopBonuses_); }
 std::vector<VisitorTipMsg> NetClient::drainVisitorTips() { return takeQueue(visitorTips_); }
 std::vector<OutpostYieldResultMsg> NetClient::drainOutpostYieldResults() { return takeQueue(outpostYieldResults_); }
+std::vector<CommunityEventSyncMsg> NetClient::drainCommunityEvents() { return takeQueue(communityEvents_); }
 
 }  // namespace wx::net
