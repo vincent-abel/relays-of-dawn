@@ -22,7 +22,8 @@ void Game::connectToServer(bool fromCommandLine) {
     opt_.serverHost = host;
     opt_.serverPort = port;
     opt_.playerName = settings_.playerName.empty() ? std::string("Pilot") : settings_.playerName;
-    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName);
+    const uint8_t rank = uint8_t(rankForXp(reputation().xp).index);
+    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName, rank);
 }
 
 void Game::disconnectFromServer() { net_.disconnect(); }
@@ -90,6 +91,7 @@ NetSituation Game::netSituation() const {
     }
     ps.onFoot = onFoot_;
     ps.shipDesign = uint8_t(shipDesign_);
+    ps.explorerRank = uint8_t(rankForXp(reputation().xp).index);
     ps.thrust = float(thrust_);
     ps.gear = float(shipGear());
     ps.walked = float(std::fmod(walkedM_, 100000.0));
@@ -205,6 +207,10 @@ void Game::NetLink::marketTradeAnswered(const PlanetKey& planet, Commodity commo
     game_.onOnlineTradeAnswered(planet, commodity, quantity, isBuy, accepted, unitPrice, why);
 }
 
+void Game::NetLink::coopBeacon(const net::CoopBeaconMsg& beacon) {
+    game_.onCoopBeacon(beacon);
+}
+
 std::vector<Game::OtherPlayer> Game::otherPlayers() const {
     std::vector<OtherPlayer> out;
     if (!net_.online() || !inSystem_) return out;
@@ -302,6 +308,102 @@ void Game::drawPilotsInTheWild(const dvec3& camKm, const Mat4& viewProj, const s
     }
 }
 
+namespace {
+
+std::string formatRankedName(const std::string& name, uint8_t rank) {
+    if (rank > 0) return std::string("[") + rankName(rank) + "] " + name;
+    return name;
+}
+
+const char* coopBeaconKindTag(uint8_t kind) {
+    switch (net::CoopBeaconKind(kind)) {
+        case net::CoopBeaconKind::DormantRelay: return "DORMANT RELAY";
+        case net::CoopBeaconKind::RichSite: return "RICH SITE";
+        case net::CoopBeaconKind::Rally:
+        default: return "RALLY";
+    }
+}
+
+}  // namespace
+
+void Game::dropCoopBeacon() {
+    if (!inWorld_) return;
+    if (time_ - lastCoopBeaconDropAt_ < 5.0) {
+        notify("Co-op Beacon recharging (5s cooldown)");
+        return;
+    }
+    lastCoopBeaconDropAt_ = time_;
+
+    const NetSituation at = netSituation();
+    net::CoopBeaconMsg b;
+    b.senderId = net_.online() ? net_.localPlayerId() : 0;
+    b.senderName = opt_.playerName;
+    b.senderRank = at.self.explorerRank;
+    b.kind = uint8_t(net::CoopBeaconKind::Rally);
+    b.zone = at.zone;
+    b.planet = at.zone.planetKey();
+    b.posLocal = at.self.posKm;
+    b.ttlSeconds = net::kDefaultCoopBeaconTtlSec;
+
+    std::string placeLabel = "Deep Space";
+    if (inSystem_) {
+        placeLabel = system_.name;
+        if (nearPlanet_ >= 0 && nearPlanet_ < int(system_.planets.size())) {
+            const Planet& pl = system_.planets[size_t(nearPlanet_)];
+            placeLabel = planetDisplayName(pl);
+            const PlanetKey pk{frame_.cell, system_.id, nearPlanet_};
+            GateWorld gw;
+            const bool isGate = galaxy_ && gateWorldOfCell(*galaxy_, system_.id.cell, gw) && gw.star == system_.id && gw.planet == nearPlanet_;
+            if (isGate && !gateLit(pk)) {
+                b.kind = uint8_t(net::CoopBeaconKind::DormantRelay);
+                placeLabel = "Dormant Relay - " + placeLabel;
+            } else if (!builder_.parcels().empty()) {
+                b.kind = uint8_t(net::CoopBeaconKind::RichSite);
+                placeLabel = "Outpost - " + placeLabel;
+            }
+        }
+    }
+    b.label = placeLabel.substr(0, kMaxTitleLen);
+
+    if (net_.online()) {
+        net_.sendCoopBeacon(b);
+        notify("Co-op Beacon broadcast: " + b.label);
+    } else {
+        onCoopBeacon(b);
+        notify("Co-op Beacon broadcast (local): " + b.label);
+    }
+    if (synth_) synth_->trigger(Sound::Click);
+}
+
+void Game::onCoopBeacon(const net::CoopBeaconMsg& beacon) {
+    const double ttl = beacon.ttlSeconds > 0 ? double(beacon.ttlSeconds) : double(net::kDefaultCoopBeaconTtlSec);
+    bool updated = false;
+    for (ActiveCoopBeacon& existing : activeCoopBeacons_) {
+        if (existing.msg.senderId == beacon.senderId && existing.msg.senderName == beacon.senderName) {
+            existing.msg = beacon;
+            existing.remainingSec = ttl;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) {
+        activeCoopBeacons_.push_back({beacon, ttl});
+        if (activeCoopBeacons_.size() > 16) activeCoopBeacons_.erase(activeCoopBeacons_.begin());
+    }
+    const bool fromPeer = !net_.online() ? false : (beacon.senderId != net_.localPlayerId());
+    if (fromPeer) {
+        const std::string who = formatRankedName(beacon.senderName, beacon.senderRank);
+        const std::string what = beacon.label.empty() ? std::string(coopBeaconKindTag(beacon.kind)) : beacon.label;
+        notify("Co-op Beacon from " + who + ": " + what);
+    }
+}
+
+void Game::updateCoopBeacons(double dt) {
+    if (dt <= 0.0 || activeCoopBeacons_.empty()) return;
+    for (ActiveCoopBeacon& b : activeCoopBeacons_) b.remainingSec -= dt;
+    std::erase_if(activeCoopBeacons_, [](const ActiveCoopBeacon& b) { return b.remainingSec <= 0.0; });
+}
+
 void Game::drawMultiplayerOverlay() {
     ui::Canvas& ui = *ui_;
     using ui::Tone;
@@ -317,10 +419,52 @@ void Game::drawMultiplayerOverlay() {
             float x = 0, y = 0;
             if (project(relKm, x, y) && x > 0 && x < W && y > 0 && y < H) {
                 // The name of another player, over them, after a small figure or a ship.
+                const std::string label = formatRankedName(rp.name, rp.explorerRank);
                 const std::string distance = formatDistanceKm(distKm);
-                const float size = ui.px(15), w = size + ui.px(6) + ui.tagWidth(rp.name, distance), left = std::round(x - w / 2), top = y - ui.px(38);
+                const float size = ui.px(15), w = size + ui.px(6) + ui.tagWidth(label, distance), left = std::round(x - w / 2), top = y - ui.px(38);
                 ui.icon(rp.onFoot ? ui::Icon::Walker : ui::Icon::Ship, left + size / 2, top + lh / 2, size, ui.tone(Tone::Accent));
-                ui.tag(left + size + ui.px(6), top, rp.name, distance, Tone::Accent);
+                ui.tag(left + size + ui.px(6), top, label, distance, Tone::Accent);
+            }
+        }
+
+        // Active Co-op Waypoint Beacons in the current star system.
+        if (inSystem_ && !activeCoopBeacons_.empty()) {
+            TextRenderer& tr = ui.renderer();
+            const float cx = W * 0.5f, cy = H * 0.5f;
+            const float edgeRadius = std::min(W, H) * 0.42f;
+            const Basis camBasis = basisFromQuat(viewRotation());
+            for (const ActiveCoopBeacon& ab : activeCoopBeacons_) {
+                const net::CoopBeaconMsg& b = ab.msg;
+                if (!b.zone.inSystem || !(b.zone.galaxy == frame_.cell) || !(b.zone.star == system_.id)) continue;
+                dvec3 beaconKm = b.posLocal;
+                if (b.zone.planet >= 0 && b.zone.planet < int(system_.planets.size())) {
+                    beaconKm = system_.planets[size_t(b.zone.planet)].posKm + spin(b.zone.planet).rotate(b.posLocal);
+                }
+                const dvec3 relKm = beaconKm - sysKm_ - cameraOffsetKm_;
+                const double distKm = length(relKm);
+                const Tone tone = (b.kind == uint8_t(net::CoopBeaconKind::DormantRelay)) ? Tone::Warn : Tone::Accent;
+                const std::string title = std::string("[") + coopBeaconKindTag(b.kind) + "] " +
+                                          (b.label.empty() ? formatRankedName(b.senderName, b.senderRank) : b.label);
+                const std::string detail = fmt("%s  %ds", formatDistanceKm(distKm).c_str(), int(std::ceil(ab.remainingSec)));
+
+                float x = 0, y = 0;
+                if (project(relKm, x, y) && x > ui.px(24) && x < W - ui.px(24) && y > ui.px(24) && y < H - ui.px(24)) {
+                    const float r = ui.px(11);
+                    const float lw = ui.px(2);
+                    const Rgba col = ui.tone(tone, 0.95f);
+                    tr.line(x, y - r, x + r, y, lw, col);
+                    tr.line(x + r, y, x, y + r, lw, col);
+                    tr.line(x, y + r, x - r, y, lw, col);
+                    tr.line(x - r, y, x, y - r, lw, col);
+                    ui.tag(x, y - r - lh - ui.px(6), title, detail, tone, ui::Align::Centre);
+                } else {
+                    const double rx = dot(relKm, camBasis.right);
+                    const double ry = -dot(relKm, camBasis.up);
+                    const double len = std::hypot(rx, ry);
+                    const float dx = len > 1e-9 ? float(rx / len) : 0.0f;
+                    const float dy = len > 1e-9 ? float(ry / len) : -1.0f;
+                    ui.edgeArrow(cx, cy, dx, dy, edgeRadius, title, detail, tone, 0.90f);
+                }
             }
         }
     }
@@ -334,9 +478,9 @@ void Game::drawMultiplayerOverlay() {
 
 void Game::setDirectoryTab(DirectoryTabFilter tab) {
     directoryTab_ = tab;
-    const auto netTab = (tab == DirectoryTabFilter::Discoverers)
-                            ? NetSession::DirectoryTab::Discoverers
-                            : NetSession::DirectoryTab::Worlds;
+    NetSession::DirectoryTab netTab = NetSession::DirectoryTab::Worlds;
+    if (tab == DirectoryTabFilter::Discoverers) netTab = NetSession::DirectoryTab::Discoverers;
+    else if (tab == DirectoryTabFilter::Online) netTab = NetSession::DirectoryTab::Online;
     net_.setDirectoryOpen(true, netTab);
     setBookmarkPanel(false);
 }
@@ -362,10 +506,34 @@ void Game::cycleDirectoryTab(bool allowClose) {
 bool Game::directoryHudClick(double x, double y) {
     if (!net_.directoryOpen() || !ui_) return false;
     DirectoryTabFilter hit = DirectoryTabFilter::All;
-    if (!directoryTabHit(*ui_, float(fbW_), float(fbH_), x, y, hit)) return false;
-    setDirectoryTab(hit);
-    if (synth_) synth_->trigger(Sound::Click);
-    return true;
+    if (directoryTabHit(*ui_, float(fbW_), float(fbH_), x, y, hit)) {
+        setDirectoryTab(hit);
+        if (synth_) synth_->trigger(Sound::Click);
+        return true;
+    }
+    if (directoryTab_ == DirectoryTabFilter::Online) {
+        const DirectoryView view = directoryView();
+        size_t rowIndex = 0;
+        if (directoryOnlineRowHit(*ui_, view, float(fbW_), float(fbH_), x, y, rowIndex) &&
+            rowIndex < view.onlinePlayers.size()) {
+            const DirectoryView::OnlinePlayer& peer = view.onlinePlayers[rowIndex];
+            if (!peer.isSelf && peer.zone.inSystem) {
+                Bookmark b;
+                b.seed = universe_.seed();
+                b.galaxy = peer.zone.galaxy;
+                b.star = peer.zone.star;
+                b.planet = peer.planet.planet;
+                b.name = formatRankedName(peer.name, peer.explorerRank);
+                targetPlace(b);
+                notify("Course set to " + b.name + " (" + peer.location + ")");
+                if (synth_) synth_->trigger(Sound::Click);
+            } else if (!peer.isSelf) {
+                notify(peer.name + " is in deep interstellar space");
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 // The server's directory, or alone the worlds the pilot named, the relays known/lit, and outposts.
@@ -374,6 +542,7 @@ DirectoryView Game::directoryView() const {
     v.online = net_.online();
     v.activeTab = directoryTab_;
     v.discoverers = directoryTab_ == DirectoryTabFilter::Discoverers;
+    v.onlineTab = directoryTab_ == DirectoryTabFilter::Online;
     v.key = keyName(settings_.key[int(Action::Directory)]);
     v.self = opt_.playerName;
     v.reputation = reputation();
@@ -397,13 +566,37 @@ DirectoryView Game::directoryView() const {
             case DirectoryTabFilter::ActiveRelays: return w.hasRelay && w.relayLit;
             case DirectoryTabFilter::Dormant: return w.hasRelay && !w.relayLit;
             case DirectoryTabFilter::Outposts: return w.isOutpost;
-            case DirectoryTabFilter::Discoverers: return false;
+            case DirectoryTabFilter::Discoverers:
+            case DirectoryTabFilter::Online: return false;
         }
         return true;
     };
 
     if (v.online) {
         v.rows = net_.leaderboard();
+        const PlayerId myId = net_.localPlayerId();
+        for (const net::OnlinePlayerEntry& e : net_.onlineRoster()) {
+            DirectoryView::OnlinePlayer op;
+            op.playerId = e.playerId;
+            op.name = e.playerName;
+            op.explorerRank = e.explorerRank;
+            op.onFoot = e.onFoot;
+            op.isSelf = (e.playerId == myId);
+            op.zone = e.zone;
+            op.planet = e.planet;
+            if (!e.zone.inSystem) {
+                op.location = "Interstellar space";
+            } else if (e.planet.planet >= 0) {
+                const DiscoveryRecord* named = net_.nameOf(e.planet);
+                const std::string code = codeOf(e.planet);
+                op.location = named && !named->customName.empty()
+                                  ? formatDisplayAddress(named->customName, code)
+                                  : code;
+            } else {
+                op.location = "In star system";
+            }
+            v.onlinePlayers.push_back(std::move(op));
+        }
         std::unordered_map<PlanetKey, bool, PlanetKeyHash> seen;
         for (const BeaconRecord& b : net_.directory()) {
             DirectoryView::World w;

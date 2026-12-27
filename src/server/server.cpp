@@ -6,11 +6,14 @@
 #include <cstring>
 #include "galaxy/spin.h"
 #include "net/socket_os.h"
+#include "world/reputation.h"
 #include <unordered_map>
 
 namespace wx::server {
 
 namespace {
+
+constexpr uint64_t kCoopBeaconRateLimitMs = 5000;
 
 template <typename PeerT>
 void removePeerFromVec(std::vector<PeerT*>& vec, const PeerT* peer) {
@@ -220,6 +223,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         peer.playerId = nextPlayerId_++;
         peer.name = hello.playerName.empty() ? ("Pilot-" + std::to_string(peer.playerId)) : hello.playerName.substr(0, kMaxPlayerNameLen);
         peer.avatarVariant = hello.avatarVariant;
+        peer.explorerRank = uint8_t(clampRank(hello.explorerRank));
 
         net::WelcomeMsg welcome;
         welcome.playerId = peer.playerId;
@@ -238,8 +242,11 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             if (!net::decodePlayerState(p, n, s)) return;
             const ZoneKey oldZone = peer.zone;
             setPeerZone(peer, s.zone);
+            peer.explorerRank = uint8_t(clampRank(s.explorerRank));
+            peer.onFoot = s.onFoot;
 
             s.id = peer.playerId;
+            s.explorerRank = peer.explorerRank;
             std::memset(s.name, 0, sizeof(s.name));
             const size_t copyLen = std::min(peer.name.size(), sizeof(s.name) - 1);
             std::memcpy(s.name, peer.name.data(), copyLen);
@@ -260,6 +267,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             ChatMessage msg;
             msg.senderId = peer.playerId;
             msg.senderName = peer.name;
+            msg.senderRank = peer.explorerRank;
             msg.global = req.global;
             msg.zone = peer.zone.inSystem ? peer.zone : req.zone;
             msg.text = req.text.substr(0, kMaxChatLen);
@@ -463,6 +471,36 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                                    net::encodeActionResult({req.requestId, err, uint64_t(std::max<int64_t>(0, unitPrice)), msg}));
             break;
         }
+        case net::MsgType::CoopBeacon: {
+            net::CoopBeaconMsg req;
+            if (!net::decodeCoopBeacon(p, n, req)) return;
+            const uint64_t now = nowMs();
+            if (peer.lastCoopBeaconMs != 0 && now >= peer.lastCoopBeaconMs && (now - peer.lastCoopBeaconMs) < kCoopBeaconRateLimitMs) {
+                break;
+            }
+            peer.lastCoopBeaconMs = now;
+            req.senderId = peer.playerId;
+            req.senderName = peer.name;
+            req.senderRank = peer.explorerRank;
+            if (req.ttlSeconds == 0) req.ttlSeconds = net::kDefaultCoopBeaconTtlSec;
+            else req.ttlSeconds = std::min(req.ttlSeconds, net::kMaxCoopBeaconTtlSec);
+            if (req.label.size() > kMaxTitleLen) req.label.resize(kMaxTitleLen);
+
+            const std::vector<uint8_t> payload = net::encodeCoopBeacon(req);
+            net::encodeFrameInto(net::MsgType::CoopBeacon, payload.data(), payload.size(), frameBuf_);
+            for (auto& other : peers_) {
+                if (!other->dead && other->handshaked) {
+                    other->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
+                }
+            }
+            break;
+        }
+        case net::MsgType::OnlineRosterRequest: {
+            net::OnlineRosterRequestMsg req;
+            if (!net::decodeOnlineRosterRequest(p, n, req)) return;
+            sendOnlineRoster(peer, req.maxEntries);
+            break;
+        }
         default: break;
     }
 }
@@ -573,6 +611,30 @@ void GameServer::sendDirectory(Peer& peer, uint32_t maxEntries) {
     }
 
     peer.socket.queueFrame(net::MsgType::DirectoryResponse, net::encodeDirectoryResponse(resp));
+}
+
+void GameServer::sendOnlineRoster(Peer& peer, uint32_t maxEntries) {
+    net::OnlineRosterResponseMsg resp;
+    resp.players.reserve(peers_.size());
+    for (const auto& p : peers_) {
+        if (p->dead || !p->handshaked) continue;
+        net::OnlinePlayerEntry entry;
+        entry.playerId = p->playerId;
+        entry.playerName = p->name;
+        entry.explorerRank = p->explorerRank;
+        entry.zone = p->zone;
+        entry.planet = p->zone.planetKey();
+        entry.onFoot = p->onFoot;
+        resp.players.push_back(std::move(entry));
+    }
+    std::sort(resp.players.begin(), resp.players.end(), [](const net::OnlinePlayerEntry& a, const net::OnlinePlayerEntry& b) {
+        if (a.explorerRank != b.explorerRank) return a.explorerRank > b.explorerRank;
+        if (a.playerName != b.playerName) return a.playerName < b.playerName;
+        return a.playerId < b.playerId;
+    });
+    const size_t limit = maxEntries == 0 ? 64u : std::min<size_t>(maxEntries, 256u);
+    if (resp.players.size() > limit) resp.players.resize(limit);
+    peer.socket.queueFrame(net::MsgType::OnlineRosterResponse, net::encodeOnlineRosterResponse(resp));
 }
 
 }  // namespace wx::server

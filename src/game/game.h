@@ -1126,6 +1126,7 @@ private:
         void marketUpdate(const net::MarketUpdateMsg& update) override;
         void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
                                  bool accepted, int64_t unitPrice, const std::string& why) override;
+        void coopBeacon(const net::CoopBeaconMsg& beacon) override;
 
     private:
         Game& game_;
@@ -1133,6 +1134,15 @@ private:
     NetLink netLink_{*this};
     NetSession net_{netLink_};
     NetSituation netSituation() const;       // where the player is, for the session
+    struct ActiveCoopBeacon {
+        net::CoopBeaconMsg msg;
+        double remainingSec = 0.0;
+    };
+    std::vector<ActiveCoopBeacon> activeCoopBeacons_;
+    double lastCoopBeaconDropAt_ = -100.0;
+    void dropCoopBeacon();
+    void onCoopBeacon(const net::CoopBeaconMsg& beacon);
+    void updateCoopBeacons(double dt);
     DirectoryTabFilter directoryTab_ = DirectoryTabFilter::All;
     void setDirectoryTab(DirectoryTabFilter tab);
     void cycleDirectoryTab(bool allowClose);

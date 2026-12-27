@@ -23,8 +23,9 @@ enum class DirectoryTabFilter : uint8_t {
     Dormant,
     Outposts,
     Discoverers,
+    Online,
 };
-constexpr int kDirectoryTabCount = 5;
+constexpr int kDirectoryTabCount = 6;
 const char* directoryTabName(DirectoryTabFilter tab);
 
 // What the directory shows, ready to draw (see Game::directoryView).
@@ -38,14 +39,26 @@ struct DirectoryView {
         bool relayLit = false;       // relay gate is currently active
         bool isOutpost = false;      // player outpost / trade hub parcel
     };
+    struct OnlinePlayer {
+        PlayerId playerId = 0;
+        std::string name;
+        uint8_t explorerRank = 0;
+        std::string location;        // formatted system / planet or deep space
+        bool onFoot = false;
+        bool isSelf = false;
+        ZoneKey zone;
+        PlanetKey planet;
+    };
     bool online = false;
     bool discoverers = false;        // true when activeTab == DirectoryTabFilter::Discoverers
+    bool onlineTab = false;          // true when activeTab == DirectoryTabFilter::Online
     DirectoryTabFilter activeTab = DirectoryTabFilter::All;
     std::string key;                 // opens/cycles the directory
     std::string self;                // the player's name, lit in the table
     ExplorerStats reputation;        // player's Explorer Rank & network progress
     std::vector<World> worlds;       // filtered worlds for the active tab
     std::vector<DiscovererRecord> rows;
+    std::vector<OnlinePlayer> onlinePlayers;
 };
 
 // The directory's panel on the right, under the bookmarks tab, with rank header and filter tabs.
@@ -54,5 +67,9 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
 // Hit-test for clicking one of the filter tabs in the open Galactic Directory panel.
 bool directoryTabHit(ui::Canvas& ui, float width, float height, double cursorX, double cursorY,
                      DirectoryTabFilter& outTab);
+
+// Hit-test for clicking an online player row when the Online tab is active.
+bool directoryOnlineRowHit(ui::Canvas& ui, const DirectoryView& view, float width, float height,
+                           double cursorX, double cursorY, size_t& outIndex);
 
 }  // namespace wx

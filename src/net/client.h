@@ -18,7 +18,8 @@ class NetClient {
 public:
     NetClient() = default;
 
-    bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error);
+    bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error,
+                 uint8_t explorerRank = 0);
     void disconnect();
     void poll(double dtSec);
 
@@ -53,6 +54,9 @@ public:
     // Shared planet/outpost commodity market: query live snapshot, or execute a buy/sell trade (0 when offline).
     bool queryMarket(const PlanetKey& planet);
     uint32_t marketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy);
+    // Co-op waypoint beacon broadcast and online players roster query.
+    bool sendCoopBeacon(const CoopBeaconMsg& beacon);
+    bool requestOnlineRoster(uint32_t maxEntries = 64);
 
     std::vector<ChatMessage> drainChat();
     std::vector<PlanetSnapshotMsg> drainSnapshots();
@@ -64,6 +68,8 @@ public:
     std::vector<LeaderboardResponseMsg> drainLeaderboards();
     std::vector<MarketSnapshotMsg> drainMarketSnapshots();
     std::vector<MarketUpdateMsg> drainMarketUpdates();
+    std::vector<CoopBeaconMsg> drainCoopBeacons();
+    std::vector<OnlineRosterResponseMsg> drainOnlineRoster();
 
 private:
     bool sendHello();
@@ -74,6 +80,7 @@ private:
     std::string lastError_;
     std::string playerName_ = "Pilot";
     uint8_t avatarVariant_ = 0;
+    uint8_t explorerRank_ = 0;
 
     PlayerId localPlayerId_ = 0;
     uint64_t universeSeed_ = kOfficialSeed;
@@ -94,6 +101,8 @@ private:
     std::vector<LeaderboardResponseMsg> leaderboards_;
     std::vector<MarketSnapshotMsg> marketSnapshots_;
     std::vector<MarketUpdateMsg> marketUpdates_;
+    std::vector<CoopBeaconMsg> coopBeacons_;
+    std::vector<OnlineRosterResponseMsg> onlineRosters_;
 };
 
 }  // namespace wx::net

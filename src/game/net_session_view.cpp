@@ -38,7 +38,7 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
     const float lhSmall = ui.lineHeight(Type::Small);
     const float lhLabel = ui.lineHeight(Type::Label);
     L.pad = ui.px(18);
-    L.w = std::round(ui.px(640));
+    L.w = std::round(ui.px(700));
     L.x = width - ui.px(12) - L.w;
     L.y = ui.px(90);
 
@@ -55,9 +55,10 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
         DirectoryTabFilter::Dormant,
         DirectoryTabFilter::Outposts,
         DirectoryTabFilter::Discoverers,
+        DirectoryTabFilter::Online,
     };
     float tx = L.x + L.pad;
-    const float gap = ui.px(20);
+    const float gap = ui.px(16);
     for (int i = 0; i < kDirectoryTabCount; ++i) {
         const DirectoryTabFilter tab = kOrder[i];
         const char* label = directoryTabName(tab);
@@ -77,6 +78,7 @@ const char* directoryTabName(DirectoryTabFilter tab) {
         case DirectoryTabFilter::Dormant: return "Dormant";
         case DirectoryTabFilter::Outposts: return "Outposts";
         case DirectoryTabFilter::Discoverers: return "Discoverers";
+        case DirectoryTabFilter::Online: return "Online";
     }
     return "All";
 }
@@ -90,6 +92,28 @@ bool directoryTabHit(ui::Canvas& ui, float width, float height, double cursorX, 
     for (const TabRect& tr : L.tabs) {
         if (mx >= tr.x - ui.px(4) && mx <= tr.x + tr.w && my >= tr.y && my <= tr.y + tr.h) {
             outTab = tr.tab;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool directoryOnlineRowHit(ui::Canvas& ui, const DirectoryView& view, float width, float height,
+                           double cursorX, double cursorY, size_t& outIndex) {
+    if (!view.onlineTab || !view.online || view.onlinePlayers.empty()) return false;
+    const DirectoryLayout L = computeDirectoryLayout(ui, width);
+    const float lh = ui.lineHeight(), lhSmall = ui.lineHeight(ui::Type::Small);
+    const float worldH = std::round(lh + lhSmall + ui.px(10));
+    const float noteH = lhSmall + ui.px(14);
+    const float room = std::max(worldH, height * 0.80f - L.y - L.headH - noteH);
+    const size_t shown = std::min(view.onlinePlayers.size(), size_t(std::max(1.0f, room / worldH)));
+    const float mx = float(cursorX);
+    const float my = float(cursorY);
+    if (mx < L.x + ui.px(8) || mx > L.x + L.w - ui.px(8)) return false;
+    float ry = L.y + L.headH;
+    for (size_t i = 0; i < shown; ++i, ry += worldH) {
+        if (my >= ry - ui.px(2) && my < ry + worldH - ui.px(2)) {
+            outIndex = i;
             return true;
         }
     }
@@ -114,7 +138,11 @@ void drawChat(ui::Canvas& ui, const NetSession& net, double time, float height, 
     for (size_t i = first; i < log.size(); ++i) {
         // Who speaks, then what is said; a message to everyone is marked [G] and in the accent colour.
         const ChatMessage& m = log[i];
-        const std::string who = std::string(m.global ? "[G] " : "") + (m.senderName.empty() ? "" : m.senderName + ":");
+        std::string sender = m.senderName;
+        if (!sender.empty() && m.senderRank > 0) {
+            sender = std::string("[") + rankName(m.senderRank) + "] " + sender;
+        }
+        const std::string who = std::string(m.global ? "[G] " : "") + (sender.empty() ? "" : sender + ":");
         const TextStyle bold{FontFace::SemiBold, ui.style(Type::Body).size, 0, 0};
         float x = bx + pad;
         if (!who.empty()) {
@@ -144,7 +172,9 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
     const float pad = L.pad, w = L.w, x = L.x, y = L.y;
     const float worldH = std::round(lh + lhSmall + ui.px(10)), rowH = std::round(lh + ui.px(6));
     const float noteH = lhSmall + ui.px(14), room = std::max(worldH, height * 0.80f - y - L.headH - noteH);
-    const size_t count = view.discoverers ? view.rows.size() : view.worlds.size();
+    const size_t count = view.discoverers ? view.rows.size()
+                         : view.onlineTab ? view.onlinePlayers.size()
+                         : view.worlds.size();
     // As many as fit; the table of the discoverers has a line of headings.
     const float step = view.discoverers ? rowH : worldH, first = view.discoverers ? lhSmall + ui.px(8) : 0.0f;
     const size_t shown = std::min(count, size_t(std::max(1.0f, (room - first) / step)));
@@ -202,6 +232,34 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
             ui.text(worldsX, ry, std::to_string(r.worlds), Type::Body, ui.tone(tone), Align::Right);
             ui.text(gatesX, ry, std::to_string(r.gates), Type::Body, ui.tone(tone), Align::Right);
         }
+    } else if (view.onlineTab) {
+        if (!view.online) {
+            ui.text(x + pad, ry, "Connect to a server to view online pilots", Type::Body, ui.tone(Tone::Dim));
+        } else if (shown == 0) {
+            ui.text(x + pad, ry, "No pilots currently reported online", Type::Body, ui.tone(Tone::Dim));
+        } else {
+            for (size_t i = 0; i < shown; ++i, ry += step) {
+                const DirectoryView::OnlinePlayer& p = view.onlinePlayers[i];
+                if (i % 2 == 0) t.rect(x + ui.px(8), ry - ui.px(3), w - 2 * ui.px(8), step, ui.tone(Tone::Accent, 0.035f));
+                const std::string rankBadge = std::string("[") + rankName(p.explorerRank) + "]";
+                const float badgeW = ui.textWidth(rankBadge, Type::Small);
+                const Tone rankTone = p.explorerRank > 0 ? Tone::Accent : Tone::Dim;
+                ui.text(x + pad, ry + std::round((lh - lhSmall) / 2), rankBadge, Type::Small, ui.tone(rankTone));
+
+                const std::string rightText = p.isSelf ? "(you)"
+                    : (p.zone.inSystem ? "Click to set course" : "Deep space");
+                const float rightW = ui.textWidth(rightText, Type::Small);
+                const std::string statusTag = p.onFoot ? "  (on foot)" : "  (in flight)";
+                const float nameX = x + pad + badgeW + ui.px(8);
+                const float nameRoom = std::max(ui.px(80), (x + w - pad - rightW - ui.px(12)) - nameX);
+                ui.text(nameX, ry, ui.fit(p.name + statusTag, nameRoom, Type::Body), Type::Body,
+                        ui.tone(p.isSelf ? Tone::Accent : Tone::Text));
+                ui.text(x + w - pad, ry + std::round((lh - lhSmall) / 2), rightText, Type::Small,
+                        ui.tone(p.isSelf ? Tone::Accent : Tone::Dim), Align::Right);
+                ui.text(x + pad, ry + lh, ui.fit(p.location, w - 2 * pad, Type::Small), Type::Small,
+                        ui.tone(Tone::Accent, 0.85f));
+            }
+        }
     } else {
         if (shown == 0) {
             const char* emptyMsg = "No matching entries in this filter";
@@ -247,6 +305,7 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
         }
     }
     const std::string note = !view.online ? "Alone: your own relay network & discoveries - click tabs or press Tab to filter"
+                             : view.onlineTab ? "Click a pilot to set course to their system or world - Shift+B drops a Co-op Beacon"
                              : shown < count ? fmt("%zu of %zu shown", shown, count) : std::string("Shared by everyone on this server - click tabs or press Tab to filter");
     ui.text(x + pad, y + h - noteH + ui.px(4), note, Type::Small, ui.tone(Tone::Dim));
 }

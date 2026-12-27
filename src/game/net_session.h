@@ -62,6 +62,8 @@ public:
     virtual void marketUpdate(const net::MarketUpdateMsg& update) = 0;
     virtual void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
                                      bool accepted, int64_t unitPrice, const std::string& why) = 0;
+    // Co-op waypoint beacon broadcast from a peer (or echoed by the server).
+    virtual void coopBeacon(const net::CoopBeaconMsg& beacon) = 0;
 
 protected:
     ~NetHost() = default;
@@ -77,6 +79,7 @@ public:
     static constexpr size_t kChatKept = 40;            // lines of chat kept
     static constexpr uint32_t kDirectoryEntries = 24;  // beacons asked of the directory
     static constexpr uint32_t kLeaderboardRows = 20;   // discoverers asked of the server
+    static constexpr uint32_t kOnlineRosterLimit = 64; // online pilots asked of the server
 
     explicit NetSession(NetHost& host) : host_(host) {}
     ~NetSession() { close(); }
@@ -84,7 +87,7 @@ public:
     NetSession& operator=(const NetSession&) = delete;
 
     // The connection. connect() drops the one there was; disconnect() says so, close() is silent.
-    bool connect(const std::string& host, uint16_t port, const std::string& playerName);
+    bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank = 0);
     void disconnect();
     void close();
     bool active() const { return client_ != nullptr; }      // a server was asked for, whatever came of it
@@ -121,6 +124,8 @@ public:
     // Shared online commodity market: fetch snapshot, or execute a buy/sell trade (answered by marketTradeAnswered).
     void queryMarket(const PlanetKey& planet);
     bool marketTrade(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy);
+    // Broadcast a co-op waypoint beacon to connected peers.
+    bool sendCoopBeacon(const net::CoopBeaconMsg& beacon);
 
     // The names of the worlds, the first given to each staying. nameOf(): what the server has said of
     // it so far (the worlds flown near, locked by a probe or in the directory); null when it has none.
@@ -136,13 +141,13 @@ public:
     void erase();                        // the last character
     void cancelChat();                   // closes the line, dropping it
     void sendChat(const NetSituation& at);   // sends the line, and closes it
-    void addChatLine(const std::string& sender, const std::string& text, bool global);
+    void addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank = 0);
     const std::vector<ChatMessage>& chatLog() const { return chatLog_; }
     const std::string& chatDraft() const { return chatDraft_; }
 
-    // The galactic directory: the public beacons, and in a second tab the table of the discoverers.
+    // The galactic directory: the public beacons, the table of the discoverers, and online pilots.
     // Each is asked for again when it is shown.
-    enum class DirectoryTab { Worlds, Discoverers };
+    enum class DirectoryTab { Worlds, Discoverers, Online };
     bool directoryOpen() const { return directoryOpen_; }
     DirectoryTab directoryTab() const { return directoryTab_; }
     void setDirectoryOpen(bool open, DirectoryTab tab = DirectoryTab::Worlds);
@@ -150,6 +155,8 @@ public:
     const std::vector<BeaconRecord>& directory() const { return directory_; }
     void requestLeaderboard();
     const std::vector<DiscovererRecord>& leaderboard() const { return leaderboard_; }   // the first one first
+    void requestOnlineRoster();
+    const std::vector<net::OnlinePlayerEntry>& onlineRoster() const { return onlineRoster_; }
 
 private:
     void submit(const NetSituation& at);
@@ -196,6 +203,7 @@ private:
     DirectoryTab directoryTab_ = DirectoryTab::Worlds;
     std::vector<BeaconRecord> directory_;
     std::vector<DiscovererRecord> leaderboard_;
+    std::vector<net::OnlinePlayerEntry> onlineRoster_;
 };
 
 }  // namespace wx

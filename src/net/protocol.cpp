@@ -361,6 +361,7 @@ std::vector<uint8_t> encodeHello(const HelloMsg& m) {
     w.u16(m.version);
     w.str(m.playerName, kMaxPlayerNameLen);
     w.u8(m.avatarVariant);
+    w.u8(m.explorerRank);
     return w.take();
 }
 
@@ -369,6 +370,7 @@ bool decodeHello(const uint8_t* data, size_t len, HelloMsg& out) {
     out.version = r.u16();
     out.playerName = r.str(kMaxPlayerNameLen);
     out.avatarVariant = r.u8();
+    out.explorerRank = r.u8();
     return r.done();
 }
 
@@ -414,6 +416,7 @@ void encodePlayerStateInto(const RemotePlayerState& m, std::vector<uint8_t>& out
         const double step = std::isfinite(leg) ? std::round((double(leg) - kLegShortestM) / kLegStepM) : 0.0;
         w.u8(uint8_t(std::clamp(step, 0.0, 255.0)));
     }
+    w.u8(m.explorerRank);
     w.u64(m.serverTimeMs);
 }
 
@@ -445,6 +448,7 @@ bool decodePlayerState(const uint8_t* data, size_t len, RemotePlayerState& out) 
     out.shipRot = r.quat();
     out.shipDesign = r.u8();
     for (float& leg : out.legM) leg = float(kLegShortestM + kLegStepM * r.u8());
+    out.explorerRank = r.u8();
     out.serverTimeMs = r.u64();
     return r.done();
 }
@@ -501,6 +505,7 @@ std::vector<uint8_t> encodeChatRecv(const ChatMessage& m) {
     ByteWriter w;
     w.u64(m.senderId);
     w.str(m.senderName, kMaxPlayerNameLen);
+    w.u8(m.senderRank);
     w.bool8(m.global);
     w.zoneKey(m.zone);
     w.str(m.text, kMaxChatLen);
@@ -512,6 +517,7 @@ bool decodeChatRecv(const uint8_t* data, size_t len, ChatMessage& out) {
     ByteReader r(data, len);
     out.senderId = r.u64();
     out.senderName = r.str(kMaxPlayerNameLen);
+    out.senderRank = r.u8();
     out.global = r.bool8();
     out.zone = r.zoneKey();
     out.text = r.str(kMaxChatLen);
@@ -971,6 +977,84 @@ bool decodeMarketUpdate(const uint8_t* data, size_t len, MarketUpdateMsg& out) {
     if (!r.ok() || !isValidCommodityId(out.commodityId) || out.stock < 0 || out.targetStock < 0 ||
         out.priceFactor < kMinPriceFactor || out.priceFactor > kMaxPriceFactor) {
         return false;
+    }
+    return r.done();
+}
+
+std::vector<uint8_t> encodeCoopBeacon(const CoopBeaconMsg& m) {
+    ByteWriter w;
+    w.u64(m.senderId);
+    w.str(m.senderName, kMaxPlayerNameLen);
+    w.u8(m.senderRank);
+    w.u8(m.kind);
+    w.zoneKey(m.zone);
+    w.planetKey(m.planet);
+    w.vec3(m.posLocal);
+    w.str(m.label, kMaxTitleLen);
+    w.u32(m.ttlSeconds);
+    return w.take();
+}
+
+bool decodeCoopBeacon(const uint8_t* data, size_t len, CoopBeaconMsg& out) {
+    ByteReader r(data, len);
+    out = CoopBeaconMsg{};
+    out.senderId = r.u64();
+    out.senderName = r.str(kMaxPlayerNameLen);
+    out.senderRank = r.u8();
+    out.kind = r.u8();
+    out.zone = r.zoneKey();
+    out.planet = r.planetKey();
+    out.posLocal = r.vec3();
+    out.label = r.str(kMaxTitleLen);
+    out.ttlSeconds = r.u32();
+    if (!r.ok() || out.kind >= kCoopBeaconKindCount) return false;
+    return r.done();
+}
+
+std::vector<uint8_t> encodeOnlineRosterRequest(const OnlineRosterRequestMsg& m) {
+    ByteWriter w;
+    w.u32(m.maxEntries);
+    return w.take();
+}
+
+bool decodeOnlineRosterRequest(const uint8_t* data, size_t len, OnlineRosterRequestMsg& out) {
+    ByteReader r(data, len);
+    out.maxEntries = r.u32();
+    return r.done();
+}
+
+std::vector<uint8_t> encodeOnlineRosterResponse(const OnlineRosterResponseMsg& m) {
+    ByteWriter w;
+    const uint32_t count = uint32_t(std::min(m.players.size(), kMaxRecordsPerMessage));
+    w.u32(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const OnlinePlayerEntry& e = m.players[i];
+        w.u64(e.playerId);
+        w.str(e.playerName, kMaxPlayerNameLen);
+        w.u8(e.explorerRank);
+        w.zoneKey(e.zone);
+        w.planetKey(e.planet);
+        w.bool8(e.onFoot);
+    }
+    return w.take();
+}
+
+bool decodeOnlineRosterResponse(const uint8_t* data, size_t len, OnlineRosterResponseMsg& out) {
+    ByteReader r(data, len);
+    out.players.clear();
+    const uint32_t count = r.u32();
+    if (!r.ok() || count > kMaxRecordsPerMessage) return false;
+    out.players.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        OnlinePlayerEntry e;
+        e.playerId = r.u64();
+        e.playerName = r.str(kMaxPlayerNameLen);
+        e.explorerRank = r.u8();
+        e.zone = r.zoneKey();
+        e.planet = r.planetKey();
+        e.onFoot = r.bool8();
+        if (!r.ok()) return false;
+        out.players.push_back(std::move(e));
     }
     return r.done();
 }
