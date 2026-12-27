@@ -1,7 +1,7 @@
 # Relays of Dawn — Roadmap
 
 > Living development roadmap and gap review for **Relays of Dawn**.
-> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **64/64** unit tests green (`ctest`).
+> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **66/66** unit tests green (`ctest`).
 
 ---
 
@@ -24,25 +24,28 @@
 - [x] Deterministic Dynamic Planetary Weather & **Volumetric Weather Atmosphere** (`src/planet/weather.{h,cpp}`): `Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`, subtle flight turbulence, wind audio modulation, volumetric terrain/sky fog coupling (`uWeatherFogBoost`/`uWeatherFogTint`/`uWeatherHaze`), 3D world-space camera-anchored precipitation, 2D overlay & HUD badge
 
 ### Outposts, Economy & Progression
-- [x] Modular parcel claiming (`P`) and building (`K`) with 12 prefabs across 3 AAA architectural styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y` live switcher)
-- [x] Functional Outpost Modules (`src/build/outpost_ops.{h,cpp}`):
+- [x] Modular parcel claiming (`P`) and building (`K`) with 14 prefabs across 3 AAA architectural styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y` live switcher)
+- [x] Functional Outpost Modules & **Power/Storage Grid** (`src/build/outpost_ops.{h,cpp}`):
   - `HabitatPod` passive credit/material yield + collectable storage
   - `LandingPad` free instant refuel + `-15%` ship upgrade workshop discount
   - `WatchTower` system-wide probe scan strength & D-Scan boost
   - `BeaconPylon` trade margin bonus & high-visibility nav beacon
+  - `SolarArray` (`+25 MW` power generation) & `StorageCrate` (`+100 cr` / `+15 mat` storage expansion) with `powerEfficiency` scaling and `OUTPOST OPS` HUD `POWER`/`STORAGE` readouts
+- [x] **Multi-Resource Gathering & Blueprint Crafting** (`src/world/crafting.{h,cpp}`): biome-weighted `Silicates`, `RareMetals`, `CryoIce`, and `ExoticShards` + 4 craftable blueprints in the `Crafting` tab (`M`)
 - [x] Dynamic 8-commodity trade economy (`src/world/trade.{h,cpp}`) + courier contracts (`src/world/contracts.{h,cpp}`)
 - [x] **8 × 5-Tier Ship Upgrades**: `fuelEfficiency`, `cargoCapacity`, `scannerSpeed`, `hyperdriveRange`, `probeStrength`, `thrusterOverdrive`, `fuelScoop` (Solar Corona Fuel Scooping), `extractorRig`, with live `SHIP TELEMETRY` in `M`
 - [x] Explorer Reputation & 6 Ranks (*Drifter → Dawn Architect*) with rank perks and "Reignite the Network" bounties (`src/world/reputation.{h,cpp}`)
 - [x] 5-Stage Guided Core-Loop Milestone Tracker (`src/world/milestones.{h,cpp}`)
 
-### Ships, Audio & Multiplayer (Protocol v10)
+### Ships, Audio & Multiplayer (Protocol v11)
 - [x] 3 AAA PBR ship designs (`modern`, `classic`, `runic`) + full 3D interior cockpits (`V`)
-- [x] **Ship Livery & Cockpit HUD Themes** (`src/world/livery.{h,cpp}`): 6 selectable hull liveries (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent themes, persisted in `settings.txt`, selectable via menu / `--livery`, and synced to peers in Protocol v10
+- [x] **Ship Livery & Cockpit HUD Themes** (`src/world/livery.{h,cpp}`): 6 selectable hull liveries (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent themes, persisted in `settings.txt`, selectable via menu / `--livery`, and synced to peers in Protocol v10+
 - [x] Procedural 12-theme contextual soundtrack + onboard radio (`Esc > Audio`), per-surface Foley footsteps, and occluded sun lens glare
-- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v10:
+- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v11:
   - Real-time ships/avatars (including hull livery sync), chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
   - Explorer Rank sync on nameplates & chat, `Shift+B` Co-op Waypoint Beacons with 3D diamonds, and `Online` roster tab in `L`
   - Co-op Relay Reignition announcements & system-wide bonuses, plus Visitor-Open `LandingPad` free refuel & owner hospitality tips
+  - **Persistent Server-Side Outpost Yield & Parcel Permissions**: SQLite-backed `collectParcelYield`, `ParcelAccessPolicy` (`Private`/`Visitors`/`OpenBuild`), `Shift+P` owner policy toggle, and Protocol v11 messages (`SetParcelPolicy`, `CollectOutpostYield`, `OutpostYieldResult`)
 - [x] Automated Windows x64 CI artifact (`relays-of-dawn-windows`) via GitHub Actions
 
 ---
@@ -56,9 +59,9 @@
 - [ ] **Full End-to-End Live Playtest Pass**: Hands-on verification of manual flight, atmospheric entry, landing, on-foot traversal, probe triangulation, outpost building, and 2-client LAN multiplayer (currently verified via unit tests and headless renders).
 
 ### Priority 2 — Deep Colonization, Economy & Crafting
-- [ ] **Multi-Resource Gathering & Blueprint Crafting**: Expand beyond single `"Materials"` into distinct mined resources (e.g. *Silicates*, *Rare Metals*, *Cryo-Ice*, *Exotic Shards*) used to craft high-tier ship modules and advanced outpost prefabs.
-- [ ] **Outpost Power & Storage Grid**: Add a `SolarArray` / `FusionGenerator` power budget so high-tier outpost facilities (`WatchTower`, `BeaconPylon`, `HabitatPod`) require balanced power + storage modules.
-- [ ] **Persistent Server-Side Outpost Yield & Parcel Permissions**: Move outpost yield accrual onto `WorldStore` in multiplayer and let owners toggle parcel permissions (*Private*, *Squad*, *Public Visitors*).
+- [x] **Multi-Resource Gathering & Blueprint Crafting**: Expand beyond single `"Materials"` into distinct mined resources (e.g. *Silicates*, *Rare Metals*, *Cryo-Ice*, *Exotic Shards*) used to craft high-tier ship modules and advanced outpost prefabs.
+- [x] **Outpost Power & Storage Grid**: Add a `SolarArray` / `FusionGenerator` power budget so high-tier outpost facilities (`WatchTower`, `BeaconPylon`, `HabitatPod`) require balanced power + storage modules.
+- [x] **Persistent Server-Side Outpost Yield & Parcel Permissions**: Move outpost yield accrual onto `WorldStore` in multiplayer and let owners toggle parcel permissions (*Private*, *Squad*, *Public Visitors*).
 - [ ] **NPC / Automated Trade Traffic**: Visible ambient freighters landing at Sci-Fi Metropolises and bustling relays, plus optional player-funded automated trade links between owned outposts.
 
 ### Priority 3 — World Variety, Mysteries & Exploration Depth
