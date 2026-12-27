@@ -197,7 +197,7 @@ std::string formatEta(double seconds) {
 
 // The tone of a notice, from what it says: a refusal or a failure is a warning.
 ui::Tone noticeTone(const std::string& text) {
-    for (const char* word : {"Cannot", "cannot", "failed", "not saved", "No ", "Not ", "refused", "denied", "lost", "is full"})
+    for (const char* word : {"Cannot", "cannot", "failed", "not saved", "No ", "Not ", "refused", "denied", "lost", "is full", "EMERGENCY"})
         if (text.find(word) != std::string::npos) return ui::Tone::Warn;
     return ui::Tone::Accent;
 }
@@ -651,6 +651,7 @@ void Game::drawHud() {
             if (bot > top) leftBottom = bot;
         };
         stackBadge([&](float x, float y) { return drawWeatherBadge(x, y); });
+        stackBadge([&](float x, float y) { return drawSuitShieldHud(x, y); });
         stackBadge([&](float x, float y) { return drawTradeBadge(x, y); });
         stackBadge([&](float x, float y) { return drawOutpostOpsHud(x, y); });
         const float msTop = leftBottom + (leftBottom > ui.px(14) ? ui.px(10) : 0.0f);
@@ -1328,6 +1329,53 @@ float Game::drawWeatherBadge(float x, float y) {
                                                         : Tone::Dim;
     ui.text(box.x + pad, at, "WEATHER", Type::Label, ui.tone(tone));
     ui.text(box.x + box.w - pad, at, val, Type::Label, ui.tone(Tone::Text), ui::Align::Right);
+    return box.y + box.h;
+}
+
+float Game::drawSuitShieldHud(float x, float y) {
+    if (!onFoot_ || !inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) return y;
+    const bool draining = currentHazard_.drainPerSec > 0.0f && !currentHazard_.sheltered;
+    const bool nearPod = currentHazard_.sheltered && nearHabitatShelter();
+    // Hidden when safe and suit shield is full (>= 99.5%).
+    if (!draining && !nearPod && suitShieldPct_ >= 99.5) return y;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+
+    const float pad = ui.px(14);
+    const float lhLabel = ui.lineHeight(Type::Label);
+    const float barH = ui.px(5);
+    const int pct = std::clamp(int(std::lround(suitShieldPct_)), 0, 100);
+
+    std::string heading;
+    std::string rightVal;
+    Tone tone = Tone::Accent;
+    if (nearPod) {
+        heading = suitShieldPct_ < 99.5 ? "SHELTERED - Suit Recharging" : "SHELTERED - HabitatPod";
+        rightVal = fmt("%d%%", pct);
+        tone = Tone::Accent;
+    } else if (draining) {
+        heading = fmt("%s - Suit %d%%", currentHazard_.label(), pct);
+        rightVal = fmt("-%.1f%%/s", double(currentHazard_.drainPerSec));
+        tone = suitShieldPct_ <= 30.0 ? Tone::Danger : Tone::Warn;
+    } else {
+        heading = "SUIT SHIELD - Recharging";
+        rightVal = fmt("%d%%", pct);
+        tone = Tone::Accent;
+    }
+
+    const float needW = 2 * pad + ui.textWidth(heading, Type::Label) + ui.px(14) + ui.textWidth(rightVal, Type::Label);
+    const float w = std::round(std::max(ui.px(250), needW));
+    const float h = std::round(ui.px(8) + lhLabel + ui.px(6) + barH + ui.px(8));
+    const ui::Rect box{x, y, w, h};
+    ui.panel(box, 0.55f);
+
+    const float at = box.y + ui.px(8);
+    ui.text(box.x + pad, at, heading, Type::Label, ui.tone(tone));
+    ui.text(box.x + box.w - pad, at, rightVal, Type::Label, ui.tone(Tone::Text), ui::Align::Right);
+    ui.progress({box.x + pad, at + lhLabel + ui.px(6), box.w - 2 * pad, barH},
+                static_cast<float>(clampd(suitShieldPct_ / 100.0, 0.0, 1.0)), tone);
     return box.y + box.h;
 }
 

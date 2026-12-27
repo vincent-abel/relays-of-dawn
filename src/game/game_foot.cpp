@@ -438,4 +438,52 @@ void Game::updateOnFoot(double dt) {
     }
 }
 
+bool Game::nearHabitatShelter() const {
+    if (!inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) return false;
+    if (builder_.parcels().empty()) return false;
+    const dvec3 relKm = sysKm_ - system_.planets[size_t(nearPlanet_)].posKm;
+    const double maxDistSq = kHabitatShelterRangeM * kHabitatShelterRangeM;
+    for (const ActiveParcel& ap : builder_.parcels()) {
+        const dvec3 m = build::worldKmToParcel(ap.frame, relKm);
+        if (std::hypot(m.x, m.z) > double(ap.record.radiusM) + kHabitatShelterRangeM + 4.0) continue;
+        const dvec3 feet{m.x, m.y - kEyeM, m.z};
+        for (const StructureRecord& s : ap.structures) {
+            if (s.prefabId != build::kPrefabHabitatPod) continue;
+            const double dx = feet.x - double(s.x);
+            const double dy = feet.y - double(s.y);
+            const double dz = feet.z - double(s.z);
+            if (dx * dx + dy * dy + dz * dz <= maxDistSq) return true;
+        }
+    }
+    return false;
+}
+
+void Game::updateSuitHazard(double dt) {
+    if (!onFoot_ || !inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) {
+        currentHazard_ = evaluateSurfaceHazard(PlanetType::Terran, WeatherState{}, true, upgrades().extractorRig);
+        stepSuitShield(suitShieldPct_, currentHazard_, dt);
+        return;
+    }
+
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const bool sheltered = (leavingShip_ > 0.0) || (tour_ != Tour::Off) || nearHabitatShelter();
+    currentHazard_ = evaluateSurfaceHazard(p.type, currentWeather_, sheltered, upgrades().extractorRig);
+
+    if (stepSuitShield(suitShieldPct_, currentHazard_, dt)) {
+        if (!shipIsHere() || parked_.planet != nearPlanet_) {
+            const dvec3 up = normalize(sysKm_ - p.posKm);
+            const dvec3 berth = p.posKm + up * (groundRadiusKm(nearPlanet_, sysKm_) + kEyeHeightKm);
+            parked_ = {true, frame_.cell, system_.id, nearPlanet_, berth, quatLookAt(footHeading_, up)};
+        }
+        if (shipArriving_ > 0.0) {
+            shipArriving_ = 0.0;
+            parked_.posKm = arriveToKm_;
+            parked_.rot = arriveRot_;
+        }
+        boardShip();
+        suitShieldPct_ = 35.0;
+        notify("EMERGENCY RECALL: Suit thermal shield depleted - returned to ship");
+    }
+}
+
 }  // namespace wx

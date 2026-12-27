@@ -212,6 +212,7 @@ void Game::updateShip(double dt) {
         updateTour(dt);
         updateOnFoot(dt);
         updateWeather();
+        updateSuitHazard(dt);
         updateFuel(dt);
         checkContractDelivery();
         updateShipAfloat(dt);
@@ -326,6 +327,7 @@ void Game::updateShip(double dt) {
         if (hole_.falling()) speedKmS_ = fallSpeed() * kLightSpeedKmS;
     }
     updateWeather();
+    updateSuitHazard(dt);
     updateFuel(dt);
     checkContractDelivery();
     updateShipLook(dt);

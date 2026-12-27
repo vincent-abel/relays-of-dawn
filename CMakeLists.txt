@@ -50,6 +50,7 @@ add_library(wx_core STATIC
   src/planet/sward.cpp
   src/planet/step_surface.cpp
   src/planet/weather.cpp
+  src/planet/hazards.cpp
   src/core/noise_table.cpp
   src/render/wild_life_meshes.cpp
   src/planet/site.cpp
@@ -383,6 +384,9 @@ add_test(NAME world_clock COMMAND test_world_clock)
 add_executable(test_weather tests/test_weather.cpp)
 target_link_libraries(test_weather PRIVATE wx_core)
 add_test(NAME weather COMMAND test_weather)
+add_executable(test_hazards tests/test_hazards.cpp)
+target_link_libraries(test_hazards PRIVATE wx_core)
+add_test(NAME hazards COMMAND test_hazards)
 
 add_executable(test_bookmarks tests/test_bookmarks.cpp)
 target_link_libraries(test_bookmarks PRIVATE wx_core)
