@@ -1301,6 +1301,21 @@ private:
     void applyCodexAward(const CodexAward& award);
     void recordCodexSystemEntry(double jumpLy);
     void recordCodexPlanetSurface(int planetIndex, bool countLanding);
+
+    // Ancient Ruins Lore Tablets & Decodable Dawn Chronicles (world/lore.h).
+    struct LoreMonolithInfo {
+        bool present = false;
+        uint8_t tabletId = 0;
+        dvec3 posKm;           // system-frame ground anchor of the monolith
+        double distanceM = 1e9;
+        bool inRange = false;
+        bool decoded = false;
+    };
+    LoreState& lore() { return progress_.here().lore; }
+    const LoreState& lore() const { return progress_.here().lore; }
+    LoreMonolithInfo nearestLoreMonolith() const;
+    bool interactLoreMonolith();
+    void drawLoreMonolithMarker();
 };
 
 }  // namespace wx

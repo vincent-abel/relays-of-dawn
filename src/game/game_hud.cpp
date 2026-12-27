@@ -658,6 +658,7 @@ void Game::drawHud() {
         ui.notice(cx, H * 0.16f, gateMessage_, noticeTone(gateMessage_), noticeVisible(time_ - gateMessageTime_, 4.0));
         drawReputationBanner();
         drawResourceMarkers();
+        drawLoreMonolithMarker();
         // A marker over the parked ship.
         float x, y;
         if (shipIsHere() && gate_.transit() <= 0 && project(parked_.posKm - sysKm_, x, y) && x > 0 && x < W && y > 0 && y < H) {
@@ -736,6 +737,7 @@ void Game::drawHud() {
     }
 
     drawResourceMarkers();
+    drawLoreMonolithMarker();
 
     ui.reticle(cx, cy);
 

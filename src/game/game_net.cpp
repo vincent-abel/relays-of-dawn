@@ -634,6 +634,7 @@ DirectoryView Game::directoryView() const {
     v.self = opt_.playerName;
     v.reputation = reputation();
     v.codex = codex();
+    v.lore = lore();
     auto relitBy = [&](const PlanetKey& world) {
         const GateRecord* gate = ledger().record(world);
         return gate ? gate->litBy : std::string();
