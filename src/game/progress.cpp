@@ -104,9 +104,11 @@ bool Progress::save(std::string& error, uint64_t now) {
             out << "hold " << u.hold.fuel << ' ' << u.hold.cores << ' ' << u.hold.materials << "\n";
             if (u.credits > 0) out << "credits " << u.credits << "\n";
             if (u.upgrades.fuelEfficiency > 0 || u.upgrades.cargoCapacity > 0 || u.upgrades.scannerSpeed > 0 ||
-                u.upgrades.hyperdriveRange > 0 || u.upgrades.probeStrength > 0) {
+                u.upgrades.hyperdriveRange > 0 || u.upgrades.probeStrength > 0 ||
+                u.upgrades.thrusterOverdrive > 0 || u.upgrades.fuelScoop > 0 || u.upgrades.extractorRig > 0) {
                 out << "upgrades " << u.upgrades.fuelEfficiency << ' ' << u.upgrades.cargoCapacity << ' '
-                    << u.upgrades.scannerSpeed << ' ' << u.upgrades.hyperdriveRange << ' ' << u.upgrades.probeStrength << "\n";
+                    << u.upgrades.scannerSpeed << ' ' << u.upgrades.hyperdriveRange << ' ' << u.upgrades.probeStrength << ' '
+                    << u.upgrades.thrusterOverdrive << ' ' << u.upgrades.fuelScoop << ' ' << u.upgrades.extractorRig << "\n";
             }
             if (u.milestones.completedMask != 0u) {
                 out << "milestones " << saneMilestonesMask(u.milestones.completedMask) << "\n";
@@ -282,7 +284,13 @@ void Progress::read() {
             ShipUpgrades up;
             if (f >> up.fuelEfficiency >> up.cargoCapacity >> up.scannerSpeed) {
                 if (f >> up.hyperdriveRange) {
-                    f >> up.probeStrength;
+                    if (f >> up.probeStrength) {
+                        if (f >> up.thrusterOverdrive) {
+                            if (f >> up.fuelScoop) {
+                                f >> up.extractorRig;
+                            }
+                        }
+                    }
                 }
                 u->upgrades = saneUpgrades(up);
             }

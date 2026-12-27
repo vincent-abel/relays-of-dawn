@@ -115,8 +115,21 @@ Game::Refuel Game::refuelSource() const {
 
 void Game::updateFuel(double dt) {
     refuel_ = Refuel::None;
+    solarScoopRate_ = 0.0;
+    solarScoopProximity_ = 0.0;
     if (hold().fuel >= play::kTank || !rulesHold()) return;
     refuel_ = refuelSource();
+    if (refuel_ == Refuel::None && inSystem_ && !onFoot_ && !landed_ && !hole_.falling() &&
+        hyperdrive_.phase() != Drive::Hyper && system_.star.cls != StarClass::BlackHole) {
+        const double starDistM = length(sysKm_) * 1000.0;
+        const double starRadiusM = system_.star.radius * kSolarRadiusKm * 1000.0;
+        const double rate = computeSolarScoopRate(upgrades(), starDistM, starRadiusM);
+        if (rate > 0.0) {
+            refuel_ = Refuel::SolarScoop;
+            solarScoopRate_ = rate;
+            solarScoopProximity_ = computeSolarScoopProximity(starDistM, starRadiusM);
+        }
+    }
     const double before = hold().fuel;
     switch (refuel_) {
         case Refuel::None: return;
@@ -132,6 +145,7 @@ void Game::updateFuel(double dt) {
         }
         case Refuel::City: hold().fuel = play::kTank; break;
         case Refuel::Scoop: hold().fuel += play::kGiantFuelPerS * dt; break;
+        case Refuel::SolarScoop: hold().fuel += solarScoopRate_ * dt; break;
         case Refuel::Ice: hold().fuel += play::kIceFuelPerS * dt; break;
     }
     hold().fuel = std::min(hold().fuel, play::kTank);
@@ -142,6 +156,9 @@ void Game::updateFuel(double dt) {
         if (refuel_ == Refuel::OutpostPad) {
             if (synth_) synth_->trigger(Sound::Ping);
             notify("Outpost Landing Pad: Fuel restored (free)");
+        } else if (refuel_ == Refuel::SolarScoop) {
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify("Solar scoop: fuel tank is full");
         } else {
             notify(refuel_ == Refuel::City ? "The people of the city filled the tank" : "The tank is full");
         }

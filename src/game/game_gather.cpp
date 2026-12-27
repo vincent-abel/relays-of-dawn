@@ -102,6 +102,10 @@ Hold& Game::GatherLink::hold() { return game_.hold(); }
 
 void Game::GatherLink::holdChanged() { game_.progress_.touch(); }
 
+double Game::GatherLink::maxMaterials() const { return maxMaterialsCapacity(game_.upgrades()); }
+
+double Game::GatherLink::extractorMultiplier() const { return extractorYieldMultiplier(game_.upgrades()); }
+
 std::string Game::GatherLink::keyName(Action action) const { return wx::keyName(game_.settings_.key[int(action)]); }
 
 void Game::GatherLink::notify(const std::string& text) { game_.notify(text); }

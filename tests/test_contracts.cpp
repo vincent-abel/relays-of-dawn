@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include "galaxy/real_stars.h"
@@ -292,12 +293,149 @@ void testCityOrbitalWormholes() {
     CHECK(nonEligibleChecked >= 50);
 }
 
+void testAdvancedShipSystems() {
+    // 1. Thruster Overdrive, Solar Fuel Scoop, and Extractor Rig multipliers & clamping.
+    ShipUpgrades u;
+    CHECK(std::fabs(thrusterOverdriveMultiplier(u) - 1.0) < 1e-9);
+    CHECK(std::fabs(fuelScoopRate(u) - 0.0) < 1e-9);
+    CHECK(std::fabs(extractorYieldMultiplier(u) - 1.0) < 1e-9);
+
+    const double expectedScoop[6] = {0.0, 0.06, 0.10, 0.15, 0.21, 0.28};
+    for (int lv = 0; lv <= ShipUpgrades::kMaxLevel; ++lv) {
+        u.thrusterOverdrive = lv;
+        u.fuelScoop = lv;
+        u.extractorRig = lv;
+        CHECK(std::fabs(thrusterOverdriveMultiplier(u) - (1.0 + 0.12 * double(lv))) < 1e-9);
+        CHECK(std::fabs(fuelScoopRate(u) - expectedScoop[lv]) < 1e-9);
+        CHECK(std::fabs(extractorYieldMultiplier(u) - (1.0 + 0.18 * double(lv))) < 1e-9);
+    }
+
+    // Clamping via saneUpgrades for all 8 fields.
+    ShipUpgrades wild{-3, 99, -1, 7, 12, -5, 42, 8};
+    const ShipUpgrades clamped = saneUpgrades(wild);
+    CHECK(clamped.fuelEfficiency == 0);
+    CHECK(clamped.cargoCapacity == ShipUpgrades::kMaxLevel);
+    CHECK(clamped.scannerSpeed == 0);
+    CHECK(clamped.hyperdriveRange == ShipUpgrades::kMaxLevel);
+    CHECK(clamped.probeStrength == ShipUpgrades::kMaxLevel);
+    CHECK(clamped.thrusterOverdrive == 0);
+    CHECK(clamped.fuelScoop == ShipUpgrades::kMaxLevel);
+    CHECK(clamped.extractorRig == ShipUpgrades::kMaxLevel);
+
+    // 2. Solar Fuel Scooping distance falloff.
+    const double starR = 6.957e8;  // 1 solar radius in metres
+    ShipUpgrades scoopOff;
+    CHECK(computeSolarScoopRate(scoopOff, 1.5 * starR, starR) == 0.0);
+
+    ShipUpgrades scoopLv3;
+    scoopLv3.fuelScoop = 3;
+    CHECK(computeSolarScoopRate(scoopLv3, 0.0, starR) == 0.0);
+    CHECK(computeSolarScoopRate(scoopLv3, 2.0 * starR, 0.0) == 0.0);
+    CHECK(std::fabs(computeSolarScoopRate(scoopLv3, 1.2 * starR, starR) - 0.15) < 1e-9);
+    CHECK(std::fabs(computeSolarScoopRate(scoopLv3, kSolarScoopInnerRadii * starR, starR) - 0.15) < 1e-9);
+    const double midNear = computeSolarScoopRate(scoopLv3, 3.0 * starR, starR);
+    const double midFar = computeSolarScoopRate(scoopLv3, 6.0 * starR, starR);
+    CHECK(midNear > midFar && midFar > 0.0 && midNear < 0.15);
+    CHECK(computeSolarScoopRate(scoopLv3, kSolarScoopOuterRadii * starR, starR) == 0.0);
+    CHECK(computeSolarScoopRate(scoopLv3, 20.0 * starR, starR) == 0.0);
+
+    // 3. Outpost LandingPad 15% workshop discount.
+    CHECK(effectiveUpgradeCost(0, kThrusterOverdriveBaseCost, false) == 420);
+    CHECK(effectiveUpgradeCost(0, kThrusterOverdriveBaseCost, true) == 357);
+    CHECK(effectiveUpgradeCost(0, kFuelScoopBaseCost, true) == 306);
+    CHECK(effectiveUpgradeCost(0, kExtractorRigBaseCost, true) == 289);
+    CHECK(effectiveUpgradeCost(2, kFuelUpgradeBaseCost, false) == 3600);
+    CHECK(effectiveUpgradeCost(2, kFuelUpgradeBaseCost, true) == 3060);
+    CHECK(effectiveUpgradeCost(ShipUpgrades::kMaxLevel, kThrusterOverdriveBaseCost, true) == -1);
+    CHECK(effectiveUpgradeCost(-1, kThrusterOverdriveBaseCost, true) == -1);
+
+    // 4. Backwards-compatible 3-field, 5-field, and 8-field upgrade persistence.
+    const std::filesystem::path dir = testDirectory("contracts") / "upgrades_compat";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const PlanetKey hub = kEarthPlanetKey;
+
+    // 3-field legacy file
+    {
+        const std::string p3 = utf8Path(dir / "p3.txt");
+        std::ofstream out(fsPath(p3));
+        out << "relays-of-dawn progress 1\n"
+            << "universe 77\n"
+            << "upgrades 2 3 1\n";
+        out.close();
+        Progress p;
+        p.useFile(p3);
+        p.follow(77, hub);
+        const ShipUpgrades& loaded = p.here().upgrades;
+        CHECK(loaded.fuelEfficiency == 2);
+        CHECK(loaded.cargoCapacity == 3);
+        CHECK(loaded.scannerSpeed == 1);
+        CHECK(loaded.hyperdriveRange == 0);
+        CHECK(loaded.probeStrength == 0);
+        CHECK(loaded.thrusterOverdrive == 0);
+        CHECK(loaded.fuelScoop == 0);
+        CHECK(loaded.extractorRig == 0);
+    }
+
+    // 5-field legacy file
+    {
+        const std::string p5 = utf8Path(dir / "p5.txt");
+        std::ofstream out(fsPath(p5));
+        out << "relays-of-dawn progress 1\n"
+            << "universe 88\n"
+            << "upgrades 1 2 3 4 5\n";
+        out.close();
+        Progress p;
+        p.useFile(p5);
+        p.follow(88, hub);
+        const ShipUpgrades& loaded = p.here().upgrades;
+        CHECK(loaded.fuelEfficiency == 1);
+        CHECK(loaded.cargoCapacity == 2);
+        CHECK(loaded.scannerSpeed == 3);
+        CHECK(loaded.hyperdriveRange == 4);
+        CHECK(loaded.probeStrength == 5);
+        CHECK(loaded.thrusterOverdrive == 0);
+        CHECK(loaded.fuelScoop == 0);
+        CHECK(loaded.extractorRig == 0);
+    }
+
+    // 8-field round-trip save & load
+    {
+        const std::string p8 = utf8Path(dir / "p8.txt");
+        {
+            Progress p;
+            p.useFile(p8);
+            p.follow(99, hub);
+            p.here().upgrades = {1, 2, 3, 4, 5, 3, 4, 2};
+            p.touch();
+            std::string err;
+            CHECK(p.save(err, 2000));
+        }
+        {
+            Progress p;
+            p.useFile(p8);
+            p.follow(99, hub);
+            const ShipUpgrades& loaded = p.here().upgrades;
+            CHECK(loaded.fuelEfficiency == 1);
+            CHECK(loaded.cargoCapacity == 2);
+            CHECK(loaded.scannerSpeed == 3);
+            CHECK(loaded.hyperdriveRange == 4);
+            CHECK(loaded.probeStrength == 5);
+            CHECK(loaded.thrusterOverdrive == 3);
+            CHECK(loaded.fuelScoop == 4);
+            CHECK(loaded.extractorRig == 2);
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
 }  // namespace
 
 int main() {
     testContractsAndEconomy();
     testOrbitalWormholes();
     testCityOrbitalWormholes();
+    testAdvancedShipSystems();
     if (failures == 0) std::printf("OK\n");
     return failures == 0 ? 0 : 1;
 }

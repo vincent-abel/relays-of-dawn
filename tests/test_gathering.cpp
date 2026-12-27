@@ -32,6 +32,8 @@ public:
     WorldLedger ledger;
     uint64_t now = 1000;
     Hold held = newHold();
+    double maxMat = play::kMaterialsHeld;
+    double extMult = 1.0;
     bool coresProbed = false, mineralsProbed = false;
     std::vector<std::string> notices;
     int changes = 0;
@@ -46,6 +48,8 @@ public:
     NodeNotes& notes() override { return kept; }
     Hold& hold() override { return held; }
     void holdChanged() override { ++changes; }
+    double maxMaterials() const override { return maxMat; }
+    double extractorMultiplier() const override { return extMult; }
     std::string keyName(Action) const override { return "E"; }
     void notify(const std::string& text) override { notices.push_back(text); }
     void sound(Sound) override {}
@@ -240,6 +244,30 @@ int main() {
     at.pilotKm = by.atKm() * -1.2;
     g.update(0.1, at);
     CHECK(shown().empty());
+
+    // Extractor Rig: boosted mining speed, deposit yield, and boosted gather toast.
+    {
+        game.held.materials = 0.0;
+        game.maxMat = 350.0;
+        game.extMult = 1.54;  // Lv 3 Extractor Rig (+54%)
+        game.now += play::kReturnSeconds * 2;
+        at.now = game.now;
+        g.update(0.1, at);
+        const int rigOre = find(g, false);
+        CHECK(rigOre >= 0);
+        if (rigOre >= 0) {
+            standBy(at, g.nodes()[size_t(rigOre)], 1.0);
+            at.holding = true;
+            CHECK(g.interact(at) && g.mining());
+            int ticks = 0;
+            for (; ticks < 400 && !g.nodes()[size_t(rigOre)].gone; ++ticks) g.update(0.1, at);
+            CHECK(g.nodes()[size_t(rigOre)].gone);
+            CHECK(ticks < 360);  // faster than base 500 ticks
+            CHECK(std::fabs(game.held.materials - play::kDeposit * 1.54) < 1e-4);
+            CHECK(game.lastTold("Deposit extracted (+77 mat, 154% rig yield)"));
+            at.holding = false;
+        }
+    }
 
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
