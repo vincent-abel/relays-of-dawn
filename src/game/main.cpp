@@ -33,6 +33,7 @@ void usage() {
         "  --no-taa            no temporal antialiasing (the far city and its edges shimmer more as the view moves)\n"
         "  --aa N              antialiasing samples per pixel: 1 (off), 2, 4 or 8 (default: the settings, 4)\n"
         "  --ship DESIGN       the ship's design for this run, modern, classic or runic (default: the settings, modern)\n"
+        "  --livery NAME       the ship's hull livery for this run: default, dawn_gold, obsidian, cobalt, crimson, emerald\n"
         "  --cockpit           start in the cockpit view instead of the chase view\n"
         "  --look YAW,PITCH    for scripted checks: turn the view YAW degrees to the left and PITCH degrees up\n"
         "  --scene NAME        start at: far, disk, system, star, orbit, surface, tour, city, gate, gatetour,\n"
@@ -199,6 +200,13 @@ int main(int argc, char** argv) {
             wx::ShipDesign design;
             if (!wx::parseShipDesign(opt.ship, design)) {
                 std::fprintf(stderr, "unknown ship design '%s' (expected modern, classic or runic)\n", opt.ship.c_str());
+                return 2;
+            }
+        } else if (a == "--livery") {
+            opt.livery = value();
+            wx::ShipLivery livery;
+            if (!wx::parseShipLivery(opt.livery, livery)) {
+                std::fprintf(stderr, "unknown ship livery '%s' (expected default, dawn_gold, obsidian, cobalt, crimson or emerald)\n", opt.livery.c_str());
                 return 2;
             }
         }

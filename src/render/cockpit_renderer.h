@@ -42,6 +42,7 @@ struct CockpitInstruments {
     bool ground = false;              // the horizon is that of a world below
     double heading = 0;               // radians from north towards east
     bool gearDown = false, landed = false, warning = false;
+    ShipLivery livery = ShipLivery::Default;   // tints MFD accent bars, active tabs, and dials
     double time = 0;                  // seconds, for what blinks and for the graphs of the last moments
 };
 

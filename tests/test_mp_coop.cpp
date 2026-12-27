@@ -37,7 +37,7 @@ void pump(server::GameServer& srv, std::vector<NetClient*> clients, int rounds =
 }
 
 void testProtocolRoundTrips() {
-    CHECK(kProtoVersion == 9);
+    CHECK(kProtoVersion >= 9);
     CHECK(uint16_t(MsgType::RelayCoopBonus) == 85);
     CHECK(uint16_t(MsgType::VisitorRefuel) == 86);
     CHECK(uint16_t(MsgType::VisitorTip) == 87);

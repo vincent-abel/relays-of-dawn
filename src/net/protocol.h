@@ -23,7 +23,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 8: shared planet/outpost commodity markets, with live trade updates across peers.
 // Version 9: Explorer Rank sync, Co-op Waypoint Beacons, Online Players Roster,
 // co-op relay reignition bonuses, and visitor-open outpost landing pads.
-constexpr uint16_t kProtoVersion = 9;
+// Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
+constexpr uint16_t kProtoVersion = 10;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;

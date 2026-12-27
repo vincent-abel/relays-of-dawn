@@ -1053,9 +1053,17 @@ void CockpitRenderer::drawInstruments(TextRenderer& t, const CockpitInstruments&
     const bool blink = std::fmod(d.time, 1.0) < 0.6;
 
     auto rgba = [](float r, float g, float b, float a = 1.0f) { return Rgba{r, g, b, a}; };
-    const Rgba cyan = rgba(0.50f, 0.92f, 1.0f), bright = rgba(0.82f, 0.97f, 1.0f), dim = rgba(0.36f, 0.66f, 0.78f, 0.75f), faint = rgba(0.40f, 0.75f, 0.90f, 0.22f),
-               label = rgba(0.60f, 0.80f, 0.90f, 0.85f), amber = rgba(1.0f, 0.72f, 0.25f), green = rgba(0.40f, 1.0f, 0.55f), red = rgba(1.0f, 0.32f, 0.24f),
-               ink = rgba(0.01f, 0.03f, 0.05f), track = rgba(0.30f, 0.55f, 0.68f, 0.28f);
+    const LiveryInfo& liv = liveryInfo(d.livery);
+    const float ar = liv.hudAccentRgb[0], ag = liv.hudAccentRgb[1], ab = liv.hudAccentRgb[2];
+    const bool customAccent = d.livery != ShipLivery::Default;
+    const Rgba cyan = customAccent ? rgba(ar, ag, ab) : rgba(0.50f, 0.92f, 1.0f),
+               bright = customAccent ? rgba(0.60f + 0.40f * ar, 0.60f + 0.40f * ag, 0.60f + 0.40f * ab) : rgba(0.82f, 0.97f, 1.0f),
+               dim = customAccent ? rgba(ar * 0.72f, ag * 0.72f, ab * 0.72f, 0.75f) : rgba(0.36f, 0.66f, 0.78f, 0.75f),
+               faint = customAccent ? rgba(ar * 0.80f, ag * 0.80f, ab * 0.80f, 0.22f) : rgba(0.40f, 0.75f, 0.90f, 0.22f),
+               label = customAccent ? rgba(0.30f + 0.60f * ar, 0.30f + 0.60f * ag, 0.30f + 0.60f * ab, 0.85f) : rgba(0.60f, 0.80f, 0.90f, 0.85f),
+               amber = rgba(1.0f, 0.72f, 0.25f), green = rgba(0.40f, 1.0f, 0.55f), red = rgba(1.0f, 0.32f, 0.24f),
+               ink = rgba(0.01f, 0.03f, 0.05f),
+               track = customAccent ? rgba(ar * 0.60f, ag * 0.60f, ab * 0.60f, 0.28f) : rgba(0.30f, 0.55f, 0.68f, 0.28f);
     const TextStyle small{FontFace::SemiBold, 17.0f, 1.5f, 0.0f}, medium{FontFace::SemiBold, 22.0f, 1.0f, 0.0f}, body{FontFace::Medium, 20.0f, 0.5f, 0.0f},
         big{FontFace::SemiBold, 44.0f, 0.0f, 0.0f};
     auto with = [](Rgba c, float a) { return Rgba{c.r, c.g, c.b, c.a * a}; };

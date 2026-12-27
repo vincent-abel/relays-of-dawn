@@ -135,6 +135,8 @@ struct RemotePlayerState {
     Quat shipRot;
     // The design of the ship he chose (render/ship_design.h's ShipDesign), in which the others draw it.
     uint8_t shipDesign = 0;
+    // The hull livery he chose (world/livery.h's ShipLivery), synced live to peers (Protocol v10).
+    uint8_t shipLivery = 0;
     // How much longer than at rest each leg of that ship is, so that its feet stand on a slope as his do
     // (metres, in the order of the design's feet; negative: shorter). Sent to the half centimetre.
     float legM[kNetShipFeet] = {};
