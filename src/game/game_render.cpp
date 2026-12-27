@@ -516,6 +516,24 @@ void Game::render() {
     }
     cameraOffsetKm_ = cameraOffsetKm;
 
+    // Evaluate live solar eclipse occlusion against system moons (and planets when in space).
+    solarEclipse_ = 0.0f;
+    if (inSystem_ && system_.star.cls != StarClass::BlackHole) {
+        const dvec3 camKm = sysKm_ + cameraOffsetKm;
+        const bool onSurface = nearPlanet_ >= 0 && size_t(nearPlanet_) < system_.planets.size()
+                               && altitudeKm_ < system_.planets[size_t(nearPlanet_)].radiusKm * 0.15;
+        const int excludePlanet = onSurface ? nearPlanet_ : -1;
+        float eclipse = evaluateSystemSolarEclipse(system_, systemMoons_, camKm * 1000.0, clock_.now(), excludePlanet);
+        if (onSurface && eclipse > 0.0f) {
+            const Planet& p = system_.planets[size_t(nearPlanet_)];
+            const dvec3 up = normalize(camKm - p.posKm);
+            const dvec3 sunDir = normalize(-p.posKm);
+            eclipse *= float(smoothstep(-0.04, 0.02, dot(up, sunDir)));
+        }
+        solarEclipse_ = eclipse;
+    }
+    const float eclipseDim = 1.0f - 0.72f * solarEclipse_;
+
     shadowTex_ = 0;
     GLuint scene = hdrColor_;
     const bool parkedInSight = onFoot_ && shipIsHere();
@@ -540,7 +558,7 @@ void Game::render() {
         // Lit by the star of the system; between the stars, by the glow of the galaxy's centre.
         float rgb[3] = {1.0f, 0.93f, 0.85f};
         if (inSystem_) temperatureToRgb(system_.star.temp, rgb);
-        const double light = inSystem_ ? 1.0 : 0.45;
+        const double light = inSystem_ ? double(eclipseDim) : 0.45;
         for (int i = 0; i < 3; ++i) ship.sunColor[i] = float(light * (0.5 + 0.5 * rgb[i]));
         ship.sunDir = inSystem_ ? normalize(-sysKm_) : normalize(length(gal_) > 1.0 ? -gal_ : dvec3(0.3, 1.0, 0.2));
         // A parked ship's engines are out, unless it is flying in by itself.
@@ -615,9 +633,10 @@ void Game::render() {
                 sv.sunDir = normalize(-p.posKm);
                 float rgb[3];
                 temperatureToRgb(system_.star.temp, rgb);
-                for (int i = 0; i < 3; ++i) sv.sunColor[i] = 0.6f + 0.4f * rgb[i];
+                for (int i = 0; i < 3; ++i) sv.sunColor[i] = (0.6f + 0.4f * rgb[i]) * eclipseDim;
                 // The colour of the air lights the shadows; none without an atmosphere.
                 airHazeColor(p.type, p.atmosphere, dot(f.up, sv.sunDir), sv.skyColor);
+                for (int i = 0; i < 3; ++i) sv.skyColor[i] *= eclipseDim;
                 // Its streets in a light haze near by; from the sky or far across the country no more than the land
                 // round it. Light enough that its far quarters keep their colours seen from its middle.
                 const CivilizationProfile civ = planetCivilization(sitePlanet_);
@@ -720,8 +739,9 @@ void Game::render() {
                 bv.sunDir = normalize(-p.posKm);
                 float rgb[3];
                 temperatureToRgb(system_.star.temp, rgb);
-                for (int i = 0; i < 3; ++i) bv.sunColor[i] = 0.6f + 0.4f * rgb[i];
+                for (int i = 0; i < 3; ++i) bv.sunColor[i] = (0.6f + 0.4f * rgb[i]) * eclipseDim;
                 airHazeColor(p.type, p.atmosphere, dot(ap.frame.up, bv.sunDir), bv.skyColor);
+                for (int i = 0; i < 3; ++i) bv.skyColor[i] *= eclipseDim;
                 bv.time = time_;
                 bv.cityHeightTex = 0;
                 parcelViews.emplace_back(idx, bv);
@@ -768,8 +788,8 @@ void Game::render() {
                 frameSun(bv.sunDir, bv.east, bv.up, bv.north);
             } else if (resourceView) frameSun(resourceView->sunDir, resourceView->east, resourceView->up, resourceView->north);
             if ((siteView || townView || !parcelViews.empty() || resourceView) && nearPlanet_ >= 0 && system_.planets[size_t(nearPlanet_)].atmosphere) {
-                strength = 1.0;
-                night = 1.0 - smoothstep(-0.10, 0.15, sunSite.y);
+                strength = double(eclipseDim);
+                night = lerp(1.0 - smoothstep(-0.10, 0.15, sunSite.y), 1.0, double(solarEclipse_) * 0.72);
             }
             environment_->bind(sunSite, night, strength);
         }
@@ -866,6 +886,7 @@ void Game::render() {
             }
             planets_->setWaterLights(places ? nearPlanet_ : -1, std::move(lights));
             planets_->setWeatherAtmosphere(nearPlanet_, weatherAtm);
+            planets_->setSolarEclipse(solarEclipse_);
             planets_->draw(view);
         }
         if (places) drawSettlements(*places);
@@ -1002,7 +1023,7 @@ void Game::render() {
             rship.viewProj = steadyViewProj;
             float rgb[3] = {1.0f, 0.93f, 0.85f};
             temperatureToRgb(system_.star.temp, rgb);
-            for (int i = 0; i < 3; ++i) rship.sunColor[i] = float(0.5 + 0.5 * rgb[i]);
+            for (int i = 0; i < 3; ++i) rship.sunColor[i] = float((0.5 + 0.5 * rgb[i]) * double(eclipseDim));
             rship.sunDir = normalize(-rpSysKm);
             rship.thrust = rp.onFoot ? 0.0f : rp.thrust;
             rship.hyperspace = false;

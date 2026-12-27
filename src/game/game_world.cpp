@@ -6,6 +6,8 @@ namespace wx {
 void Game::enterSystem(const StarHit& hit) {
     WX_TRACE("enter-system");
     system_ = generateSystem(*galaxy_, hit.id, hit.star);
+    systemMoons_ = generateSystemMoons(system_);
+    solarEclipse_ = 0.0f;
     sysKm_ = (gal_ - system_.starPos) * kLyKm;
     inSystem_ = true;
     {
@@ -180,6 +182,8 @@ void Game::leaveSystem() {
     settleParked(nullptr);      // where the ship stands on its planet is fixed before the system is left
     gal_ = system_.starPos + sysKm_ / kLyKm;
     inSystem_ = false;
+    systemMoons_.clear();
+    solarEclipse_ = 0.0f;
     carrier_.forget();
     nearPlanet_ = -1;
     planets_->setSystem(nullptr);

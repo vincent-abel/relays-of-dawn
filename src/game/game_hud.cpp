@@ -1074,6 +1074,26 @@ void Game::drawHud() {
         ui.progress({scoopBox.x + spad, sy + ui.lineHeight(Type::Label) + ui.px(6), scoopBox.w - 2 * spad, ui.px(5)},
                     float(clampd(solarScoopProximity_, 0.0, 1.0)), Tone::Warn);
     }
+    if (inSystem_ && solarEclipse_ > 0.15f && !contractUi_ && !showHelp_) {
+        const float ew = ui.px(272), eh = ui.px(44);
+        const bool scoopShown = refuel_ == Refuel::SolarScoop && solarScoopRate_ > 0.0;
+        const float ey = std::round(H * 0.215f + (scoopShown ? ui.px(54) : 0.0f));
+        const ui::Rect eclipseBox{std::round(cx - ew * 0.5f), ey, ew, eh};
+        ui.panel(eclipseBox, 0.72f);
+        const Rgba violetBorder{0.64f, 0.36f, 0.94f, 0.88f};
+        t.boxOutline(eclipseBox.x, eclipseBox.y, eclipseBox.w, eclipseBox.h, {ui.px(4), 0.0f}, ui.px(1.5f), violetBorder);
+        const float epad = ui.px(12);
+        const float ty = eclipseBox.y + ui.px(7);
+        const float frac = float(clampd(double(solarEclipse_), 0.0, 1.0));
+        const int pct = int(std::lround(frac * 100.0f));
+        const Rgba goldViolet{0.97f, 0.78f, 0.42f, 1.0f};
+        ui.text(eclipseBox.x + epad, ty, fmt("SOLAR ECLIPSE - %d%%", pct), Type::Label, goldViolet);
+        const float by = ty + ui.lineHeight(Type::Label) + ui.px(6);
+        const float bw = eclipseBox.w - 2 * epad;
+        const float bh = ui.px(5);
+        t.rect(eclipseBox.x + epad, by, bw, bh, {0.16f, 0.09f, 0.28f, 0.88f});
+        t.rect(eclipseBox.x + epad, by, bw * frac, bh, {0.78f, 0.46f, 0.98f, 0.96f});
+    }
     drawQuestCompletionBanner();
     drawReputationBanner();
 

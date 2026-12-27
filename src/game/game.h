@@ -39,6 +39,7 @@
 #include "galaxy/path_stars.h"
 #include "galaxy/real_stars.h"
 #include "galaxy/route_planner.h"
+#include "galaxy/orbits.h"
 #include "galaxy/spin.h"
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
@@ -719,6 +720,8 @@ private:
     double exposureGain_ = 1.0;
     bool inSystem_ = false;
     StarSystem system_;
+    std::vector<MoonBody> systemMoons_;
+    float solarEclipse_ = 0.0f;            // 0..1 live solar eclipse occlusion at the camera
     dvec3 sysKm_;                       // position relative to the current star, km (authoritative in a system)
     int nearPlanet_ = -1;
     double altitudeKm_ = 1e30;
