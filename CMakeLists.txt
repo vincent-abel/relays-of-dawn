@@ -32,6 +32,7 @@ add_library(wx_core STATIC
   src/galaxy/universe.cpp
   src/galaxy/system.cpp
   src/galaxy/spin.cpp
+  src/galaxy/orbits.cpp
   src/game/world_clock.cpp
   src/game/planet_carry.cpp
   src/game/wading.cpp
@@ -383,6 +384,9 @@ add_test(NAME route_planner COMMAND test_route_planner)
 add_executable(test_spin tests/test_spin.cpp)
 target_link_libraries(test_spin PRIVATE wx_core)
 add_test(NAME spin COMMAND test_spin)
+add_executable(test_orbits tests/test_orbits.cpp)
+target_link_libraries(test_orbits PRIVATE wx_core)
+add_test(NAME orbits COMMAND test_orbits)
 add_executable(test_world_clock tests/test_world_clock.cpp)
 target_link_libraries(test_world_clock PRIVATE wx_core)
 add_test(NAME world_clock COMMAND test_world_clock)

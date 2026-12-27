@@ -1292,6 +1292,79 @@ void main() {
     }
 })";
 
+// Ray-cast PBR moon sphere: crisp silhouette, procedural lunar maria/crater relief, realistic
+// sunlit phases/crescents, and exact reversed-Z depth so moons occlude stars during eclipses
+// and are occluded by planetary terrain.
+const char* kMoonFs = R"(#version 450 core
+in vec2 vNdc;
+uniform vec3 uRight, uUp, uFwd;
+uniform vec2 uTan;
+uniform vec3 uCam;         // camera relative to moon centre, in moon radii
+uniform float uNearRadii;  // near plane, in moon radii
+uniform float uPixel;      // radians across one pixel
+uniform vec3 uSunDir;      // unit vector from moon toward the star
+uniform vec3 uSunColor;    // star light tint
+uniform vec3 uAlbedo;      // moon base albedo
+uniform vec3 uSeed;        // deterministic per-moon noise offset
+uniform vec3 uSkyVeil;     // daytime atmospheric in-scattering in front of the moon
+uniform sampler3D uNoise;
+out vec4 oCol;
+float moonCells(vec3 p, float freq, float grain, vec3 seed) {
+    return textureLod(uNoise, p * freq + seed, log2(max(grain * freq * 64.0, 1.0))).r;
+}
+void main() {
+    vec3 dir = normalize(uRight * (vNdc.x * uTan.x) + uUp * (vNdc.y * uTan.y) + uFwd);
+    float along = -dot(uCam, dir);
+    float miss = length(cross(uCam, dir));
+    float pixel = uPixel * max(along, 0.0);
+    float cover = along > 0.0 ? clamp((1.0 - miss) / max(pixel, 1e-6) + 0.5, 0.0, 1.0) : 0.0;
+    if (cover <= 0.0) discard;
+
+    float t = along - sqrt(max(1.0 - miss * miss, 0.0));
+    vec3 p = normalize(uCam + dir * t);
+    float mu = max(dot(p, -dir), 0.0);
+    float grain = uPixel * t / max(mu, 0.08);
+
+    // Multi-scale lunar maria, highlands, and crater rims.
+    float maria = moonCells(p, 1.4, grain, uSeed);
+    float highlands = moonCells(p, 4.2, grain, uSeed * 1.7 + vec3(0.23, 0.41, 0.17));
+    float craters = moonCells(p, 13.5, grain, uSeed * 2.9 + vec3(0.61, 0.13, 0.47));
+    float fine = moonCells(p, 42.0, grain, uSeed * 4.3 + vec3(0.11, 0.77, 0.31));
+
+    // Perturb surface normal subtly for sunlit crater relief near the terminator.
+    vec3 refAxis = abs(p.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 t1 = normalize(cross(refAxis, p));
+    vec3 t2 = cross(p, t1);
+    float eps = max(grain * 1.5, 0.008);
+    float h0 = craters * 0.65 + fine * 0.35;
+    float hx = moonCells(normalize(p + t1 * eps), 13.5, grain, uSeed * 2.9 + vec3(0.61, 0.13, 0.47)) * 0.65
+             + moonCells(normalize(p + t1 * eps), 42.0, grain, uSeed * 4.3 + vec3(0.11, 0.77, 0.31)) * 0.35;
+    float hy = moonCells(normalize(p + t2 * eps), 13.5, grain, uSeed * 2.9 + vec3(0.61, 0.13, 0.47)) * 0.65
+             + moonCells(normalize(p + t2 * eps), 42.0, grain, uSeed * 4.3 + vec3(0.11, 0.77, 0.31)) * 0.35;
+    float bumpFade = 1.0 - smoothstep(0.04, 0.25, grain);
+    vec3 n = normalize(p - (t1 * (hx - h0) + t2 * (hy - h0)) * (2.4 * bumpFade));
+
+    // Surface reflectance: darker basaltic maria basins, brighter cratered highlands.
+    float mariaMask = smoothstep(0.38, 0.64, maria);
+    vec3 surfCol = uAlbedo * mix(0.62, 1.18, mariaMask) * (0.84 + 0.32 * highlands) * (0.90 + 0.20 * craters);
+
+    // Lommel-Seeliger / dusty regolith shading for realistic lunar crescents & full-moon brightness.
+    float ndl = max(dot(n, uSunDir), 0.0);
+    float mu0 = max(dot(p, uSunDir), 0.0);
+    float lommel = ndl / max(mu0 + mu, 0.20);
+    float term = smoothstep(-0.045, 0.055, dot(p, uSunDir));
+    float lit = mix(ndl, lommel * 1.12, 0.55) * term;
+
+    // Subtle earthshine / ambient on the unlit limb; atmospheric sky veil when seen in daylight,
+    // suppressed right over the solar disk so eclipses silhouette cleanly against the star.
+    vec3 col = surfCol * (uSunColor * (lit * 1.45) + vec3(0.014, 0.017, 0.024));
+    float sunAlign = smoothstep(0.996, 0.9995, dot(dir, uSunDir));
+    col += uSkyVeil * (1.0 - sunAlign);
+
+    gl_FragDepth = uNearRadii / max(t * dot(dir, uFwd), uNearRadii);
+    oCol = vec4(col, cover);
+})";
+
 const char* kDotVs = R"(#version 450 core
 uniform mat4 uViewProj;
 uniform vec3 uPos;
@@ -1565,6 +1638,7 @@ PlanetRenderer::PlanetRenderer(JobSystem& jobs) : jobs_(jobs) {
     skyProgram_ = makeProgram("sky", kSkyVs, skyFs.c_str());
     auroraProgram_ = makeProgram("aurora", kSkyVs, kAuroraFs);
     starProgram_ = makeProgram("star", kSkyVs, kStarFs);
+    moonProgram_ = makeProgram("moon", kSkyVs, kMoonFs);
     dotProgram_ = makeProgram("dot", kDotVs, kDotFs);
     ringProgram_ = makeProgram("ring", kRingVs, kRingFs);
     ringDotProgram_ = makeProgram("ring dot", kRingDotVs, kRingDotFs);
@@ -1626,6 +1700,7 @@ PlanetRenderer::~PlanetRenderer() {
     glDeleteProgram(skyProgram_);
     glDeleteProgram(auroraProgram_);
     glDeleteProgram(starProgram_);
+    glDeleteProgram(moonProgram_);
     glDeleteProgram(dotProgram_);
     glDeleteProgram(ringProgram_);
     glDeleteProgram(ringDotProgram_);
@@ -1667,12 +1742,15 @@ void PlanetRenderer::setSystem(const StarSystem* system) {
     clearChunks();
     ++generation_;   // results of jobs still running for the old system are ignored
     terrains_.clear();
+    moons_.clear();
     clearRingTextures();
     weatherPlanet_ = -1;
     weatherAtmosphere_ = {};
+    solarEclipse_ = 0.0f;
     hasSystem_ = system != nullptr;
     if (!system) return;
     system_ = *system;
+    moons_ = generateSystemMoons(system_);
     for (const Planet& p : system_.planets) {
         terrains_.push_back(std::make_shared<Terrain>(p));
         // Its rivers, settlements and vista take up to a second the first time they are asked for: worked out
@@ -1714,6 +1792,10 @@ void PlanetRenderer::setWaterLights(int planet, WaterLights lights) {
 void PlanetRenderer::setWeatherAtmosphere(int planet, const WeatherAtmosphereParams& weather) {
     weatherPlanet_ = planet;
     weatherAtmosphere_ = weather;
+}
+
+void PlanetRenderer::setSolarEclipse(float eclipse) {
+    solarEclipse_ = float(clampd(double(eclipse), 0.0, 1.0));
 }
 
 const Terrain* PlanetRenderer::terrain(int planet) const {
@@ -1996,11 +2078,15 @@ void PlanetRenderer::drawPlanet(int index, const FrameView& systemView) {
     const dvec3 sunDir = unspin.rotate(normalize(-planet.posKm));
     float sunRgb[3];
     temperatureToRgb(system_.star.temp, sunRgb);
+    const float eclipseDim = 1.0f - 0.72f * solarEclipse_;
+    const float sunCol[3] = {(0.6f + 0.4f * sunRgb[0]) * eclipseDim,
+                             (0.6f + 0.4f * sunRgb[1]) * eclipseDim,
+                             (0.6f + 0.4f * sunRgb[2]) * eclipseDim};
     auto setAtmosphere = [&](GLuint prog) {
         setVec3(prog, "uPlanetUp", up);
         setVec3(prog, "uSunDir", sunDir);
-        glUniform3f(glGetUniformLocation(prog, "uAtmColor"), atm.color[0], atm.color[1], atm.color[2]);
-        glUniform3f(glGetUniformLocation(prog, "uSunTint"), 0.6f + 0.4f * sunRgb[0], 0.6f + 0.4f * sunRgb[1], 0.6f + 0.4f * sunRgb[2]);
+        glUniform3f(glGetUniformLocation(prog, "uAtmColor"), atm.color[0] * eclipseDim, atm.color[1] * eclipseDim, atm.color[2] * eclipseDim);
+        glUniform3f(glGetUniformLocation(prog, "uSunTint"), sunCol[0], sunCol[1], sunCol[2]);
         setFloat(prog, "uCamR", camR);
         setFloat(prog, "uCAtm", (camR - atmR) * (camR + atmR));
         setFloat(prog, "uCGround", std::max((camR - ground) * (camR + ground), 1e-6));
@@ -2023,7 +2109,7 @@ void PlanetRenderer::drawPlanet(int index, const FrameView& systemView) {
         glBindTexture(GL_TEXTURE_3D, noise_);
         setInt(skyProgram_, "uNoise", 0);
         glUniform3f(glGetUniformLocation(skyProgram_, "uSeed"), seed[0], seed[1], seed[2]);
-        glUniform3f(glGetUniformLocation(skyProgram_, "uSunColor"), 0.6f + 0.4f * sunRgb[0], 0.6f + 0.4f * sunRgb[1], 0.6f + 0.4f * sunRgb[2]);
+        glUniform3f(glGetUniformLocation(skyProgram_, "uSunColor"), sunCol[0], sunCol[1], sunCol[2]);
         setFloat(skyProgram_, "uTime", view.time);
         setFloat(skyProgram_, "uClouds", clouds);
         setVec3(skyProgram_, "uRight", view.basis.right);
@@ -2075,9 +2161,24 @@ void PlanetRenderer::drawPlanet(int index, const FrameView& systemView) {
     glUniform3f(glGetUniformLocation(terrainProgram_, "uWeatherFogTint"), weatherAtmosphere_.fogTintRgb[0], weatherAtmosphere_.fogTintRgb[1],
                 weatherAtmosphere_.fogTintRgb[2]);
     setFloat(terrainProgram_, "uWeatherHaze", activeWeather ? double(weatherAtmosphere_.hazeStrength) : 0.0);
-    // Night moonlight direction: pick the brightest companion planet above the horizon, else opposite the sun.
+    // Night moonlight direction: prefer this planet's orbiting moons above the horizon, then companion planets.
     dvec3 moonDir = -sunDir;
     double bestMoonScore = 0.0;
+    for (const MoonBody& m : moons_) {
+        if (m.parentPlanetIndex != index) continue;
+        const dvec3 moonPosKm = evaluateMoonPositionKm(m, planet, clock_);
+        const dvec3 relM = moonPosKm - planet.posKm;
+        const double dM = length(relM);
+        if (dM < 1.0) continue;
+        const dvec3 dirM = unspin.rotate(relM / dM);
+        const double elev = dot(dirM, up);
+        if (elev <= 0.02) continue;
+        const double score = ((m.radiusM * 0.001) / dM) * 4.0 * (0.4 + 0.6 * std::max(dot(dirM, view.basis.fwd), 0.0));
+        if (score > bestMoonScore) {
+            bestMoonScore = score;
+            moonDir = dirM;
+        }
+    }
     for (size_t j = 0; j < system_.planets.size(); ++j) {
         if (int(j) == index) continue;
         const dvec3 relP = system_.planets[j].posKm - planet.posKm;
@@ -2093,7 +2194,7 @@ void PlanetRenderer::drawPlanet(int index, const FrameView& systemView) {
         }
     }
     setVec3(terrainProgram_, "uMoonDir", moonDir);
-    glUniform3f(glGetUniformLocation(terrainProgram_, "uSunColor"), 0.6f + 0.4f * sunRgb[0], 0.6f + 0.4f * sunRgb[1], 0.6f + 0.4f * sunRgb[2]);
+    glUniform3f(glGetUniformLocation(terrainProgram_, "uSunColor"), sunCol[0], sunCol[1], sunCol[2]);
     setFloat(terrainProgram_, "uEmissive", planet.type == PlanetType::Lava ? 1.0 : 0.0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_3D, noise_);
@@ -2491,6 +2592,96 @@ void PlanetRenderer::drawRings(int index, const FrameView& view) {
     glDisable(GL_BLEND);
 }
 
+void PlanetRenderer::drawMoons(const FrameView& view) {
+    if (moons_.empty()) return;
+    float sunRgb[3];
+    temperatureToRgb(system_.star.temp, sunRgb);
+    const float sunCol[3] = {0.6f + 0.4f * sunRgb[0], 0.6f + 0.4f * sunRgb[1], 0.6f + 0.4f * sunRgb[2]};
+    const float eclipseDim = 1.0f - 0.72f * solarEclipse_;
+
+    // Compute subtle daytime sky veil if the camera is inside a planet's atmosphere.
+    float skyVeil[3] = {0.0f, 0.0f, 0.0f};
+    for (const Planet& p : system_.planets) {
+        if (!p.atmosphere) continue;
+        const dvec3 relCam = view.camKm - p.posKm;
+        const double camR = length(relCam);
+        const double shell = p.radiusKm * 0.014;
+        const double alt = std::max(camR - p.radiusKm, 0.0);
+        if (alt < shell * 1.8) {
+            const Atmosphere atm = atmosphereOf(p);
+            const dvec3 up = relCam / std::max(camR, 1e-6);
+            const double sunUp = dot(up, normalize(-p.posKm));
+            const double day = smoothstep(-0.10, 0.35, sunUp);
+            const double inAir = 1.0 - smoothstep(shell * 0.3, shell * 1.8, alt);
+            const double w = day * inAir * double(atm.strength) * 0.42 * double(eclipseDim);
+            skyVeil[0] = float(atm.color[0] * w);
+            skyVeil[1] = float(atm.color[1] * w);
+            skyVeil[2] = float(atm.color[2] * w);
+            break;
+        }
+    }
+
+    struct MoonDraw {
+        const MoonBody* moon;
+        dvec3 posKm;
+        double distKm;
+        double radiusKm;
+    };
+    std::vector<MoonDraw> list;
+    list.reserve(moons_.size());
+    for (const MoonBody& m : moons_) {
+        if (m.parentPlanetIndex < 0 || size_t(m.parentPlanetIndex) >= system_.planets.size()) continue;
+        const Planet& parent = system_.planets[size_t(m.parentPlanetIndex)];
+        const dvec3 posKm = evaluateMoonPositionKm(m, parent, clock_);
+        const double distKm = length(posKm - view.camKm);
+        const double radiusKm = m.radiusM * 0.001;
+        if (distKm <= radiusKm * 1.001) continue;
+        const double pixels = radiusKm / distKm * view.pixelsPerRadian;
+        if (pixels < 0.8) continue;
+        list.push_back({&m, posKm, distKm, radiusKm});
+    }
+    if (list.empty()) return;
+
+    // Far to near so closer moons blend cleanly over farther ones.
+    std::sort(list.begin(), list.end(), [](const MoonDraw& a, const MoonDraw& b) { return a.distKm > b.distKm; });
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_GREATER);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(moonProgram_);
+    setVec3(moonProgram_, "uRight", view.basis.right);
+    setVec3(moonProgram_, "uUp", view.basis.up);
+    setVec3(moonProgram_, "uFwd", view.basis.fwd);
+    glUniform2f(glGetUniformLocation(moonProgram_, "uTan"), float(view.tanHalfFovY * view.aspect), float(view.tanHalfFovY));
+    setFloat(moonProgram_, "uPixel", 1.0 / view.pixelsPerRadian);
+    glUniform3f(glGetUniformLocation(moonProgram_, "uSunColor"), sunCol[0], sunCol[1], sunCol[2]);
+    glUniform3f(glGetUniformLocation(moonProgram_, "uSkyVeil"), skyVeil[0], skyVeil[1], skyVeil[2]);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_3D, noise_);
+    setInt(moonProgram_, "uNoise", 0);
+    glBindVertexArray(emptyVao_);
+
+    for (const MoonDraw& item : list) {
+        const MoonBody& m = *item.moon;
+        const dvec3 camRelRadii = (view.camKm - item.posKm) / item.radiusKm;
+        const dvec3 sunDir = normalize(-item.posKm);
+        Rng seedRng(m.seed);
+        const float seed[3] = {float(seedRng.uniform()), float(seedRng.uniform()), float(seedRng.uniform())};
+        setVec3(moonProgram_, "uCam", camRelRadii);
+        setFloat(moonProgram_, "uNearRadii", double(view.viewProj.m[14]) / item.radiusKm);
+        setVec3(moonProgram_, "uSunDir", sunDir);
+        glUniform3f(glGetUniformLocation(moonProgram_, "uAlbedo"), m.albedoRgb[0], m.albedoRgb[1], m.albedoRgb[2]);
+        glUniform3f(glGetUniformLocation(moonProgram_, "uSeed"), seed[0], seed[1], seed[2]);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+
+    glDisable(GL_BLEND);
+    glBindVertexArray(0);
+}
+
 void PlanetRenderer::drawStar(const FrameView& view) {
     if (system_.star.cls == StarClass::BlackHole) return;   // drawn by the lensing pass
     const double radius = system_.star.radius * kSolarRadiusKm;
@@ -2570,6 +2761,10 @@ void PlanetRenderer::draw(const FrameView& view) {
     {
         WX_TRACE("planet-bodies");
         for (int index : order) drawPlanet(index, view);
+    }
+    {
+        WX_TRACE("planet-moons");
+        drawMoons(view);
     }
     {
         WX_TRACE("planet-star");

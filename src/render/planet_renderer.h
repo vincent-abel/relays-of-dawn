@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/jobs.h"
+#include "galaxy/orbits.h"
 #include "galaxy/system.h"
 #include "planet/spun_terrain.h"
 #include "planet/terrain.h"
@@ -46,6 +47,8 @@ public:
     void setWaterLights(int planet, WaterLights lights);
     // Volumetric weather fog/haze coupling for the planet the camera is currently visiting (-1 for none).
     void setWeatherAtmosphere(int planet, const WeatherAtmosphereParams& weather);
+    // Live solar eclipse occlusion [0..1] for dimming sunlight and daytime sky smoothly.
+    void setSolarEclipse(float eclipse);
     bool idle() const;
     // Takes the chunks the workers have made and uploads them, without drawing: what keeps the ground
     // coming in while the picture waits (Game::holdForGround).
@@ -110,6 +113,7 @@ private:
     bool select(const ChunkKey& key, const Terrain& terrain, const dvec3& camRel, const FrameView& view,
                 double horizonAngle, std::vector<const Chunk*>& out);
     void drawPlanet(int index, const FrameView& view);
+    void drawMoons(const FrameView& view);
     void drawStar(const FrameView& view);
     void drawRings(int index, const FrameView& view);
     // A ringed planet seen as a point: the point with a tiny ring round it.
@@ -122,9 +126,11 @@ private:
     std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
     bool hasSystem_ = false;
     StarSystem system_;
+    std::vector<MoonBody> moons_;
     std::vector<std::shared_ptr<Terrain>> terrains_;
     std::vector<Quat> spins_;        // of each planet at clock_
     double clock_ = 0;
+    float solarEclipse_ = 0.0f;
     int lightsPlanet_ = -1;
     WaterLights waterLights_;
     int weatherPlanet_ = -1;
@@ -136,7 +142,7 @@ private:
         int planet = -1, face = 0;
         double u = 0, v = 0;     // on the face, -1 .. 1
     } nadir_;                    // the ground under the camera, of the planet being drawn
-    GLuint terrainProgram_ = 0, skyProgram_ = 0, auroraProgram_ = 0, starProgram_ = 0, dotProgram_ = 0, ringProgram_ = 0;
+    GLuint terrainProgram_ = 0, skyProgram_ = 0, auroraProgram_ = 0, starProgram_ = 0, moonProgram_ = 0, dotProgram_ = 0, ringProgram_ = 0;
     GLuint ringVao_ = 0, ringVbo_ = 0;
     GLuint plumeProgram_ = 0;     // the smoke of volcanoes
     GLuint ringDotProgram_ = 0, rockProgram_ = 0, rockVao_ = 0, rockVbo_ = 0;
