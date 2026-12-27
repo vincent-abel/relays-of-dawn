@@ -47,7 +47,8 @@ Game::JumpPlan Game::planJump() const {
     const bool inside = target_ && inSystem_ && (target_->kind == Target::Kind::Planet ||
                                                  (target_->kind == Target::Kind::Star && target_->star.id == system_.id));
     const bool galaxy = target_ && target_->kind == Target::Kind::Galaxy;
-    plan.fuel = jumpFuel(ly, inside) * fuelEfficiencyMultiplier(upgrades());
+    const double rankFuelMult = 1.0 - jumpFuelDiscount(explorerRank().index);
+    plan.fuel = jumpFuel(ly, inside) * fuelEfficiencyMultiplier(upgrades()) * rankFuelMult;
     if (plan.fuel <= hold().fuel) return plan;
     // Too far. As long as some star is within reach of the tank the pilot chooses another way; when
     // none is, the emergency coil takes the ship where it was going if that is near, or to the
@@ -140,7 +141,8 @@ float Game::drawHold(float x, float y) {
     };
     const float pad = ui.px(14), lh = ui.lineHeight(Type::Label), step = lh + ui.px(11);
     const bool hasContract = activeContract().has_value();
-    const float extraH = lh + ui.px(8) + (hasContract ? lh + ui.px(6) : 0.0f);
+    const float rankH = lh + ui.px(11);
+    const float extraH = lh + ui.px(8) + rankH + (hasContract ? lh + ui.px(6) : 0.0f);
     const ui::Rect box{x, y, ui.px(250), 2 * ui.px(9) + 3 * step - ui.px(4) + extraH};
     ui.panel(box, 0.55f);
     float at = box.y + ui.px(9);
@@ -152,9 +154,15 @@ float Game::drawHold(float x, float y) {
     }
     ui.text(box.x + pad, at + ui.px(2), "CREDITS", Type::Label, ui.tone(Tone::Dim));
     ui.text(box.x + box.w - pad, at + ui.px(2), fmt("%lld cr", static_cast<long long>(credits())), Type::Label, ui.tone(Tone::Accent), ui::Align::Right);
+    at += lh + ui.px(8);
+    const ExplorerRankInfo rank = explorerRank();
+    ui.text(box.x + pad, at, "RANK", Type::Label, ui.tone(Tone::Dim));
+    ui.text(box.x + box.w - pad, at, fmt("%s (%d XP)", rank.name, reputation().xp), Type::Label, ui.tone(Tone::Text), ui::Align::Right);
+    ui.progress({box.x + pad, at + lh + ui.px(2), box.w - 2 * pad, ui.px(3)}, rank.progress, Tone::Accent);
+    at += lh + ui.px(7);
     if (hasContract) {
         const Contract& c = *activeContract();
-        at += lh + ui.px(6);
+        at += ui.px(4);
         ui.text(box.x + pad, at, fmt("CONTRACT: %s", c.toName.c_str()), Type::Label, ui.tone(Tone::Text));
         ui.text(box.x + box.w - pad, at, fmt("+%lld", static_cast<long long>(c.reward)), Type::Label, ui.tone(Tone::Accent), ui::Align::Right);
     }
@@ -185,6 +193,49 @@ void Game::checkFindEarthCompletion() {
     questCompleteBannerTime_ = time_;
     if (synth_) synth_->trigger(Sound::GateOpen);
     notify(fmt("EARTH FOUND! Welcome home (+%lld credits)", static_cast<long long>(kFindEarthCreditBonus)));
+}
+
+void Game::applyReputationAward(const ReputationAward& award, const std::string& reason, bool showToast) {
+    if (award.creditBounty > 0) {
+        progress_.here().credits += award.creditBounty;
+    }
+    keepProgress();
+
+    if (award.rankedUp) {
+        const int contractPct = int(std::lround((contractPayoutMultiplier(award.newRank) - 1.0) * 100.0));
+        const int fuelPct = int(std::lround(jumpFuelDiscount(award.newRank) * 100.0));
+        const int probePct = int(std::lround((probeSignalBonus(award.newRank) - 1.0) * 100.0));
+        reputationBannerHeading_ = fmt("EXPLORER RANK UP  -  %s", award.newRankName);
+        reputationBannerSub_ = award.creditBounty > 0
+            ? fmt("%s (+%d XP, +%lld cr)  |  Perks: Contracts +%d%%  Fuel -%d%%  Probes +%d%%",
+                  reason.c_str(), award.xpDelta, static_cast<long long>(award.creditBounty),
+                  contractPct, fuelPct, probePct)
+            : fmt("%s (+%d XP)  |  Perks: Contracts +%d%%  Fuel -%d%%  Probes +%d%%",
+                  reason.c_str(), award.xpDelta, contractPct, fuelPct, probePct);
+        reputationBannerIsRankUp_ = true;
+        reputationBannerTime_ = time_;
+        if (synth_) synth_->trigger(Sound::GateOpen);
+        notify(fmt("RANK UP: %s! (+%d XP%s)", award.newRankName, award.xpDelta,
+                   award.creditBounty > 0 ? fmt(", +%lld cr", static_cast<long long>(award.creditBounty)).c_str() : ""));
+        return;
+    }
+
+    if (award.creditBounty > 0) {
+        reputationBannerHeading_ = "REIGNITE THE NETWORK  -  BOUNTY";
+        reputationBannerSub_ = fmt("%s  |  +%d XP   +%lld cr",
+                                   reason.c_str(), award.xpDelta, static_cast<long long>(award.creditBounty));
+        reputationBannerIsRankUp_ = false;
+        reputationBannerTime_ = time_;
+        if (synth_) synth_->trigger(Sound::Ping);
+        if (showToast) {
+            notify(fmt("%s: +%d XP, +%lld cr", reason.c_str(), award.xpDelta, static_cast<long long>(award.creditBounty)));
+        }
+        return;
+    }
+
+    if (showToast && award.xpDelta > 0) {
+        notify(fmt("%s (+%d XP)", reason.c_str(), award.xpDelta));
+    }
 }
 
 }  // namespace wx

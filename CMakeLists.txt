@@ -66,6 +66,7 @@ add_library(wx_core STATIC
   src/world/contracts.cpp
   src/world/trade.cpp
   src/world/quest.cpp
+  src/world/reputation.cpp
   src/world/probe_scan.cpp
   src/world/wormholes.cpp
   src/game/progress.cpp
@@ -434,6 +435,9 @@ add_test(NAME trade COMMAND test_trade)
 add_executable(test_quest tests/test_quest.cpp)
 target_link_libraries(test_quest PRIVATE wx_core)
 add_test(NAME quest COMMAND test_quest)
+add_executable(test_reputation tests/test_reputation.cpp)
+target_link_libraries(test_reputation PRIVATE wx_core)
+add_test(NAME reputation COMMAND test_reputation)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)

@@ -796,6 +796,7 @@ void Game::drawHud() {
         ui.notice(cx, H * 0.16f, message, tone, visible);
     }
     drawQuestCompletionBanner();
+    drawReputationBanner();
 
     // Info bubble under the cursor.
     const float bubbleX = float(cursorX_) + ui.px(20), bubbleY = float(cursorY_) + ui.px(20);
@@ -915,6 +916,31 @@ void Game::drawQuestCompletionBanner() {
     ui.panel(box, 0.78f * alpha);
     ui.text(cx, box.y + ui.px(16), heading, Type::Title, ui.tone(Tone::Accent, alpha), ui::Align::Centre);
     ui.text(cx, box.y + ui.px(16) + ui.lineHeight(Type::Title) + ui.px(8), sub, Type::Body, ui.tone(Tone::Text, alpha), ui::Align::Centre);
+}
+
+void Game::drawReputationBanner() {
+    const double duration = reputationBannerIsRankUp_ ? 7.0 : 5.5;
+    const double age = time_ - reputationBannerTime_;
+    if (age < 0.0 || age >= duration || reputationBannerHeading_.empty()) return;
+    const float alpha = noticeVisible(age, duration);
+    if (alpha <= 0.01f) return;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+    const float cx = std::round(float(fbW_) / 2.0f);
+    const float H = float(fbH_);
+    const float pad = ui.px(22);
+    const float maxW = std::max(ui.px(260), float(fbW_) - ui.px(60));
+    const std::string heading = ui.fit(reputationBannerHeading_, maxW - 2 * pad, Type::Title);
+    const std::string sub = ui.fit(reputationBannerSub_, maxW - 2 * pad, Type::Body);
+    const float w = std::round(std::max(ui.textWidth(heading, Type::Title), ui.textWidth(sub, Type::Body)) + 2 * pad);
+    const float h = std::round(ui.px(14) + ui.lineHeight(Type::Title) + ui.px(8) + ui.lineHeight(Type::Body) + ui.px(14));
+    const float yOff = (time_ - questCompleteBannerTime_ >= 0.0 && time_ - questCompleteBannerTime_ < 10.0) ? H * 0.34f : H * 0.22f;
+    const ui::Rect box{std::round(cx - w / 2.0f), std::round(yOff), w, h};
+    ui.panel(box, 0.78f * alpha, reputationBannerIsRankUp_);
+    ui.text(cx, box.y + ui.px(14), heading, Type::Title, ui.tone(reputationBannerIsRankUp_ ? Tone::Accent : Tone::Warn, alpha), ui::Align::Centre);
+    ui.text(cx, box.y + ui.px(14) + ui.lineHeight(Type::Title) + ui.px(8), sub, Type::Body, ui.tone(Tone::Text, alpha), ui::Align::Centre);
 }
 
 }  // namespace wx

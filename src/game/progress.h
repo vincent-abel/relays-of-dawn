@@ -19,6 +19,7 @@
 #include "world/contracts.h"
 #include "world/gate_state.h"
 #include "world/quest.h"
+#include "world/reputation.h"
 #include "world/resources.h"
 #include "world/trade.h"
 #include "world/types.h"
@@ -44,6 +45,7 @@ struct UniverseProgress {
     std::array<std::vector<ScanLock>, 2> locks;   // of the probes, by ScanScale
     FindEarthQuest findEarth;                // "Find Earth" long-term quest state
     TradeState trade;                        // trade cargo hold & visited market states
+    ExplorerStats reputation;                // explorer reputation, rank XP, and network counters
 };
 
 class Progress {

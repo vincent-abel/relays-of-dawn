@@ -22,13 +22,19 @@ void Game::checkContractDelivery() {
     if (!rulesHold() || !activeContract() || !atLivingSettlement()) return;
     const PlanetKey here{frame_.cell, system_.id, sitePlanet_};
     if (!(activeContract()->to == here)) return;
-    const int64_t reward = activeContract()->reward;
+    const ExplorerRankInfo rank = explorerRank();
+    const int64_t baseReward = activeContract()->reward;
+    const int64_t reward = int64_t(std::llround(double(baseReward) * contractPayoutMultiplier(rank.index)));
     const std::string cargo = activeContract()->cargo;
     progress_.here().credits += reward;
     progress_.here().activeContract.reset();
-    keepProgress();
+    const ReputationAward award = awardContractComplete(reputation());
+    applyReputationAward(award, "Contract Completed", false);
     synth_->trigger(Sound::GateOpen);
-    notify(fmt("Delivered %s (+%lld credits)", cargo.c_str(), static_cast<long long>(reward)));
+    if (!award.rankedUp) {
+        notify(fmt("Delivered %s (+%lld credits, +%d XP)", cargo.c_str(),
+                   static_cast<long long>(reward), award.xpDelta));
+    }
 }
 
 void Game::toggleContractUi() {
@@ -205,7 +211,14 @@ void Game::drawContractUi() {
     float y = inside.y;
     const float step = lh + ui.px(8);
     const ShipUpgrades& up = upgrades();
-    ui.text(inside.x, y, fmt("Credits: %lld cr", static_cast<long long>(credits())), Type::Body, ui.tone(Tone::Accent));
+    const ExplorerRankInfo rank = explorerRank();
+    const double payoutMult = contractPayoutMultiplier(rank.index);
+    const int bonusPct = int(std::lround((payoutMult - 1.0) * 100.0));
+    ui.text(inside.x, y,
+            bonusPct > 0
+                ? fmt("Credits: %lld cr   (%s: +%d%% contracts)", static_cast<long long>(credits()), rank.name, bonusPct)
+                : fmt("Credits: %lld cr   (%s)", static_cast<long long>(credits()), rank.name),
+            Type::Body, ui.tone(Tone::Accent));
     ui.text(inside.x + inside.w, y,
             fmt("Upgrades  Fuel Lv%d  Cargo Lv%d  Scan Lv%d", up.fuelEfficiency, up.cargoCapacity, up.scannerSpeed),
             Type::Small, ui.tone(Tone::Dim), ui::Align::Right);
@@ -243,9 +256,10 @@ void Game::drawContractUi() {
     } else {
         for (size_t i = 0; i < availableContracts_.size(); ++i) {
             const Contract& c = availableContracts_[i];
+            const int64_t boosted = int64_t(std::llround(double(c.reward) * payoutMult));
             ui.text(inside.x, y, fmt("[%zu] %s  ->  %s (%.1f ly)", i + 1, c.cargo.c_str(), c.toName.c_str(), c.distanceLy),
                     Type::Body, ui.tone(Tone::Text));
-            ui.text(inside.x + inside.w, y, fmt("+%lld cr", static_cast<long long>(c.reward)),
+            ui.text(inside.x + inside.w, y, fmt("+%lld cr", static_cast<long long>(boosted)),
                     Type::Body, ui.tone(Tone::Accent), ui::Align::Right);
             y += step;
         }

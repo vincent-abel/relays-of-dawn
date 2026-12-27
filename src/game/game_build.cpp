@@ -74,7 +74,15 @@ void Game::BuildLink::useMaterials(double units) {
 }
 
 void Game::BuildLink::changed() {
-    game_.progress_.here().bases[game_.currentPlanetKey()] = {game_.builder_.claimed(), game_.builder_.built()};
+    const PlanetKey key = game_.currentPlanetKey();
+    const size_t beforeParcels = game_.progress_.here().bases[key].parcels.size();
+    const auto claimed = game_.builder_.claimed();
+    game_.progress_.here().bases[key] = {claimed, game_.builder_.built()};
+    if (game_.rulesHold() && claimed.size() > beforeParcels) {
+        const ReputationAward award = awardOutpostFounded(game_.reputation());
+        game_.applyReputationAward(award, "Outpost Founded", false);
+        return;
+    }
     game_.keepProgress();
 }
 

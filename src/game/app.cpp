@@ -144,7 +144,10 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     showHelp_ = opt_.panels.find("help") != std::string::npos;
     showDetails_ = opt_.panels.find("details") != std::string::npos;
     net_.setDirectoryOpen(opt_.panels.find("directory") != std::string::npos);
-    if (opt_.panels.find("discoverers") != std::string::npos) net_.setDirectoryOpen(true, NetSession::DirectoryTab::Discoverers);
+    if (opt_.panels.find("discoverers") != std::string::npos) {
+        directoryTab_ = DirectoryTabFilter::Discoverers;
+        net_.setDirectoryOpen(true, NetSession::DirectoryTab::Discoverers);
+    }
     if (opt_.panels.find("naming") != std::string::npos && inWorld_) {
         noteVisits();
         openNaming();

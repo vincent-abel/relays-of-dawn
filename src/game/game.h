@@ -1130,6 +1130,10 @@ private:
     NetLink netLink_{*this};
     NetSession net_{netLink_};
     NetSituation netSituation() const;       // where the player is, for the session
+    DirectoryTabFilter directoryTab_ = DirectoryTabFilter::All;
+    void setDirectoryTab(DirectoryTabFilter tab);
+    void cycleDirectoryTab(bool allowClose);
+    bool directoryHudClick(double x, double y);
     DirectoryView directoryView() const;     // what the directory shows: the server's, or the pilot's own
 
     // The names of the worlds (game/world_naming.h, game_naming.cpp).
@@ -1201,6 +1205,17 @@ private:
     void checkFindEarthCompletion();
     float drawQuestTracker(float x, float y);
     void drawQuestCompletionBanner();
+
+    // Explorer reputation, ranks, and "Reignite the Network" bounties (world/reputation.h).
+    double reputationBannerTime_ = -1e9;
+    std::string reputationBannerHeading_;
+    std::string reputationBannerSub_;
+    bool reputationBannerIsRankUp_ = false;
+    ExplorerStats& reputation() { return progress_.here().reputation; }
+    const ExplorerStats& reputation() const { return progress_.here().reputation; }
+    ExplorerRankInfo explorerRank() const { return rankForXp(reputation().xp); }
+    void applyReputationAward(const ReputationAward& award, const std::string& reason, bool showToast = true);
+    void drawReputationBanner();
 };
 
 }  // namespace wx

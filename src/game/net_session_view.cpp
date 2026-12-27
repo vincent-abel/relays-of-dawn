@@ -1,12 +1,100 @@
 #include "game/net_session_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
 #include "core/format.h"
 
 namespace wx {
+
+namespace {
+
+struct TabRect {
+    DirectoryTabFilter tab;
+    const char* label;
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;
+};
+
+struct DirectoryLayout {
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float pad = 0;
+    float rankH = 0;
+    float tabsY = 0;
+    float tabsH = 0;
+    float headH = 0;
+    std::array<TabRect, kDirectoryTabCount> tabs{};
+};
+
+DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
+    using ui::Type;
+    DirectoryLayout L;
+    const float lhSmall = ui.lineHeight(Type::Small);
+    const float lhLabel = ui.lineHeight(Type::Label);
+    L.pad = ui.px(18);
+    L.w = std::round(ui.px(640));
+    L.x = width - ui.px(12) - L.w;
+    L.y = ui.px(90);
+
+    // Explorer Rank & Progress header height:
+    // top pad + rank title/xp row + progress bar + stats/perks row + divider gap.
+    L.rankH = std::round(ui.px(12) + lhLabel + ui.px(6) + ui.px(4) + ui.px(6) + lhSmall + ui.px(12));
+    L.tabsY = L.y + L.rankH + ui.px(8);
+    L.tabsH = std::round(lhLabel + ui.px(14));
+    L.headH = L.rankH + ui.px(8) + L.tabsH + ui.px(4);
+
+    static constexpr DirectoryTabFilter kOrder[kDirectoryTabCount] = {
+        DirectoryTabFilter::All,
+        DirectoryTabFilter::ActiveRelays,
+        DirectoryTabFilter::Dormant,
+        DirectoryTabFilter::Outposts,
+        DirectoryTabFilter::Discoverers,
+    };
+    float tx = L.x + L.pad;
+    const float gap = ui.px(20);
+    for (int i = 0; i < kDirectoryTabCount; ++i) {
+        const DirectoryTabFilter tab = kOrder[i];
+        const char* label = directoryTabName(tab);
+        const float tw = ui.textWidth(label, Type::Label);
+        L.tabs[size_t(i)] = {tab, label, tx, L.tabsY - ui.px(3), tw + ui.px(8), lhLabel + ui.px(10)};
+        tx += tw + gap;
+    }
+    return L;
+}
+
+}  // namespace
+
+const char* directoryTabName(DirectoryTabFilter tab) {
+    switch (tab) {
+        case DirectoryTabFilter::All: return "All";
+        case DirectoryTabFilter::ActiveRelays: return "Active Relays";
+        case DirectoryTabFilter::Dormant: return "Dormant";
+        case DirectoryTabFilter::Outposts: return "Outposts";
+        case DirectoryTabFilter::Discoverers: return "Discoverers";
+    }
+    return "All";
+}
+
+bool directoryTabHit(ui::Canvas& ui, float width, float height, double cursorX, double cursorY,
+                     DirectoryTabFilter& outTab) {
+    (void)height;
+    const DirectoryLayout L = computeDirectoryLayout(ui, width);
+    const float mx = float(cursorX);
+    const float my = float(cursorY);
+    for (const TabRect& tr : L.tabs) {
+        if (mx >= tr.x - ui.px(4) && mx <= tr.x + tr.w && my >= tr.y && my <= tr.y + tr.h) {
+            outTab = tr.tab;
+            return true;
+        }
+    }
+    return false;
+}
 
 void drawChat(ui::Canvas& ui, const NetSession& net, double time, float height, float lift) {
     using ui::Tone;
@@ -51,31 +139,53 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
     using ui::Tone;
     using ui::Type;
     TextRenderer& t = ui.renderer();
+    const DirectoryLayout L = computeDirectoryLayout(ui, width);
     const float lh = ui.lineHeight(), lhSmall = ui.lineHeight(Type::Small), lhLabel = ui.lineHeight(Type::Label);
-    const float pad = ui.px(18), w = std::round(ui.px(600)), x = width - ui.px(12) - w, y = ui.px(90);   // under the bookmarks tab
-    const float headH = std::round(lhLabel + ui.px(24)), worldH = std::round(lh + lhSmall + ui.px(10)), rowH = std::round(lh + ui.px(6));
-    const float noteH = lhSmall + ui.px(14), room = height * 0.80f - y - headH - noteH;
+    const float pad = L.pad, w = L.w, x = L.x, y = L.y;
+    const float worldH = std::round(lh + lhSmall + ui.px(10)), rowH = std::round(lh + ui.px(6));
+    const float noteH = lhSmall + ui.px(14), room = std::max(worldH, height * 0.80f - y - L.headH - noteH);
     const size_t count = view.discoverers ? view.rows.size() : view.worlds.size();
     // As many as fit; the table of the discoverers has a line of headings.
     const float step = view.discoverers ? rowH : worldH, first = view.discoverers ? lhSmall + ui.px(8) : 0.0f;
     const size_t shown = std::min(count, size_t(std::max(1.0f, (room - first) / step)));
-    const float h = std::round(headH + first + float(std::max<size_t>(shown, 1)) * step + noteH);
-    ui.panel({x, y, w, h}, 0.80f);
+    const float h = std::round(L.headH + first + float(std::max<size_t>(shown, 1)) * step + noteH);
+    ui.panel({x, y, w, h}, 0.82f);
 
-    // The tabs, the one shown underlined, and the key that turns to the next.
-    float tx = x + pad;
-    const float ty = y + ui.px(12);
-    for (const bool second : {false, true}) {
-        const char* name = second ? "Discoverers" : "Worlds";
-        const bool lit = second == view.discoverers;
-        const float tw = ui.textWidth(second ? "DISCOVERERS" : "WORLDS", Type::Label);
-        ui.text(tx, ty, name, Type::Label, ui.tone(lit ? Tone::Accent : Tone::Dim));
-        if (lit) t.rect(tx, ty + lhLabel + ui.px(4), tw, ui.px(2), ui.tone(Tone::Accent));
-        tx += tw + ui.px(28);
+    // ---- Explorer Rank & Progress header -------------------------------------------------------
+    const ExplorerRankInfo rank = rankForXp(view.reputation.xp);
+    const float rx = x + pad;
+    float hy = y + ui.px(12);
+    const std::string rankTitle = fmt("EXPLORER RANK %d: %s", rank.index + 1, rank.name);
+    const std::string xpText = rank.isMaxRank
+        ? fmt("%d XP  (MAX RANK)", view.reputation.xp)
+        : fmt("%d / %d XP  ->  %s", view.reputation.xp, rank.nextRankXp, rankName(rank.index + 1));
+    ui.text(rx, hy, rankTitle, Type::Label, ui.tone(Tone::Accent));
+    ui.text(x + w - pad, hy, xpText, Type::Label, ui.tone(Tone::Text), Align::Right);
+    hy += lhLabel + ui.px(6);
+    ui.progress({rx, hy, w - 2 * pad, ui.px(4)}, rank.progress, Tone::Accent);
+    hy += ui.px(10);
+
+    const int contractPct = int(std::lround((contractPayoutMultiplier(rank.index) - 1.0) * 100.0));
+    const int fuelPct = int(std::lround(jumpFuelDiscount(rank.index) * 100.0));
+    const int probePct = int(std::lround((probeSignalBonus(rank.index) - 1.0) * 100.0));
+    const std::string statsLine = fmt("Relays reignited: %d   Worlds: %d   |   Perks: Contracts +%d%%  Fuel -%d%%  Probes +%d%%",
+                                      view.reputation.relaysReignited, view.reputation.worldsDiscovered,
+                                      contractPct, fuelPct, probePct);
+    ui.text(rx, hy, ui.fit(statsLine, w - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Dim));
+
+    // Divider under rank header.
+    t.rect(x + pad, y + L.rankH, w - 2 * pad, 1, ui.tone(Tone::Accent, 0.22f));
+
+    // ---- Filterable tabs -----------------------------------------------------------------------
+    for (const TabRect& tr : L.tabs) {
+        const bool lit = tr.tab == view.activeTab;
+        ui.text(tr.x, L.tabsY, tr.label, Type::Label, ui.tone(lit ? Tone::Accent : Tone::Dim));
+        if (lit) t.rect(tr.x, L.tabsY + lhLabel + ui.px(4), ui.textWidth(tr.label, Type::Label), ui.px(2), ui.tone(Tone::Accent));
     }
-    ui.hints(x + w - pad, ty, view.key + (view.discoverers ? ": close" : ": discoverers"), Align::Right);
+    ui.hints(x + w - pad, L.tabsY, "Tab/" + view.key + ": cycle   Esc: close", Align::Right);
 
-    float ry = y + headH;
+    // ---- Content -------------------------------------------------------------------------------
+    float ry = y + L.headH;
     if (view.discoverers) {
         const float gatesX = x + w - pad, worldsX = gatesX - ui.px(120), nameX = x + pad + ui.px(44);
         ui.text(nameX, ry, "Pilot", Type::Small, ui.tone(Tone::Dim));
@@ -93,13 +203,40 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
             ui.text(gatesX, ry, std::to_string(r.gates), Type::Body, ui.tone(tone), Align::Right);
         }
     } else {
-        if (shown == 0)
-            ui.text(x + pad, ry, view.online ? "No public beacons registered yet" : "You have not named a world or lit a gate yet", Type::Body, ui.tone(Tone::Dim));
+        if (shown == 0) {
+            const char* emptyMsg = "No matching entries in this filter";
+            if (view.activeTab == DirectoryTabFilter::All)
+                emptyMsg = view.online ? "No public beacons registered yet" : "You have not discovered a relay, world, or outpost yet";
+            else if (view.activeTab == DirectoryTabFilter::ActiveRelays)
+                emptyMsg = "No active relays registered yet";
+            else if (view.activeTab == DirectoryTabFilter::Dormant)
+                emptyMsg = "No known dormant relays - probe star systems to find them";
+            else if (view.activeTab == DirectoryTabFilter::Outposts)
+                emptyMsg = "No outposts registered yet";
+            ui.text(x + pad, ry, emptyMsg, Type::Body, ui.tone(Tone::Dim));
+        }
         for (size_t i = 0; i < shown; ++i, ry += step) {
             const DirectoryView::World& b = view.worlds[i];
-            const float trafficW = ui.textWidth(b.traffic, Type::Small);
-            ui.text(x + pad, ry, ui.fit(b.name, w - 2 * pad - trafficW - ui.px(14), Type::Body), Type::Body, ui.tone(Tone::Text));
-            ui.text(x + w - pad, ry + std::round((lh - lhSmall) / 2), b.traffic, Type::Small, ui.tone(Tone::Dim), Align::Right);
+            std::string badge;
+            Tone badgeTone = Tone::Dim;
+            if (b.isOutpost) {
+                badge = "[OUTPOST]";
+                badgeTone = Tone::Accent;
+            } else if (b.hasRelay && b.relayLit) {
+                badge = "[ACTIVE]";
+                badgeTone = Tone::Accent;
+            } else if (b.hasRelay && !b.relayLit) {
+                badge = "[DORMANT]";
+                badgeTone = Tone::Warn;
+            }
+            const std::string rightText = !b.traffic.empty()
+                ? (badge.empty() ? b.traffic : badge + "  " + b.traffic)
+                : badge;
+            const float rightW = ui.textWidth(rightText, Type::Small);
+            ui.text(x + pad, ry, ui.fit(b.name, w - 2 * pad - rightW - ui.px(14), Type::Body), Type::Body, ui.tone(Tone::Text));
+            if (!rightText.empty()) {
+                ui.text(x + w - pad, ry + std::round((lh - lhSmall) / 2), rightText, Type::Small, ui.tone(badgeTone), Align::Right);
+            }
             std::string line = b.about;
             auto add = [&](const std::string& what, const std::string& who) {
                 if (!who.empty()) line += (line.empty() ? "" : "   -   ") + what + who;
@@ -109,8 +246,8 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
             ui.text(x + pad, ry + lh, ui.fit(line, w - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Accent, 0.85f));
         }
     }
-    const std::string note = !view.online ? "Alone: your own discoveries - launch with --server HOST:PORT to share them"
-                             : shown < count ? fmt("%zu of %zu shown", shown, count) : std::string("Shared by everyone on this server");
+    const std::string note = !view.online ? "Alone: your own relay network & discoveries - click tabs or press Tab to filter"
+                             : shown < count ? fmt("%zu of %zu shown", shown, count) : std::string("Shared by everyone on this server - click tabs or press Tab to filter");
     ui.text(x + pad, y + h - noteH + ui.px(4), note, Type::Small, ui.tone(Tone::Dim));
 }
 

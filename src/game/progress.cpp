@@ -106,6 +106,12 @@ bool Progress::save(std::string& error, uint64_t now) {
             if (u.upgrades.fuelEfficiency > 0 || u.upgrades.cargoCapacity > 0 || u.upgrades.scannerSpeed > 0) {
                 out << "upgrades " << u.upgrades.fuelEfficiency << ' ' << u.upgrades.cargoCapacity << ' ' << u.upgrades.scannerSpeed << "\n";
             }
+            if (u.reputation.xp > 0) out << "reputation_xp " << u.reputation.xp << "\n";
+            if (u.reputation.relaysReignited > 0) out << "relays_reignited " << u.reputation.relaysReignited << "\n";
+            if (u.reputation.worldsDiscovered > 0) out << "worlds_discovered " << u.reputation.worldsDiscovered << "\n";
+            if (u.reputation.outpostsFounded > 0) out << "outposts_founded " << u.reputation.outpostsFounded << "\n";
+            if (u.reputation.contractsCompleted > 0) out << "contracts_completed " << u.reputation.contractsCompleted << "\n";
+            if (u.reputation.tradeRoutesCompleted > 0) out << "trade_routes_completed " << u.reputation.tradeRoutesCompleted << "\n";
             if (u.activeContract && u.activeContract->valid()) {
                 const Contract& c = *u.activeContract;
                 out << "contract " << c.id;
@@ -258,6 +264,24 @@ void Progress::read() {
         } else if (word == "upgrades") {
             ShipUpgrades up;
             if (f >> up.fuelEfficiency >> up.cargoCapacity >> up.scannerSpeed) u->upgrades = saneUpgrades(up);
+        } else if (word == "reputation_xp") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.xp = val;
+        } else if (word == "relays_reignited") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.relaysReignited = val;
+        } else if (word == "worlds_discovered") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.worldsDiscovered = val;
+        } else if (word == "outposts_founded") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.outpostsFounded = val;
+        } else if (word == "contracts_completed") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.contractsCompleted = val;
+        } else if (word == "trade_routes_completed") {
+            int val = 0;
+            if (f >> val && val >= 0) u->reputation.tradeRoutesCompleted = val;
         } else if (word == "contract") {
             Contract c;
             if (!((f >> c.id) && readKey(f, c.from) && readKey(f, c.to) && (f >> c.distanceLy >> c.reward)) || c.id == 0 || c.reward < 0) continue;

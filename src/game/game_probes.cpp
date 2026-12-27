@@ -26,6 +26,10 @@ std::vector<int> Game::systemOutpostPlanets() const {
 void Game::ScanLink::discoveredPinpoint(const PlanetKey& place, int probeHits) {
     game_.net_.publishScan(place);
     game_.naming_.propose(place);
+    if (game_.rulesHold()) {
+        const ReputationAward award = awardDiscovery(game_.reputation(), probeHits >= 4);
+        game_.applyReputationAward(award, probeHits >= 4 ? "Pinpoint Discovery" : "World Discovered", false);
+    }
     if (game_.findEarth().active && !game_.findEarth().earthFound &&
         place.galaxy == GalaxyCell{0, 0, 0} && game_.galaxy_) {
         const std::vector<Star> stars = game_.galaxy_->generateCell(place.star.cell);
