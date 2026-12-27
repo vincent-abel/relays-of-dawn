@@ -48,6 +48,7 @@ struct StubHost final : NetHost {
     void relayCoopBonus(const net::RelayCoopBonusMsg&) override {}
     void visitorTip(const net::VisitorTipMsg&) override {}
     void outpostYieldResult(const net::OutpostYieldResultMsg&) override {}
+    void communityEventSync(const net::CommunityEventSyncMsg&) override {}
 };
 
 void typeAndSend(NetSession& session, const NetSituation& at, const std::string& line) {

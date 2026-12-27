@@ -1,7 +1,7 @@
 # Relays of Dawn — Roadmap
 
 > Living development roadmap and gap review for **Relays of Dawn**.
-> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **69/69** unit tests green (`ctest`).
+> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **72/72** unit tests green (`ctest`).
 
 ---
 
@@ -39,15 +39,18 @@
 - [x] Explorer Reputation & 6 Ranks (*Drifter → Dawn Architect*) with rank perks and "Reignite the Network" bounties (`src/world/reputation.{h,cpp}`)
 - [x] 5-Stage Guided Core-Loop Milestone Tracker (`src/world/milestones.{h,cpp}`)
 
-### Ships, Audio & Multiplayer (Protocol v11)
+### Ships, Audio & Multiplayer (Protocol v12)
 - [x] 3 AAA PBR ship designs (`modern`, `classic`, `runic`) + full 3D interior cockpits (`V`)
 - [x] **Ship Livery & Cockpit HUD Themes** (`src/world/livery.{h,cpp}`): 6 selectable hull liveries (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent themes, persisted in `settings.txt`, selectable via menu / `--livery`, and synced to peers in Protocol v10+
 - [x] Procedural 12-theme contextual soundtrack + onboard radio (`Esc > Audio`), per-surface Foley footsteps, and occluded sun lens glare
-- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v11:
+- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v12:
   - Real-time ships/avatars (including hull livery sync), chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
   - Explorer Rank sync on nameplates & chat, `Shift+B` Co-op Waypoint Beacons with 3D diamonds, and `Online` roster tab in `L`
   - Co-op Relay Reignition announcements & system-wide bonuses, plus Visitor-Open `LandingPad` free refuel & owner hospitality tips
-  - **Persistent Server-Side Outpost Yield & Parcel Permissions**: SQLite-backed `collectParcelYield`, `ParcelAccessPolicy` (`Private`/`Visitors`/`OpenBuild`), `Shift+P` owner policy toggle, and Protocol v11 messages (`SetParcelPolicy`, `CollectOutpostYield`, `OutpostYieldResult`)
+  - **Persistent Server-Side Outpost Yield & Parcel Permissions**: SQLite-backed `collectParcelYield`, `ParcelAccessPolicy` (`Private`/`Visitors`/`OpenBuild`/`Squad`), `Shift+P` owner policy toggle, and Protocol v11+ messages (`SetParcelPolicy`, `CollectOutpostYield`, `OutpostYieldResult`)
+  - **Squads / Explorer Guilds**: SQLite `squads` & `squad_members`, `/squad` chat commands, `ParcelAccessPolicy::Squad` shared outpost building, `[TAG]` in chat & Online roster, and Protocol v12 (`SquadAction`, `SquadUpdate`)
+  - **Galactic Community Events**: Rotating server-driven galactic goals (`src/world/community_event.{h,cpp}`) persisted in SQLite `community_events`, Protocol v12 `CommunityEventSync` broadcasts, offline solo challenge progression, and `GALACTIC EVENT` progress strip in `L`
+  - **LAN UDP Server Discovery & Browser**: Cross-platform POSIX/Winsock2 UDP auto-discovery (`src/net/lan_discovery.{h,cpp}`), server `LanResponder` on UDP port `7778`, and live `LanBrowser` in `Title Menu -> Multiplayer`
 - [x] Automated Windows x64 CI artifact (`relays-of-dawn-windows`) via GitHub Actions
 
 ---
@@ -74,10 +77,10 @@
 - [ ] **Richer Surface Ecosystems**: Distinct fauna behaviors (herding, fleeing, ambient calls) and biome-specific geological landmarks (canyons, craters, geysers, crystal caves).
 
 ### Priority 4 — Social Multiplayer & Endgame
-- [ ] **Squads / Explorer Guilds**: Form persistent squads/factions with shared outpost building rights, squad-only chat/beacons, and guild tags in the Galactic Directory.
+- [x] **Squads / Explorer Guilds**: Form persistent squads/factions with shared outpost building rights, squad-only chat/beacons, and guild tags in the Galactic Directory.
 - [ ] **Server-Authoritative Economy & Anti-Cheat**: Validate player credits, cargo, materials, and upgrade purchases server-side in `WorldStore` (currently client-trusted for early alpha).
-- [ ] **Galactic Community Events**: Periodic server-driven goals (e.g. *"Reignite 10 Dormant Relays in Sector Orion"* or *"Deliver 5,000 Alloys to Frontier Hub"*) with shared progress bars and exclusive cosmetics/titles.
-- [ ] **Public Server Browser & Discovery**: Lightweight server list / LAN UDP auto-discovery in the Title Menu so players can join local or public universes without typing IP:port.
+- [x] **Galactic Community Events**: Periodic server-driven goals (e.g. *"Reignite 10 Dormant Relays in Sector Orion"* or *"Deliver 5,000 Alloys to Frontier Hub"*) with shared progress bars and exclusive cosmetics/titles.
+- [x] **Public Server Browser & Discovery**: Lightweight server list / LAN UDP auto-discovery in the Title Menu so players can join local or public universes without typing IP:port.
 
 ### Priority 5 — Release, UX & Distribution
 - [ ] **Gamepad / HOTAS & Steam Deck Support**: Full controller mapping for flight, on-foot movement, radial quick-menus, and UI navigation.
