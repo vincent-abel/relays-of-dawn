@@ -432,6 +432,44 @@ double displayPeriod(GLFWwindow* window) {
 
 }  // namespace
 
+void Game::pollGamepad() {
+    if (opt_.hidden) return;
+    GamepadRaw raw{};
+    std::string connectedName;
+    for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
+        if (!glfwJoystickPresent(jid) || !glfwJoystickIsGamepad(jid)) continue;
+        GLFWgamepadstate st{};
+        if (!glfwGetGamepadState(jid, &st)) continue;
+        const char* name = glfwGetGamepadName(jid);
+        connectedName = (name && name[0] != '\0') ? std::string(name) : "Gamepad";
+        raw.leftX = st.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
+        raw.leftY = st.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
+        raw.rightX = st.axes[GLFW_GAMEPAD_AXIS_RIGHT_X];
+        raw.rightY = st.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y];
+        raw.leftTrigger = std::clamp(0.5f * (st.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] + 1.0f), 0.0f, 1.0f);
+        raw.rightTrigger = std::clamp(0.5f * (st.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] + 1.0f), 0.0f, 1.0f);
+        auto setBit = [&](int btn, GamepadRaw::Button flag) {
+            if (st.buttons[btn] == GLFW_PRESS) raw.buttonsMask |= static_cast<uint32_t>(flag);
+        };
+        setBit(GLFW_GAMEPAD_BUTTON_A, GamepadRaw::A);
+        setBit(GLFW_GAMEPAD_BUTTON_B, GamepadRaw::B);
+        setBit(GLFW_GAMEPAD_BUTTON_X, GamepadRaw::X);
+        setBit(GLFW_GAMEPAD_BUTTON_Y, GamepadRaw::Y);
+        setBit(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, GamepadRaw::LB);
+        setBit(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, GamepadRaw::RB);
+        setBit(GLFW_GAMEPAD_BUTTON_BACK, GamepadRaw::Back);
+        setBit(GLFW_GAMEPAD_BUTTON_START, GamepadRaw::Start);
+        setBit(GLFW_GAMEPAD_BUTTON_DPAD_UP, GamepadRaw::DpadUp);
+        setBit(GLFW_GAMEPAD_BUTTON_DPAD_DOWN, GamepadRaw::DpadDown);
+        setBit(GLFW_GAMEPAD_BUTTON_DPAD_LEFT, GamepadRaw::DpadLeft);
+        setBit(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, GamepadRaw::DpadRight);
+        setBit(GLFW_GAMEPAD_BUTTON_LEFT_THUMB, GamepadRaw::L3);
+        setBit(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB, GamepadRaw::R3);
+        break;
+    }
+    updateGamepad(raw, connectedName);
+}
+
 int Game::run() {
     // The display's beat, when vertical sync paces the frames.
     const bool paced = opt_.screenshot.empty() && opt_.record.empty();
@@ -466,6 +504,7 @@ int Game::run() {
         {
             WX_TRACE("events");
             glfwPollEvents();
+            pollGamepad();
         }
         swallowNextChar_ = false;
         const int w = newFbW_, h = newFbH_;

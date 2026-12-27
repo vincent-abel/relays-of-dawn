@@ -74,8 +74,11 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
     if (menu.page() == MenuPage::Bookmarks) hint = "Enter or click: target it    Delete: remove it    Esc: back";
 
     // The panel holds the rows, the page of the guide above them and the hint under them.
+    const std::string gamepadLine =
+        menu.page() == MenuPage::Keys ? ("Gamepad: " + (at.gamepadName.empty() ? std::string("None detected") : at.gamepadName)) : std::string();
     const float pad = ui.px(26);
     float panelW = std::max(last.x + last.w + pad - (first.x - pad), ui.hintsWidth(hint) + 2 * pad);
+    if (!gamepadLine.empty()) panelW = std::max(panelW, ui.textWidth(gamepadLine, Type::Small) + 2 * pad);
     const float body = menu.page() == MenuPage::Guide ? guideBodyHeight(ui, menu.settings()) : 0.0f;
     std::vector<GuidePage> pages;
     if (menu.page() == MenuPage::Guide) {
@@ -87,7 +90,8 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
     for (int i = 0; i < count; ++i) bottom = std::max(bottom, menuBox(ui, menu, at, i, count, fbW, fbH).y + menuBox(ui, menu, at, i, count, fbW, fbH).h);
     const float head = titleMenu ? ui.px(22) : ui.windowHeader() + ui.px(16);
     const float panelY = first.y - body - head;
-    const ui::Rect panel{panelX, panelY, panelW, bottom + ui.px(18) + ui.lineHeight(Type::Small) + ui.px(20) - panelY};
+    const float extraStatusH = gamepadLine.empty() ? 0.0f : (ui.lineHeight(Type::Small) + ui.px(6));
+    const ui::Rect panel{panelX, panelY, panelW, bottom + ui.px(18) + ui.lineHeight(Type::Small) + extraStatusH + ui.px(20) - panelY};
 
     if (at.inWorld) {
         ui.scrim(0.62f);
@@ -143,6 +147,10 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
         if (row.kind == MenuRow::Kind::Slider) ui.slider({b.x + b.w * 0.42f, b.y, b.w * 0.38f, b.h}, float(row.fraction), chosen);
     }
     ui.hints(W / 2, bottom + ui.px(18), hint, Align::Centre);
+    if (!gamepadLine.empty()) {
+        ui.text(W / 2, bottom + ui.px(18) + ui.lineHeight(Type::Small) + ui.px(6), gamepadLine, Type::Small,
+                at.gamepadName.empty() ? ui.tone(Tone::Dim) : ui.tone(Tone::Accent, 0.85f), Align::Centre);
+    }
     t.flush(fbW, fbH);
 }
 

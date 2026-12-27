@@ -99,6 +99,7 @@ add_library(wx_core STATIC
   src/game/gathering.cpp
   src/game/black_hole_fall.cpp
   src/game/menu.cpp
+  src/game/gamepad.cpp
   src/game/hyperdrive.cpp
   src/ui/i18n.cpp
   src/core/paths.cpp
@@ -407,6 +408,10 @@ add_test(NAME training COMMAND test_training)
 add_executable(test_input_focus tests/test_input_focus.cpp)
 target_link_libraries(test_input_focus PRIVATE wx_core)
 add_test(NAME input_focus COMMAND test_input_focus)
+
+add_executable(test_gamepad tests/test_gamepad.cpp)
+target_link_libraries(test_gamepad PRIVATE wx_core)
+add_test(NAME gamepad COMMAND test_gamepad)
 
 add_executable(test_frame_pacer tests/test_frame_pacer.cpp)
 target_link_libraries(test_frame_pacer PRIVATE wx_core)

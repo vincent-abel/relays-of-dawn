@@ -266,7 +266,8 @@ void Game::updateOnFoot(double dt) {
     updateShipArrival(dt);
     if (eyeHeld_) {
         // The eye of the `model` scene stays in the air until the pilot sets off.
-        eyeHeld_ = opt_.walkMS == 0 && !held(Action::Forward) && !held(Action::Back) && !held(Action::Left) && !held(Action::Right);
+        const bool gpMove = !gamepadName_.empty() && (gamepad_.moveForward != 0.0f || gamepad_.moveRight != 0.0f);
+        eyeHeld_ = opt_.walkMS == 0 && !gpMove && !held(Action::Forward) && !held(Action::Back) && !held(Action::Left) && !held(Action::Right);
         if (eyeHeld_) {
             footHeading_ = normalize(footHeading_ - up * dot(footHeading_, up));
             rot_ = quatLookAt(normalize(footHeading_ * std::cos(footPitch_) + up * std::sin(footPitch_)), up);
@@ -295,10 +296,16 @@ void Game::updateOnFoot(double dt) {
         if (held(Action::Back)) move -= footHeading_;
         if (held(Action::Right)) move += side;
         if (held(Action::Left)) move -= side;
+        if (!gamepadName_.empty()) {
+            if (gamepad_.moveForward != 0.0f) move += footHeading_ * double(gamepad_.moveForward);
+            if (gamepad_.moveRight != 0.0f) move += side * double(gamepad_.moveRight);
+        }
         // For scripted checks: the walker goes straight ahead at a set speed, as if a key were held.
         if (opt_.walkMS != 0 && !dialUi_ && !typing() && tour_ == Tour::Off) move += footHeading_ * (opt_.walkMS > 0 ? 1.0 : -1.0);
-        const double pace = opt_.walkMS != 0 ? std::fabs(opt_.walkMS) : (held(Action::Fast) ? kRunMS : kWalkMS) * (1.0 - 0.65 * wader_.sunkM() / kFloatM);      // water slows him
-        if (length(move) > 0) wanted += normalize(move) * (pace * dt / 1000.0);
+        const bool gpRun = !gamepadName_.empty() && gamepad_.boost > 0.5f;
+        const double pace = opt_.walkMS != 0 ? std::fabs(opt_.walkMS) : ((held(Action::Fast) || gpRun) ? kRunMS : kWalkMS) * (1.0 - 0.65 * wader_.sunkM() / kFloatM);      // water slows him
+        const double moveLen = length(move);
+        if (moveLen > 0) wanted += (moveLen > 1.0 ? (move / moveLen) : move) * (pace * dt / 1000.0);
     }
     // Walls, the ring's sides, the console, the plaza's trees and fountains and the parked ship are
     // solid: the walker slides along them. While he walks away from the hull, or while the called ship

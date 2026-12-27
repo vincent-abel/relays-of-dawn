@@ -46,6 +46,7 @@ MenuSituation Game::menuSituation() const {
     at.time = glfwGetTime();
     if (training_.active()) at.lesson = int(training_.lesson());
     at.nowPlaying = music_.automatic();
+    at.gamepadName = gamepadName_;
     if (menu_.page() == MenuPage::Multiplayer) at.lanServers = lanBrowser_.entries();
     if (inWorld_) {
         at.serverStatus = net_.status();

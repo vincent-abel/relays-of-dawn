@@ -232,6 +232,11 @@ void Game::updateShip(double dt) {
         // Left and right turn the ship (handleInput): only a walker steps aside.
         if (held(Action::Up) || keyDown(GLFW_KEY_SPACE)) dir += b.up;
         if (held(Action::Down)) dir -= b.up;      // Ctrl is kept for the camera (Ctrl + wheel)
+        if (!gamepadName_.empty()) {
+            const double gpFwd = clampd(double(gamepad_.thrust) + double(gamepad_.moveForward), -1.0, 1.0);
+            if (gpFwd != 0.0) dir += b.fwd * gpFwd;
+            if (gamepad_.moveRight != 0.0f) dir += b.right * double(gamepad_.moveRight);
+        }
     }
 
     const double wanted = hyperdrive_.phase() == Drive::Hyper ? 1.0 : (length(dir) > 0 && !hole_.falling() ? 0.8 : 0.0);
@@ -244,9 +249,11 @@ void Game::updateShip(double dt) {
         // what the keys ask for (a quarter of a second to get going, a little more to coast to a stop),
         // so a ship that brakes near a planet still brakes at once with the distance.
         const double thrustMult = thrusterOverdriveMultiplier(upgrades());
-        const bool boosting = held(Action::Fast) && length(dir) > 0;
+        const bool boosting = (held(Action::Fast) || (!gamepadName_.empty() && gamepad_.boost > 0.5f)) && length(dir) > 0;
         boostLevel_ += ((boosting ? 1.0 : 0.0) - boostLevel_) * (1.0 - std::exp(-(boosting ? 5.0 * thrustMult : 4.0) * dt));
-        const dvec3 local = length(dir) > 0 ? normalize(dvec3(dot(dir, b.right), dot(dir, b.up), dot(dir, b.fwd))) : dvec3();
+        const dvec3 rawLocal(dot(dir, b.right), dot(dir, b.up), dot(dir, b.fwd));
+        const double rawLen = length(rawLocal);
+        const dvec3 local = rawLen > 1.0 ? (rawLocal / rawLen) : rawLocal;
         const dvec3 wantedVel = local * (throttle_ * thrustMult * std::pow(10.0, boostLevel_));
         const double ease = length(wantedVel) >= length(flyVel_) ? (9.0 * thrustMult) : 7.0;
         flyVel_ += (wantedVel - flyVel_) * (1.0 - std::exp(-ease * dt));
