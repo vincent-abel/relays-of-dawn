@@ -77,6 +77,7 @@ add_library(wx_core STATIC
   src/build/prefabs.cpp
   src/build/parcel.cpp
   src/build/placement.cpp
+  src/build/outpost_ops.cpp
   src/game/savegame.cpp
   src/game/save_state.cpp
   src/game/settings.cpp
@@ -349,6 +350,9 @@ add_test(NAME gathering COMMAND test_gathering)
 add_executable(test_build tests/test_build.cpp)
 target_link_libraries(test_build PRIVATE wx_core)
 add_test(NAME build COMMAND test_build)
+add_executable(test_outpost_ops tests/test_outpost_ops.cpp)
+target_link_libraries(test_outpost_ops PRIVATE wx_core)
+add_test(NAME outpost_ops COMMAND test_outpost_ops)
 add_executable(test_builder tests/test_builder.cpp)
 target_link_libraries(test_builder PRIVATE wx_core)
 add_test(NAME builder COMMAND test_builder)

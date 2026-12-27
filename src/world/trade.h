@@ -103,8 +103,9 @@ void recoverMarket(MarketState& market, uint64_t nowSec);
 double marketPriceShiftStep(int targetStock, int qty);
 
 // Current unit prices (credits) for buying from or selling to `market`.
-int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c);
-int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c);
+// Optional `marginBonus` (e.g. from BeaconPylon outposts, 0..0.16) discounts buy price and boosts sell price.
+int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus = 0.0);
+int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus = 0.0);
 
 // Ratio of current mid-price to the commodity's galactic basePrice (<1 cheap, >1 expensive).
 double marketPriceRatio(const MarketState& market, uint64_t universeSeed, Commodity c);
@@ -139,10 +140,10 @@ struct TradeResult {
 
 TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c, int qty,
                          int64_t& credits, TradeCargo& cargo, const ShipUpgrades& upgrades,
-                         uint64_t nowSec = 0);
+                         uint64_t nowSec = 0, double marginBonus = 0.0);
 
 TradeResult sellCommodity(MarketState& market, uint64_t universeSeed, Commodity c, int qty,
-                          int64_t& credits, TradeCargo& cargo, uint64_t nowSec = 0);
+                          int64_t& credits, TradeCargo& cargo, uint64_t nowSec = 0, double marginBonus = 0.0);
 
 struct TradeRoute {
     PlanetKey fromKey;

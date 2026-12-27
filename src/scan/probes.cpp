@@ -216,16 +216,16 @@ Signature wormholeSignature(const StarSystem& system, const GalaxyCell& galaxyCe
     return s;
 }
 
-Signature outpostSignature(const Planet& planet, const PlanetKey& key) {
+Signature outpostSignature(const Planet& planet, const PlanetKey& key, bool highVisibilityBeacon) {
     Signature s;
     s.key = key;
     s.category = SignatureCategory::Outpost;
     s.number = signatureNumber(key, SignatureCategory::Outpost);
     s.kind = SignatureKind::PlayerOutpost;
-    s.signal.em = 0.85f;
+    s.signal.em = highVisibilityBeacon ? 1.0f : 0.85f;
     s.signal.thermal = 0.40f;
-    s.signal.signatureRadius = 1.2f;
-    s.place = planet.name + " Outpost";
+    s.signal.signatureRadius = highVisibilityBeacon ? 2.0f : 1.2f;
+    s.place = planet.name + (highVisibilityBeacon ? " Outpost [Beacon]" : " Outpost");
     s.pos = planet.posKm / kAuKm;
     fillBands(s);
     return s;
@@ -317,7 +317,7 @@ std::vector<Signature> galacticSignatures(const Galaxy& galaxy, const GalaxyCell
     return out;
 }
 
-int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits) {
+int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits, double scanStrengthMult) {
     const double radius = scanRadius(scale, f.step);
     int n = 0;
     for (const dvec3& p : probePositions(f, scale))
@@ -326,8 +326,9 @@ int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int
     if (n == 0) return 0;
     const double cap = n == 1 ? 20.0 : (n <= 3 ? 60.0 : 100.0);
     // How tight the formation is round the signature: a strong, wide signature is pinned down with a
-    // larger radius than a faint, small one.
-    const double effRadius = double(sig.signal.signatureRadius) * (0.6 + 0.4 * double(sig.strength)) * baseUnit(scale);
+    // larger radius than a faint, small one. Watchtower scan multipliers boost effective strength.
+    const double mult = std::max(0.1, scanStrengthMult);
+    const double effRadius = double(sig.signal.signatureRadius) * (0.6 + 0.4 * double(sig.strength)) * baseUnit(scale) * mult;
     const double size = std::sqrt(std::min(1.0, effRadius / radius));
     // How well it is centred: the eight probes forgive more than the four.
     const double tolerance = f.kind == Formation::Pinpoint8 ? 0.25 : 0.12;
@@ -387,14 +388,16 @@ std::string scanResultLabel(const ScanResult& r, const GalaxyCell& relativeTo) {
     return {};
 }
 
-std::vector<ScanResult> ProbeScanner::scan(const ProbeFormation& f, ScanScale scale, const std::vector<Signature>& sigs) {
+std::vector<ScanResult> ProbeScanner::scan(const ProbeFormation& f, ScanScale scale, const std::vector<Signature>& sigs,
+                                           double scanStrengthMult) {
     std::vector<ScanResult> out;
     const double radius = scanRadius(scale, f.step);
     const std::vector<dvec3> probes = probePositions(f, scale);
+    const double mult = std::max(0.1, scanStrengthMult);
     for (const Signature& s : sigs) {
         int hits = 0;
-        const int lock = scanLock(f, scale, s, &hits);
-        const double effRadius = double(s.signal.signatureRadius) * (0.6 + 0.4 * double(s.strength)) * baseUnit(scale);
+        const int lock = scanLock(f, scale, s, &hits, mult);
+        const double effRadius = double(s.signal.signatureRadius) * (0.6 + 0.4 * double(s.strength)) * baseUnit(scale) * mult;
         const TriangulationResult tri = solveTriangulation(probes, radius, f.centre, s.pos, effRadius, signatureHash(s.key, s.category));
         const Id id{s.key, s.category};
         auto it = best_.find(id);

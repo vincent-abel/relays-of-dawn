@@ -75,6 +75,13 @@ void Game::BuildLink::useMaterials(double units) {
 
 void Game::BuildLink::changed() {
     game_.progress_.here().bases[game_.currentPlanetKey()] = {game_.builder_.claimed(), game_.builder_.built()};
+    const uint64_t now = game_.unixNow();
+    auto& epochs = game_.progress_.here().outpostCollectEpoch;
+    for (const ParcelRecord& p : game_.builder_.claimed()) {
+        if (epochs.find(p.id) == epochs.end()) {
+            epochs[p.id] = p.createdAt > 0 ? p.createdAt : now;
+        }
+    }
     game_.keepProgress();
 }
 
@@ -97,6 +104,192 @@ dvec3 Game::toSiteM(const dvec3& posKm) const {
 dvec3 Game::fromSiteM(const dvec3& m) const {
     const SiteFrame f = siteFrame();
     return f.originKm + (f.east * m.x + f.up * m.y + f.north * m.z) / 1000.0;
+}
+
+// ---- Functional outpost operations -------------------------------------------------------------
+
+const ActiveParcel* Game::nearestPlayerOutpost(double extraReachM) const {
+    if (!inSystem_ || nearPlanet_ < 0 || nearPlanet_ >= int(system_.planets.size())) return nullptr;
+    if (!landed_ && !onFoot_) return nullptr;
+    const dvec3 relKm = sysKm_ - system_.planets[size_t(nearPlanet_)].posKm;
+    const ActiveParcel* nearest = nullptr;
+    double bestDist = 1e18;
+    for (const ActiveParcel& p : builder_.parcels()) {
+        const dvec3 localM = build::worldKmToParcel(p.frame, relKm);
+        const double distM = std::hypot(localM.x, localM.z);
+        const double reachM = double(p.record.radiusM) + extraReachM;
+        if (distM <= reachM && distM < bestDist) {
+            bestDist = distM;
+            nearest = &p;
+        }
+    }
+    return nearest;
+}
+
+build::OutpostCapabilities Game::currentOutpostCapabilities(const ActiveParcel** outParcel) const {
+    const ActiveParcel* parcel = nearestPlayerOutpost();
+    if (outParcel) *outParcel = parcel;
+    if (!parcel) return {};
+    return build::computeOutpostCapabilities(parcel->structures);
+}
+
+build::OutpostCapabilities Game::systemOutpostCapabilities() const {
+    build::OutpostCapabilities total;
+    if (!inSystem_) return total;
+    const PlanetKey currentKey = nearPlanet_ >= 0 ? currentPlanetKey() : PlanetKey{};
+    bool countedCurrent = false;
+    for (const auto& [key, base] : progress_.here().bases) {
+        if (!(key.galaxy == frame_.cell) || !(key.star == system_.id)) continue;
+        if (key.planet < 0 || key.planet >= int(system_.planets.size())) continue;
+        if (nearPlanet_ >= 0 && key == currentKey) {
+            countedCurrent = true;
+            total = build::combineOutpostCapabilities(total, build::computeOutpostCapabilities(builder_.built()));
+        } else {
+            total = build::combineOutpostCapabilities(total, build::computeOutpostCapabilities(base.structures));
+        }
+    }
+    if (!countedCurrent && nearPlanet_ >= 0 && !builder_.built().empty()) {
+        total = build::combineOutpostCapabilities(total, build::computeOutpostCapabilities(builder_.built()));
+    }
+    return total;
+}
+
+build::OutpostYieldSnapshot Game::previewOutpostYield(const ActiveParcel& parcel,
+                                                      const build::OutpostCapabilities& caps) const {
+    if (caps.habitatCount <= 0) return {};
+    const auto& epochs = progress_.here().outpostCollectEpoch;
+    const auto it = epochs.find(parcel.record.id);
+    const uint64_t lastEpoch = (it != epochs.end() && it->second > 0) ? it->second : parcel.record.createdAt;
+    if (lastEpoch == 0) return {};
+    const build::OutpostYieldAccumulator acc{lastEpoch};
+    return acc.preview(caps, unixNow());
+}
+
+bool Game::collectOutpostYield() {
+    if (!rulesHold()) return false;
+    const ActiveParcel* parcel = nullptr;
+    const build::OutpostCapabilities caps = currentOutpostCapabilities(&parcel);
+    if (!parcel || caps.habitatCount <= 0) return false;
+
+    const uint64_t now = unixNow();
+    auto& epochs = progress_.here().outpostCollectEpoch;
+    uint64_t& lastEpoch = epochs[parcel->record.id];
+    if (lastEpoch == 0) {
+        lastEpoch = parcel->record.createdAt > 0 ? parcel->record.createdAt : now;
+    }
+
+    build::OutpostYieldAccumulator acc{lastEpoch};
+    const build::OutpostYieldSnapshot snap = acc.collect(caps, now);
+    if (snap.credits <= 0 && snap.materials < 0.01) return false;
+
+    lastEpoch = acc.lastCollectEpoch;
+    progress_.here().credits += snap.credits;
+    const double maxMat = maxMaterialsCapacity(upgrades());
+    const double beforeMat = hold().materials;
+    hold().materials = clampd(beforeMat + snap.materials, 0.0, maxMat);
+    const double addedMat = hold().materials - beforeMat;
+
+    keepProgress();
+    if (synth_) synth_->trigger(Sound::Ping);
+
+    const std::string name = !parcel->record.title.empty() ? parcel->record.title : std::string("Outpost");
+    if (addedMat >= 0.05) {
+        notify(fmt("Collected +%lld cr (+%.1f mat) from %s", static_cast<long long>(snap.credits), addedMat, name.c_str()));
+    } else {
+        notify(fmt("Collected +%lld cr from %s", static_cast<long long>(snap.credits), name.c_str()));
+    }
+    return true;
+}
+
+double Game::currentBeaconTradeBonus() const {
+    if (!inSystem_) return 0.0;
+    const build::OutpostCapabilities localCaps = currentOutpostCapabilities();
+    const build::OutpostCapabilities sysCaps = systemOutpostCapabilities();
+    return std::max(localCaps.beaconTradeBonus, sysCaps.beaconTradeBonus);
+}
+
+float Game::drawOutpostOpsHud(float x, float y) {
+    if (!inSystem_ || nearPlanet_ < 0) return y;
+    const ActiveParcel* parcel = nullptr;
+    const build::OutpostCapabilities caps = currentOutpostCapabilities(&parcel);
+    if (!parcel && !builder_.building()) return y;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Align;
+    using ui::Tone;
+    using ui::Type;
+
+    const float pad = ui.px(14);
+    const float lhLabel = ui.lineHeight(Type::Label);
+    const float lhSmall = ui.lineHeight(Type::Small);
+    const float width = ui.px(250);
+
+    const build::OutpostYieldSnapshot yield = parcel ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
+    const bool showYield = caps.habitatCount > 0;
+    const bool canCollect = rulesHold() && showYield && (yield.credits > 0 || yield.materials >= 0.05);
+
+    std::string bonusLine;
+    if (caps.hasLandingPad) bonusLine += "Pad: Free Refuel";
+    if (caps.watchtowerCount > 0) {
+        if (!bonusLine.empty()) bonusLine += "  ";
+        bonusLine += fmt("Scan +%d%%", int(std::llround(caps.watchtowerScanBonus * 100.0)));
+    }
+    if (caps.beaconPylonCount > 0) {
+        if (!bonusLine.empty()) bonusLine += "  ";
+        bonusLine += fmt("Trade +%d%%", int(std::llround(caps.beaconTradeBonus * 100.0)));
+    }
+
+    float height = ui.px(9) + lhLabel + ui.px(6) + lhSmall;
+    if (showYield) height += ui.px(6) + lhSmall + ui.px(6);
+    if (!bonusLine.empty()) height += ui.px(5) + lhSmall;
+    if (canCollect && onFoot_ && !builder_.building()) height += ui.px(5) + lhSmall;
+    height += ui.px(9);
+
+    const ui::Rect box{x, y, width, std::round(height)};
+    ui.panel(box, 0.55f);
+
+    float at = box.y + ui.px(9);
+    const std::string title = (parcel && !parcel->record.title.empty()) ? parcel->record.title : "Outpost";
+    ui.text(box.x + pad, at, "OUTPOST OPS", Type::Label, ui.tone(Tone::Accent));
+    ui.text(box.x + box.w - pad, at, ui.fit(title, width * 0.48f, Type::Label), Type::Label, ui.tone(Tone::Dim), Align::Right);
+    at += lhLabel + ui.px(6);
+
+    const std::string modules = caps.hasAnyOps()
+                                    ? fmt("Hab %d  Tower %d  Pad %d  Beacon %d",
+                                          caps.habitatCount, caps.watchtowerCount, caps.landingPadCount, caps.beaconPylonCount)
+                                    : std::string("Place Hab / Tower / Pad / Beacon");
+    ui.text(box.x + pad, at, ui.fit(modules, width - 2 * pad, Type::Small), Type::Small,
+            ui.tone(caps.hasAnyOps() ? Tone::Text : Tone::Dim));
+    at += lhSmall;
+
+    if (showYield) {
+        at += ui.px(6);
+        ui.text(box.x + pad, at, fmt("YIELD  +%.0f cr/m", caps.creditsPerMin), Type::Small, ui.tone(Tone::Dim));
+        const std::string ready = fmt("%lld / %lld cr", static_cast<long long>(yield.credits),
+                                      static_cast<long long>(caps.creditStorageCap));
+        ui.text(box.x + box.w - pad, at, ready, Type::Small,
+                ui.tone(yield.capped ? Tone::Warn : (yield.credits > 0 ? Tone::Accent : Tone::Text)), Align::Right);
+        const float fill = caps.creditStorageCap > 0
+                               ? float(std::clamp(double(yield.credits) / double(caps.creditStorageCap), 0.0, 1.0))
+                               : 0.0f;
+        ui.progress({box.x + pad, at + lhSmall + ui.px(2), box.w - 2 * pad, ui.px(3)},
+                    fill, yield.capped ? Tone::Warn : Tone::Accent);
+        at += lhSmall + ui.px(6);
+    }
+
+    if (!bonusLine.empty()) {
+        at += ui.px(5);
+        ui.text(box.x + pad, at, ui.fit(bonusLine, width - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Accent));
+        at += lhSmall;
+    }
+
+    if (canCollect && onFoot_ && !builder_.building()) {
+        at += ui.px(5);
+        ui.text(box.x + pad, at, fmt("%s: collect +%lld cr", keyName('F').c_str(), static_cast<long long>(yield.credits)),
+                Type::Small, ui.tone(Tone::Accent));
+    }
+
+    return box.y + box.h;
 }
 
 }  // namespace wx

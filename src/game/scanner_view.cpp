@@ -78,7 +78,11 @@ float drawProbePanel(ui::Canvas& ui, const Scanner& scanner, const ScanSituation
     ui.panel({x, y, width, height}, 0.72f);
     const double radius = scanRadius(probes.scale, probes.f.step);
     const int totalProbes = formationProbeCount(probes.f.kind);
-    ui.text(x + pad, y + ui.px(10), fmt("PROBES  %s [%dP]", formationName(probes.f.kind), totalProbes), Type::Label, ui.tone(Tone::Accent));
+    const std::string towerTag = (probes.scale == ScanScale::System && at.watchtowerScanMult > 1.001)
+                                     ? fmt("  +%d%% TOWER", int(std::llround((at.watchtowerScanMult - 1.0) * 100.0)))
+                                     : std::string();
+    ui.text(x + pad, y + ui.px(10), fmt("PROBES  %s [%dP]%s", formationName(probes.f.kind), totalProbes, towerTag.c_str()),
+            Type::Label, ui.tone(Tone::Accent));
     ui.text(x + width - pad, y + ui.px(10), fmt("radius %g %s", radius, scanUnit(probes.scale)), Type::Small, ui.tone(Tone::Text), Align::Right);
     // The scan under way.
     const float barY = y + headH;

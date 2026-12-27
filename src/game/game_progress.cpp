@@ -89,6 +89,17 @@ Game::Refuel Game::refuelSource() const {
     const Planet& p = system_.planets[size_t(world)];
     const dvec3 shipKm = parked ? parked_.posKm : sysKm_;
     if (parked || landed_) {
+        if (world == nearPlanet_) {
+            const dvec3 relKm = shipKm - p.posKm;
+            for (const ActiveParcel& parcel : builder_.parcels()) {
+                const dvec3 localM = build::worldKmToParcel(parcel.frame, relKm);
+                const double distM = std::hypot(localM.x, localM.z);
+                if (distM <= double(parcel.record.radiusM) + 150.0) {
+                    const build::OutpostCapabilities caps = build::computeOutpostCapabilities(parcel.structures);
+                    if (caps.hasLandingPad) return Refuel::OutpostPad;
+                }
+            }
+        }
         if (world == sitePlanet_ && length(toSiteM(shipKm)) < play::kCityFuelRangeM) {
             const SettlementState state = planetCivilization(world).state;
             if (state == SettlementState::Outpost || state == SettlementState::Metropolis) return Refuel::City;
@@ -106,6 +117,16 @@ void Game::updateFuel(double dt) {
     const double before = hold().fuel;
     switch (refuel_) {
         case Refuel::None: return;
+        case Refuel::OutpostPad: {
+            const build::OutpostCapabilities padCaps = build::capabilitiesFromCounts(1, 0, 0, 1, 0);
+            if (!build::canLandingPadRefuel(padCaps, hold().fuel, play::kTank, time_, lastPadRefuelTime_)) {
+                refuel_ = Refuel::None;
+                return;
+            }
+            hold().fuel = play::kTank;
+            lastPadRefuelTime_ = time_;
+            break;
+        }
         case Refuel::City: hold().fuel = play::kTank; break;
         case Refuel::Scoop: hold().fuel += play::kGiantFuelPerS * dt; break;
         case Refuel::Ice: hold().fuel += play::kIceFuelPerS * dt; break;
@@ -115,7 +136,12 @@ void Game::updateFuel(double dt) {
     progress_.touch();
     if (hold().fuel >= play::kTank) {
         saveProgress(true);
-        notify(refuel_ == Refuel::City ? "The people of the city filled the tank" : "The tank is full");
+        if (refuel_ == Refuel::OutpostPad) {
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify("Outpost Landing Pad: Fuel restored (free)");
+        } else {
+            notify(refuel_ == Refuel::City ? "The people of the city filled the tank" : "The tank is full");
+        }
     }
 }
 

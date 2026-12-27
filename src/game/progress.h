@@ -44,6 +44,7 @@ struct UniverseProgress {
     std::array<std::vector<ScanLock>, 2> locks;   // of the probes, by ScanScale
     FindEarthQuest findEarth;                // "Find Earth" long-term quest state
     TradeState trade;                        // trade cargo hold & visited market states
+    std::unordered_map<ParcelId, uint64_t> outpostCollectEpoch;  // last passive-yield collection epoch per parcel
 };
 
 class Progress {

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "build/outpost_ops.h"
 #include "core/hash.h"
 
 namespace wx {
@@ -211,16 +212,18 @@ void recoverMarket(MarketState& market, uint64_t nowSec) {
     market.lastUpdateSec = nowSec;
 }
 
-int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c) {
+int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus) {
     const double mid = midPriceDouble(market, universeSeed, commodityIndex(c));
-    return std::max<int64_t>(1, int64_t(std::llround(mid * kBuySpread)));
+    const int64_t baseBuy = std::max<int64_t>(1, int64_t(std::llround(mid * kBuySpread)));
+    return marginBonus > 0.0 ? build::applyBeaconBuyDiscount(baseBuy, marginBonus) : baseBuy;
 }
 
-int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c) {
+int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus) {
     const double mid = midPriceDouble(market, universeSeed, commodityIndex(c));
     const int64_t buy = std::max<int64_t>(1, int64_t(std::llround(mid * kBuySpread)));
     const int64_t sell = std::max<int64_t>(1, int64_t(std::llround(mid * kSellSpread)));
-    return std::min(sell, buy);
+    const int64_t baseSell = std::min(sell, buy);
+    return marginBonus > 0.0 ? build::applyBeaconSellBonus(baseSell, marginBonus) : baseSell;
 }
 
 double marketPriceRatio(const MarketState& market, uint64_t universeSeed, Commodity c) {
@@ -269,7 +272,7 @@ const char* tradeStatusMessage(TradeStatus status) {
 
 TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c, int qty,
                          int64_t& credits, TradeCargo& cargo, const ShipUpgrades& upgrades,
-                         uint64_t nowSec) {
+                         uint64_t nowSec, double marginBonus) {
     TradeResult res;
     if (qty <= 0) {
         res.status = TradeStatus::InvalidQuantity;
@@ -291,7 +294,7 @@ TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c
         return res;
     }
 
-    const int64_t unitPrice = marketBuyPrice(market, universeSeed, c);
+    const int64_t unitPrice = marketBuyPrice(market, universeSeed, c, marginBonus);
     const int64_t totalCost = unitPrice * int64_t(qty);
     if (credits < totalCost) {
         res.status = TradeStatus::InsufficientFunds;
@@ -314,7 +317,7 @@ TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c
 }
 
 TradeResult sellCommodity(MarketState& market, uint64_t universeSeed, Commodity c, int qty,
-                          int64_t& credits, TradeCargo& cargo, uint64_t nowSec) {
+                          int64_t& credits, TradeCargo& cargo, uint64_t nowSec, double marginBonus) {
     TradeResult res;
     if (qty <= 0) {
         res.status = TradeStatus::InvalidQuantity;
@@ -328,7 +331,7 @@ TradeResult sellCommodity(MarketState& market, uint64_t universeSeed, Commodity 
         return res;
     }
 
-    const int64_t unitPrice = marketSellPrice(market, universeSeed, c);
+    const int64_t unitPrice = marketSellPrice(market, universeSeed, c, marginBonus);
     const int64_t totalEarned = unitPrice * int64_t(qty);
     const int held = cargo.units[size_t(idx)];
     const int64_t basisRemoved = (qty == held)

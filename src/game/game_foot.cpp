@@ -150,7 +150,11 @@ void Game::interact() {
         openConsole();
         return;
     }
-    if (shipIsHere() && shipAwayM() < kBoardRangeM) boardShip();
+    if (shipIsHere() && shipAwayM() < kBoardRangeM) {
+        boardShip();
+        return;
+    }
+    collectOutpostYield();
 }
 
 std::string Game::footPrompt() const {
@@ -182,6 +186,17 @@ std::string Game::footPrompt() const {
         return use + (siteLit() ? ": use the dialling console" : ": look at the console of the dormant gate") + land;
     if (shipIsHere() && shipAwayM() < kBoardRangeM)
         return use + ": board the ship" + land;
+    if (rulesHold()) {
+        const ActiveParcel* parcel = nullptr;
+        const build::OutpostCapabilities caps = currentOutpostCapabilities(&parcel);
+        if (parcel && caps.habitatCount > 0) {
+            const build::OutpostYieldSnapshot yield = previewOutpostYield(*parcel, caps);
+            if (yield.credits > 0 || yield.materials >= 0.05) {
+                return fmt("%s: collect outpost yield (+%lld cr)", keyName('F').c_str(),
+                           static_cast<long long>(yield.credits)) + land;
+            }
+        }
+    }
     auto key = [&](Action a) { return keyName(settings_.key[int(a)]); };
     return key(Action::Forward) + key(Action::Left) + key(Action::Back) + key(Action::Right) + (wader_.footing() == Footing::Swimming ? ": swim    " : ": walk    ") + key(Action::Fast) +
            (wader_.footing() == Footing::Swimming ? ": faster    " : ": run    ") + key(Action::CallShip) + ": call ship    " + key(Action::ClaimParcel) + ": parcel    " +

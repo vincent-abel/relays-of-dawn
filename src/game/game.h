@@ -25,6 +25,7 @@
 #include "audio/music_choice.h"
 #include "audio/output.h"
 #include "audio/synth.h"
+#include "build/outpost_ops.h"
 #include "build/parcel.h"
 #include "build/placement.h"
 #include "build/prefabs.h"
@@ -281,8 +282,9 @@ private:
     };
     JumpPlan planJump() const;
     std::string planText(const JumpPlan& plan) const;   // "fuel 5.3"
-    enum class Refuel { None, Scoop, Ice, City };
+    enum class Refuel { None, Scoop, Ice, City, OutpostPad };
     Refuel refuel_ = Refuel::None;         // what fills the tank at this moment
+    double lastPadRefuelTime_ = -1e9;      // last free LandingPad refuel timestamp
     Refuel refuelSource() const;
     void updateFuel(double dt);
     float drawHold(float x, float y);      // the gauges of the hold; returns the bottom of the panel
@@ -309,6 +311,7 @@ private:
     Scanner scanner_{scanLink_};
     ScanSituation scanSituation() const;     // where the ship is, for the scanner
     std::vector<int> systemOutpostPlanets() const;   // planets in current system with player outposts
+    std::vector<int> systemBeaconOutpostPlanets() const;   // subset with BeaconPylon nav beacons
     // What lies on the ground to be taken (game/gathering.h) and what it asks of the game (game_gather.cpp).
     class GatherLink final : public GatherHost {
     public:
@@ -1172,6 +1175,15 @@ private:
     void buyCore();
     void buyUpgrade(int which);
     void targetActiveContract();
+
+    // Functional outpost operations (build/outpost_ops.h, game_build.cpp).
+    const ActiveParcel* nearestPlayerOutpost(double extraReachM = 150.0) const;
+    build::OutpostCapabilities currentOutpostCapabilities(const ActiveParcel** outParcel = nullptr) const;
+    build::OutpostCapabilities systemOutpostCapabilities() const;
+    build::OutpostYieldSnapshot previewOutpostYield(const ActiveParcel& parcel, const build::OutpostCapabilities& caps) const;
+    bool collectOutpostYield();
+    double currentBeaconTradeBonus() const;
+    float drawOutpostOpsHud(float x, float y);
 
     // Inter-outpost trade & era-based dynamic economy (game_trade.cpp).
     bool tradeTab_ = false;

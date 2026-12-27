@@ -26,7 +26,8 @@ void Scanner::update(double dt, const ScanSituation& at) {
         } else if (dscanMissing_ != 0 || at.time - dscanAt_ >= 1.0) {
             dscanAt_ = at.time;
             const dvec3 ship = at.shipPos();
-            dscan_ = signatures(ship, dscanRange(at.scale()), at, dscanMissing_);
+            const double range = dscanRange(at.scale()) * (at.scale() == ScanScale::System ? std::max(1.0, at.watchtowerScanMult) : 1.0);
+            dscan_ = signatures(ship, range, at, dscanMissing_);
             std::sort(dscan_.begin(), dscan_.end(), [&](const Signature& a, const Signature& b) { return length(a.pos - ship) < length(b.pos - ship); });
         }
     }
@@ -128,7 +129,9 @@ std::vector<Signature> Scanner::systemSignaturesHere(const ScanSituation& at) co
     for (int planetIdx : at.outpostPlanets) {
         if (planetIdx < 0 || planetIdx >= int(at.system->planets.size())) continue;
         const Planet& p = at.system->planets[size_t(planetIdx)];
-        out.push_back(outpostSignature(p, PlanetKey{at.galaxy, at.system->id, planetIdx}));
+        const bool isBeacon = std::find(at.beaconOutpostPlanets.begin(), at.beaconOutpostPlanets.end(), planetIdx) !=
+                              at.beaconOutpostPlanets.end();
+        out.push_back(outpostSignature(p, PlanetKey{at.galaxy, at.system->id, planetIdx}, isBeacon));
     }
     for (Signature& a : richAnomalySignatures(*at.system, at.galaxy)) out.push_back(std::move(a));
     if (!at.resources) return out;
@@ -244,7 +247,8 @@ void Scanner::finishScan(const ScanSituation& at) {
     std::vector<Signature> had;
     for (const Signature& s : sigs)
         if (s.category != SignatureCategory::World && probeScanner().best(s.key, s.category) >= 100) had.push_back(s);
-    std::vector<ScanResult> results = probeScanner().scan(probes_.f, probes_.scale, sigs);
+    const double scanMult = probes_.scale == ScanScale::System ? std::max(1.0, at.watchtowerScanMult) : 1.0;
+    std::vector<ScanResult> results = probeScanner().scan(probes_.f, probes_.scale, sigs, scanMult);
     host_.keepLocks(probes_.scale, probeScanner().locks());
     int locked = 0;
     std::string lastLocked;

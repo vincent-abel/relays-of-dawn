@@ -38,6 +38,7 @@ struct ScanSituation {
     const StarSystem* system = nullptr;    // the system the ship is in; null between the stars
     const std::vector<WorldResources>* resources = nullptr;   // of that system; null when nothing lies there
     std::vector<int> outpostPlanets;                          // planet indices in this system with player outposts
+    std::vector<int> beaconOutpostPlanets;                    // subset of outpostPlanets with BeaconPylon nav beacons
     dvec3 galLy;                           // where the ship is in its galaxy
     dvec3 sysKm;                           // and in its system
     PlanetKey hub;                         // the world new players start on (scan/probes.h)
@@ -47,6 +48,7 @@ struct ScanSituation {
     double time = 0;                       // seconds of game time
     uint64_t frame = 0;                    // frames drawn so far
     double scanCooldownMult = 1.0;         // ship upgrade multiplier for scan cooldown
+    double watchtowerScanMult = 1.0;       // system-wide WatchTower probe scan strength multiplier (1.0..1.6)
 
     ScanScale scale() const { return system ? ScanScale::System : ScanScale::Galactic; }
     dvec3 shipPos() const { return system ? sysKm / kAuKm : galLy; }   // in the unit of the scale

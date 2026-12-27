@@ -199,6 +199,9 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
         g->builder_.toggleBuilding(g->buildSituation());
         return;
     }
+    if (g->onFoot_ && !g->dialUi_ && !g->builder_.building() && key == GLFW_KEY_F) {
+        if (g->collectOutpostYield()) return;
+    }
     if (g->builder_.building() && g->onFoot_ && !g->dialUi_) {
         Builder& b = g->builder_;
         if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) return b.selectPrefab(uint16_t(key - GLFW_KEY_1));
