@@ -30,6 +30,15 @@ struct PlanetGeometry {
     bool hasGate = false;
 };
 
+struct SquadInfo {
+    uint64_t id = 0;
+    std::string tag;
+    std::string name;
+    PlayerId leaderId = 0;
+    uint64_t createdAt = 0;
+    std::vector<std::string> members;
+};
+
 class WorldStore {
 public:
     WorldStore() = default;
@@ -109,6 +118,15 @@ public:
     // Validates that `parcelId` exists on `planet`, belongs to `expectedOwnerId`, and has a LandingPad.
     ActionError validateVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId expectedOwnerId,
                                       std::string& outMsg);
+
+    // Explorer Squads / Guilds (Protocol v12).
+    ActionError createSquad(PlayerId leaderId, const std::string& leaderName, const std::string& rawTag,
+                            const std::string& name, uint64_t nowMs, SquadInfo& outSquad, std::string& outMsg);
+    ActionError joinSquad(PlayerId playerId, const std::string& playerName, const std::string& rawTag,
+                          SquadInfo& outSquad, std::string& outMsg);
+    ActionError leaveSquad(PlayerId playerId, std::string& outMsg);
+    bool getPlayerSquad(PlayerId playerId, SquadInfo& outSquad) const;
+    bool areSameSquad(PlayerId playerA, PlayerId playerB) const;
 
 private:
     bool initSchema(std::string& error);

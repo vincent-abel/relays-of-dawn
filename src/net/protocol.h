@@ -25,7 +25,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // co-op relay reignition bonuses, and visitor-open outpost landing pads.
 // Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
 // Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
-constexpr uint16_t kProtoVersion = 11;
+// Version 12: Squads/Guilds & Community Events (SquadAction/SquadUpdate, Squad parcel policy, squad tags).
+constexpr uint16_t kProtoVersion = 12;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -70,6 +71,8 @@ enum class MsgType : uint16_t {
     SetParcelPolicy = 88,      // client -> server: change parcel access policy (owner-only)
     CollectOutpostYield = 89,  // client -> server: collect authoritative passive yield from owned outpost
     OutpostYieldResult = 90,   // server -> client: authoritative outpost yield collection result
+    SquadAction = 92,          // client -> server: create/join/leave/query explorer squad
+    SquadUpdate = 93,          // server -> client: squad membership state & action response
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -296,6 +299,7 @@ struct OnlinePlayerEntry {
     ZoneKey zone;
     PlanetKey planet;
     bool onFoot = false;
+    std::string squadTag = {};
 };
 
 struct OnlineRosterRequestMsg {
@@ -348,6 +352,31 @@ struct OutpostYieldResultMsg {
     int64_t creditsAwarded = 0;
     double materialsAwarded = 0.0;
     std::string reason;
+};
+
+enum class SquadOp : uint8_t {
+    Create = 0,
+    Join = 1,
+    Leave = 2,
+    Info = 3,
+};
+inline constexpr uint8_t kSquadOpCount = 4;
+
+struct SquadActionMsg {
+    uint32_t requestId = 0;
+    uint8_t op = uint8_t(SquadOp::Info);
+    std::string tag;
+    std::string name;
+};
+
+struct SquadUpdateMsg {
+    uint32_t requestId = 0;
+    bool ok = false;
+    uint64_t squadId = 0;
+    std::string tag;
+    std::string name;
+    std::vector<std::string> members;
+    std::string message;
 };
 
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
@@ -467,5 +496,11 @@ bool decodeCollectOutpostYield(const uint8_t* data, size_t len, CollectOutpostYi
 
 std::vector<uint8_t> encodeOutpostYieldResult(const OutpostYieldResultMsg& m);
 bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResultMsg& out);
+
+std::vector<uint8_t> encodeSquadAction(const SquadActionMsg& m);
+bool decodeSquadAction(const uint8_t* data, size_t len, SquadActionMsg& out);
+
+std::vector<uint8_t> encodeSquadUpdate(const SquadUpdateMsg& m);
+bool decodeSquadUpdate(const uint8_t* data, size_t len, SquadUpdateMsg& out);
 
 }  // namespace wx::net

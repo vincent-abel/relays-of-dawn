@@ -272,6 +272,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             msg.senderId = peer.playerId;
             msg.senderName = peer.name;
             msg.senderRank = peer.explorerRank;
+            msg.squadTag = peer.squadTag;
             msg.global = req.global;
             msg.zone = peer.zone.inSystem ? peer.zone : req.zone;
             msg.text = req.text.substr(0, kMaxChatLen);
@@ -592,6 +593,70 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             peer.socket.queueFrame(net::MsgType::OutpostYieldResult, net::encodeOutpostYieldResult(res));
             break;
         }
+        case net::MsgType::SquadAction: {
+            net::SquadActionMsg req;
+            if (!net::decodeSquadAction(p, n, req)) return;
+            net::SquadUpdateMsg res;
+            res.requestId = req.requestId;
+            SquadInfo info;
+            std::string msg;
+            switch (net::SquadOp(req.op)) {
+                case net::SquadOp::Create: {
+                    const ActionError err =
+                        store_.createSquad(peer.playerId, peer.name, req.tag, req.name, nowMs(), info, msg);
+                    res.ok = (err == ActionError::Ok);
+                    if (res.ok) {
+                        res.squadId = info.id;
+                        res.tag = info.tag;
+                        res.name = info.name;
+                        res.members = std::move(info.members);
+                        peer.squadTag = info.tag;
+                    }
+                    res.message = msg;
+                    break;
+                }
+                case net::SquadOp::Join: {
+                    const ActionError err = store_.joinSquad(peer.playerId, peer.name, req.tag, info, msg);
+                    res.ok = (err == ActionError::Ok);
+                    if (res.ok) {
+                        res.squadId = info.id;
+                        res.tag = info.tag;
+                        res.name = info.name;
+                        res.members = std::move(info.members);
+                        peer.squadTag = info.tag;
+                    }
+                    res.message = msg;
+                    break;
+                }
+                case net::SquadOp::Leave: {
+                    const ActionError err = store_.leaveSquad(peer.playerId, msg);
+                    res.ok = (err == ActionError::Ok);
+                    if (res.ok) {
+                        peer.squadTag.clear();
+                    }
+                    res.message = msg;
+                    break;
+                }
+                case net::SquadOp::Info: {
+                    if (store_.getPlayerSquad(peer.playerId, info)) {
+                        res.ok = true;
+                        res.squadId = info.id;
+                        res.tag = info.tag;
+                        res.name = info.name;
+                        res.members = std::move(info.members);
+                        res.message = "Squad [" + info.tag + "] " + info.name;
+                        peer.squadTag = info.tag;
+                    } else {
+                        res.ok = false;
+                        res.message = "You are not in a squad. Use /squad create <TAG> <Name> or /squad join <TAG>";
+                        peer.squadTag.clear();
+                    }
+                    break;
+                }
+            }
+            peer.socket.queueFrame(net::MsgType::SquadUpdate, net::encodeSquadUpdate(res));
+            break;
+        }
         default: break;
     }
 }
@@ -726,6 +791,7 @@ void GameServer::sendOnlineRoster(Peer& peer, uint32_t maxEntries) {
         entry.zone = p->zone;
         entry.planet = p->zone.planetKey();
         entry.onFoot = p->onFoot;
+        entry.squadTag = p->squadTag;
         resp.players.push_back(std::move(entry));
     }
     std::sort(resp.players.begin(), resp.players.end(), [](const net::OnlinePlayerEntry& a, const net::OnlinePlayerEntry& b) {

@@ -47,6 +47,7 @@ private:
         bool handshaked = false;
         PlayerId playerId = 0;
         std::string name;
+        std::string squadTag;
         uint8_t avatarVariant = 0;
         uint8_t explorerRank = 0;
         bool onFoot = false;

@@ -669,6 +669,7 @@ DirectoryView Game::directoryView() const {
             DirectoryView::OnlinePlayer op;
             op.playerId = e.playerId;
             op.name = e.playerName;
+            op.squadTag = e.squadTag;
             op.explorerRank = e.explorerRank;
             op.onFoot = e.onFoot;
             op.isSelf = (e.playerId == myId);

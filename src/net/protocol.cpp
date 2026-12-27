@@ -515,6 +515,7 @@ std::vector<uint8_t> encodeChatRecv(const ChatMessage& m) {
     w.zoneKey(m.zone);
     w.str(m.text, kMaxChatLen);
     w.u64(m.timestampMs);
+    w.str(m.squadTag, kMaxSquadTagLen);
     return w.take();
 }
 
@@ -527,6 +528,7 @@ bool decodeChatRecv(const uint8_t* data, size_t len, ChatMessage& out) {
     out.zone = r.zoneKey();
     out.text = r.str(kMaxChatLen);
     out.timestampMs = r.u64();
+    out.squadTag = r.str(kMaxSquadTagLen);
     return r.done();
 }
 
@@ -1049,6 +1051,7 @@ std::vector<uint8_t> encodeOnlineRosterResponse(const OnlineRosterResponseMsg& m
         w.zoneKey(e.zone);
         w.planetKey(e.planet);
         w.bool8(e.onFoot);
+        w.str(e.squadTag, kMaxSquadTagLen);
     }
     return w.take();
 }
@@ -1067,6 +1070,7 @@ bool decodeOnlineRosterResponse(const uint8_t* data, size_t len, OnlineRosterRes
         e.zone = r.zoneKey();
         e.planet = r.planetKey();
         e.onFoot = r.bool8();
+        e.squadTag = r.str(kMaxSquadTagLen);
         if (!r.ok()) return false;
         out.players.push_back(std::move(e));
     }
@@ -1194,6 +1198,61 @@ bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResul
     if (!r.ok() || out.creditsAwarded < 0 || !std::isfinite(out.materialsAwarded) || out.materialsAwarded < 0.0) {
         return false;
     }
+    return r.done();
+}
+
+std::vector<uint8_t> encodeSquadAction(const SquadActionMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.u8(m.op);
+    w.str(m.tag, kMaxSquadTagLen);
+    w.str(m.name, kMaxTitleLen);
+    return w.take();
+}
+
+bool decodeSquadAction(const uint8_t* data, size_t len, SquadActionMsg& out) {
+    ByteReader r(data, len);
+    out = SquadActionMsg{};
+    out.requestId = r.u32();
+    out.op = r.u8();
+    out.tag = r.str(kMaxSquadTagLen);
+    out.name = r.str(kMaxTitleLen);
+    if (!r.ok() || out.op >= kSquadOpCount) return false;
+    return r.done();
+}
+
+std::vector<uint8_t> encodeSquadUpdate(const SquadUpdateMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.bool8(m.ok);
+    w.u64(m.squadId);
+    w.str(m.tag, kMaxSquadTagLen);
+    w.str(m.name, kMaxTitleLen);
+    const uint32_t count = uint32_t(std::min(m.members.size(), kMaxRecordsPerMessage));
+    w.u32(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        w.str(m.members[i], kMaxPlayerNameLen);
+    }
+    w.str(m.message, kMaxStringBytes);
+    return w.take();
+}
+
+bool decodeSquadUpdate(const uint8_t* data, size_t len, SquadUpdateMsg& out) {
+    ByteReader r(data, len);
+    out = SquadUpdateMsg{};
+    out.requestId = r.u32();
+    out.ok = r.bool8();
+    out.squadId = r.u64();
+    out.tag = r.str(kMaxSquadTagLen);
+    out.name = r.str(kMaxTitleLen);
+    const uint32_t count = r.u32();
+    if (!r.ok() || count > kMaxRecordsPerMessage) return false;
+    out.members.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        out.members.push_back(r.str(kMaxPlayerNameLen));
+        if (!r.ok()) return false;
+    }
+    out.message = r.str(kMaxStringBytes);
     return r.done();
 }
 

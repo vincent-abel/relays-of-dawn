@@ -278,6 +278,19 @@ bool WorldStore::initSchema(std::string& error) {
             updated_at INTEGER NOT NULL,
             PRIMARY KEY (galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx, commodity_id)
         );
+        CREATE TABLE IF NOT EXISTS squads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tag TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            leader_id INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS squad_members (
+            player_id INTEGER PRIMARY KEY,
+            squad_id INTEGER NOT NULL REFERENCES squads(id) ON DELETE CASCADE,
+            player_name TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_squad_members_squad ON squad_members(squad_id);
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
 
@@ -988,7 +1001,9 @@ ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t request
 
     const bool openBuild = (flags & kParcelCommunityBuild) != 0 ||
                            accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild);
-    if (parcelOwner != requesterId && !openBuild) {
+    const bool squadBuild = accessPolicy == uint8_t(ParcelAccessPolicy::Squad) &&
+                            areSameSquad(parcelOwner, requesterId);
+    if (parcelOwner != requesterId && !openBuild && !squadBuild) {
         outMsg = "parcel owned by another player";
         return ActionError::PermissionDenied;
     }
@@ -1090,8 +1105,10 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
                            : uint8_t(ParcelAccessPolicy::Visitors);
     }
 
+    const bool squadBuild = accessPolicy == uint8_t(ParcelAccessPolicy::Squad) &&
+                            areSameSquad(parcelOwner, requesterId);
     if (requesterId != structOwner && requesterId != parcelOwner &&
-        accessPolicy != uint8_t(ParcelAccessPolicy::OpenBuild)) {
+        accessPolicy != uint8_t(ParcelAccessPolicy::OpenBuild) && !squadBuild) {
         outMsg = "permission denied";
         return ActionError::PermissionDenied;
     }
@@ -1667,6 +1684,305 @@ ActionError WorldStore::validateVisitorRefuel(const PlanetKey& planet, ParcelId 
 
     outMsg = "ok";
     return ActionError::Ok;
+}
+
+ActionError WorldStore::createSquad(PlayerId leaderId, const std::string& leaderName, const std::string& rawTag,
+                                    const std::string& name, uint64_t nowMs, SquadInfo& outSquad, std::string& outMsg) {
+    outSquad = SquadInfo{};
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (leaderId == 0) {
+        outMsg = "invalid player";
+        return ActionError::InvalidArgument;
+    }
+    const std::string tag = normalizeSquadTag(rawTag);
+    if (tag.empty()) {
+        outMsg = "squad tag must be 1-5 uppercase letters/digits";
+        return ActionError::InvalidArgument;
+    }
+    size_t ns = 0;
+    while (ns < name.size() && (name[ns] == ' ' || name[ns] == '\t')) ++ns;
+    size_t ne = name.size();
+    while (ne > ns && (name[ne - 1] == ' ' || name[ne - 1] == '\t')) --ne;
+    const std::string cleanName = (ne > ns) ? name.substr(ns, std::min(ne - ns, kMaxTitleLen)) : std::string();
+    if (cleanName.empty()) {
+        outMsg = "squad name cannot be empty";
+        return ActionError::InvalidArgument;
+    }
+
+    SquadInfo existing;
+    if (getPlayerSquad(leaderId, existing)) {
+        outMsg = "already in squad [" + existing.tag + "]; leave it first";
+        return ActionError::AlreadyExists;
+    }
+
+    std::string sqlErr;
+    {
+        Stmt checkTag;
+        if (!checkTag.prepare(db_, "SELECT id FROM squads WHERE tag=?;", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        bindText(checkTag.get(), 1, tag);
+        const int rc = sqlite3_step(checkTag.get());
+        if (rc == SQLITE_ROW) {
+            outMsg = "squad tag [" + tag + "] is already taken";
+            return ActionError::AlreadyExists;
+        }
+        if (rc != SQLITE_DONE) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    uint64_t squadId = 0;
+    {
+        Stmt ins;
+        if (!ins.prepare(db_, "INSERT INTO squads (tag, name, leader_id, created_at) VALUES (?,?,?,?);", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        bindText(ins.get(), 1, tag);
+        bindText(ins.get(), 2, cleanName);
+        sqlite3_bind_int64(ins.get(), 3, toSigned64(leaderId));
+        sqlite3_bind_int64(ins.get(), 4, toSigned64(nowMs));
+        if (sqlite3_step(ins.get()) != SQLITE_DONE) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::AlreadyExists;
+        }
+        squadId = uint64_t(sqlite3_last_insert_rowid(db_));
+    }
+
+    const std::string cleanPlayer = leaderName.empty() ? ("Pilot-" + std::to_string(leaderId))
+                                                       : leaderName.substr(0, kMaxPlayerNameLen);
+    {
+        Stmt insMem;
+        if (!insMem.prepare(db_, "INSERT INTO squad_members (player_id, squad_id, player_name) VALUES (?,?,?);", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(insMem.get(), 1, toSigned64(leaderId));
+        sqlite3_bind_int64(insMem.get(), 2, toSigned64(squadId));
+        bindText(insMem.get(), 3, cleanPlayer);
+        if (sqlite3_step(insMem.get()) != SQLITE_DONE) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    outSquad.id = squadId;
+    outSquad.tag = tag;
+    outSquad.name = cleanName;
+    outSquad.leaderId = leaderId;
+    outSquad.createdAt = nowMs;
+    outSquad.members = {cleanPlayer};
+    outMsg = "Created squad [" + tag + "] " + cleanName;
+    return ActionError::Ok;
+}
+
+ActionError WorldStore::joinSquad(PlayerId playerId, const std::string& playerName, const std::string& rawTag,
+                                  SquadInfo& outSquad, std::string& outMsg) {
+    outSquad = SquadInfo{};
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (playerId == 0) {
+        outMsg = "invalid player";
+        return ActionError::InvalidArgument;
+    }
+    const std::string tag = normalizeSquadTag(rawTag);
+    if (tag.empty()) {
+        outMsg = "squad tag must be 1-5 uppercase letters/digits";
+        return ActionError::InvalidArgument;
+    }
+
+    SquadInfo existing;
+    if (getPlayerSquad(playerId, existing)) {
+        if (existing.tag == tag) {
+            outMsg = "already a member of [" + tag + "]";
+        } else {
+            outMsg = "already in squad [" + existing.tag + "]; leave it first";
+        }
+        return ActionError::AlreadyExists;
+    }
+
+    std::string sqlErr;
+    uint64_t squadId = 0;
+    {
+        Stmt q;
+        if (!q.prepare(db_, "SELECT id FROM squads WHERE tag=?;", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        bindText(q.get(), 1, tag);
+        const int rc = sqlite3_step(q.get());
+        if (rc == SQLITE_DONE) {
+            outMsg = "squad [" + tag + "] not found";
+            return ActionError::NotFound;
+        }
+        if (rc != SQLITE_ROW) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        squadId = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+    }
+
+    const std::string cleanPlayer = playerName.empty() ? ("Pilot-" + std::to_string(playerId))
+                                                       : playerName.substr(0, kMaxPlayerNameLen);
+    {
+        Stmt ins;
+        if (!ins.prepare(db_, "INSERT INTO squad_members (player_id, squad_id, player_name) VALUES (?,?,?);", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(ins.get(), 1, toSigned64(playerId));
+        sqlite3_bind_int64(ins.get(), 2, toSigned64(squadId));
+        bindText(ins.get(), 3, cleanPlayer);
+        if (sqlite3_step(ins.get()) != SQLITE_DONE) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    getPlayerSquad(playerId, outSquad);
+    outMsg = "Joined squad [" + outSquad.tag + "] " + outSquad.name;
+    return ActionError::Ok;
+}
+
+ActionError WorldStore::leaveSquad(PlayerId playerId, std::string& outMsg) {
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (playerId == 0) {
+        outMsg = "invalid player";
+        return ActionError::InvalidArgument;
+    }
+
+    std::string sqlErr;
+    uint64_t squadId = 0;
+    std::string tag;
+    PlayerId leaderId = 0;
+    {
+        Stmt q;
+        if (!q.prepare(db_,
+                       "SELECT s.id, s.tag, s.leader_id "
+                       "FROM squad_members m JOIN squads s ON m.squad_id = s.id WHERE m.player_id=?;",
+                       sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+        const int rc = sqlite3_step(q.get());
+        if (rc == SQLITE_DONE) {
+            outMsg = "you are not in a squad";
+            return ActionError::NotFound;
+        }
+        if (rc != SQLITE_ROW) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        squadId = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        tag = colText(q.get(), 1);
+        leaderId = toUnsigned64(sqlite3_column_int64(q.get(), 2));
+    }
+
+    {
+        Stmt del;
+        if (!del.prepare(db_, "DELETE FROM squad_members WHERE player_id=?;", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(del.get(), 1, toSigned64(playerId));
+        if (sqlite3_step(del.get()) != SQLITE_DONE) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    PlayerId nextLeader = 0;
+    {
+        Stmt next;
+        if (next.prepare(db_, "SELECT player_id FROM squad_members WHERE squad_id=? ORDER BY rowid ASC LIMIT 1;", sqlErr)) {
+            sqlite3_bind_int64(next.get(), 1, toSigned64(squadId));
+            if (sqlite3_step(next.get()) == SQLITE_ROW) {
+                nextLeader = toUnsigned64(sqlite3_column_int64(next.get(), 0));
+            }
+        }
+    }
+
+    if (nextLeader == 0) {
+        Stmt delSquad;
+        if (delSquad.prepare(db_, "DELETE FROM squads WHERE id=?;", sqlErr)) {
+            sqlite3_bind_int64(delSquad.get(), 1, toSigned64(squadId));
+            sqlite3_step(delSquad.get());
+        }
+    } else if (leaderId == playerId) {
+        Stmt updLeader;
+        if (updLeader.prepare(db_, "UPDATE squads SET leader_id=? WHERE id=?;", sqlErr)) {
+            sqlite3_bind_int64(updLeader.get(), 1, toSigned64(nextLeader));
+            sqlite3_bind_int64(updLeader.get(), 2, toSigned64(squadId));
+            sqlite3_step(updLeader.get());
+        }
+    }
+
+    outMsg = "Left squad [" + tag + "]";
+    return ActionError::Ok;
+}
+
+bool WorldStore::getPlayerSquad(PlayerId playerId, SquadInfo& outSquad) const {
+    outSquad = SquadInfo{};
+    if (!db_ || playerId == 0) return false;
+
+    std::string sqlErr;
+    {
+        Stmt q;
+        if (!q.prepare(db_,
+                       "SELECT s.id, s.tag, s.name, s.leader_id, s.created_at "
+                       "FROM squad_members m JOIN squads s ON m.squad_id = s.id WHERE m.player_id=?;",
+                       sqlErr)) {
+            return false;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+        if (sqlite3_step(q.get()) != SQLITE_ROW) return false;
+        outSquad.id = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        outSquad.tag = colText(q.get(), 1);
+        outSquad.name = colText(q.get(), 2);
+        outSquad.leaderId = toUnsigned64(sqlite3_column_int64(q.get(), 3));
+        outSquad.createdAt = toUnsigned64(sqlite3_column_int64(q.get(), 4));
+    }
+
+    {
+        Stmt m;
+        if (m.prepare(db_, "SELECT player_name FROM squad_members WHERE squad_id=? ORDER BY player_name ASC;", sqlErr)) {
+            sqlite3_bind_int64(m.get(), 1, toSigned64(outSquad.id));
+            while (sqlite3_step(m.get()) == SQLITE_ROW) {
+                outSquad.members.push_back(colText(m.get(), 0));
+            }
+        }
+    }
+    return true;
+}
+
+bool WorldStore::areSameSquad(PlayerId playerA, PlayerId playerB) const {
+    if (!db_ || playerA == 0 || playerB == 0) return false;
+    std::string sqlErr;
+    Stmt q;
+    if (!q.prepare(db_,
+                   "SELECT COUNT(*) FROM squad_members a JOIN squad_members b ON a.squad_id = b.squad_id "
+                   "WHERE a.player_id=? AND b.player_id=?;",
+                   sqlErr)) {
+        return false;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerA));
+    sqlite3_bind_int64(q.get(), 2, toSigned64(playerB));
+    if (sqlite3_step(q.get()) == SQLITE_ROW) {
+        return sqlite3_column_int(q.get(), 0) > 0;
+    }
+    return false;
 }
 
 }  // namespace wx::server

@@ -69,6 +69,7 @@ void NetClient::disconnect() {
     relayCoopBonuses_.clear();
     visitorTips_.clear();
     outpostYieldResults_.clear();
+    squadUpdates_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -260,6 +261,11 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeOutpostYieldResult(p, n, m)) outpostYieldResults_.push_back(std::move(m));
             break;
         }
+        case MsgType::SquadUpdate: {
+            SquadUpdateMsg m;
+            if (decodeSquadUpdate(p, n, m)) squadUpdates_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -398,6 +404,14 @@ bool NetClient::sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, Pl
     return socket_.queueFrame(MsgType::VisitorRefuel, encodeVisitorRefuel(m));
 }
 
+uint32_t NetClient::sendSquadAction(SquadOp op, const std::string& tag, const std::string& name) {
+    if (state_ != ConnectionState::Connected) return 0;
+    const uint32_t id = nextRequestId_++;
+    SquadActionMsg m{id, uint8_t(op), tag, name};
+    if (!socket_.queueFrame(MsgType::SquadAction, encodeSquadAction(m))) return 0;
+    return id;
+}
+
 std::vector<ChatMessage> NetClient::drainChat() { return takeQueue(chat_); }
 std::vector<GateEventMsg> NetClient::drainGateEvents() { return takeQueue(gateEvents_); }
 std::vector<PlanetSnapshotMsg> NetClient::drainSnapshots() { return takeQueue(snapshots_); }
@@ -413,5 +427,6 @@ std::vector<OnlineRosterResponseMsg> NetClient::drainOnlineRoster() { return tak
 std::vector<RelayCoopBonusMsg> NetClient::drainRelayCoopBonuses() { return takeQueue(relayCoopBonuses_); }
 std::vector<VisitorTipMsg> NetClient::drainVisitorTips() { return takeQueue(visitorTips_); }
 std::vector<OutpostYieldResultMsg> NetClient::drainOutpostYieldResults() { return takeQueue(outpostYieldResults_); }
+std::vector<SquadUpdateMsg> NetClient::drainSquadUpdates() { return takeQueue(squadUpdates_); }
 
 }  // namespace wx::net

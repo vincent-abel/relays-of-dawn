@@ -38,7 +38,7 @@ void pump(server::GameServer& srv, std::vector<NetClient*> clients, int rounds =
 }
 
 void testProtocolV11() {
-    CHECK(kProtoVersion == 11);
+    CHECK(kProtoVersion >= 11);
     CHECK(uint16_t(MsgType::SetParcelPolicy) == 88);
     CHECK(uint16_t(MsgType::CollectOutpostYield) == 89);
     CHECK(uint16_t(MsgType::OutpostYieldResult) == 90);
