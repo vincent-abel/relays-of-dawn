@@ -1201,6 +1201,13 @@ private:
     void checkFindEarthCompletion();
     float drawQuestTracker(float x, float y);
     void drawQuestCompletionBanner();
+
+    // Guided core-loop milestones (world/milestones.h).
+    bool showMilestones_ = true;
+    MilestoneState& milestones() { return progress_.here().milestones; }
+    const MilestoneState& milestones() const { return progress_.here().milestones; }
+    void triggerMilestone(MilestoneId id);
+    float drawMilestoneTracker(float x, float y);
 };
 
 }  // namespace wx

@@ -32,6 +32,8 @@ ShipUpgrades saneUpgrades(ShipUpgrades u) {
     u.fuelEfficiency = std::clamp(u.fuelEfficiency, 0, ShipUpgrades::kMaxLevel);
     u.cargoCapacity = std::clamp(u.cargoCapacity, 0, ShipUpgrades::kMaxLevel);
     u.scannerSpeed = std::clamp(u.scannerSpeed, 0, ShipUpgrades::kMaxLevel);
+    u.hyperdriveRange = std::clamp(u.hyperdriveRange, 0, ShipUpgrades::kMaxLevel);
+    u.probeStrength = std::clamp(u.probeStrength, 0, ShipUpgrades::kMaxLevel);
     return u;
 }
 
@@ -48,6 +50,21 @@ double maxMaterialsCapacity(const ShipUpgrades& u) {
 double scanCooldownMultiplier(const ShipUpgrades& u) {
     const int lvl = std::clamp(u.scannerSpeed, 0, ShipUpgrades::kMaxLevel);
     return 1.0 - 0.15 * double(lvl);
+}
+
+double hyperdriveRangeMultiplier(const ShipUpgrades& u) {
+    const int lvl = std::clamp(u.hyperdriveRange, 0, ShipUpgrades::kMaxLevel);
+    return 1.0 + 0.20 * double(lvl);
+}
+
+double hyperdriveChargeMultiplier(const ShipUpgrades& u) {
+    const int lvl = std::clamp(u.hyperdriveRange, 0, ShipUpgrades::kMaxLevel);
+    return 1.0 - 0.12 * double(lvl);
+}
+
+double probeStrengthMultiplier(const ShipUpgrades& u) {
+    const int lvl = std::clamp(u.probeStrength, 0, ShipUpgrades::kMaxLevel);
+    return 1.0 + 0.18 * double(lvl);
 }
 
 int64_t upgradeCost(int currentLevel, int64_t baseCost) {

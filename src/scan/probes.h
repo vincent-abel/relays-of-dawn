@@ -136,7 +136,7 @@ struct ScanResult {
 };
 
 // The lock one scan gives on a signature, 0..100, and how many probes reach it.
-int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits = nullptr);
+int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits = nullptr, double strengthMult = 1.0);
 // Where a scan at this lock places a signature, and how sure it is: a point at most `uncertainty`
 // from the truth, the same for the same signature and lock.
 void scanEstimate(const Signature& sig, ScanScale scale, int lockPct, double formationRadius, dvec3& estimate, double& uncertainty);
@@ -166,7 +166,8 @@ class ProbeScanner {
 public:
     // Runs one scan of the formation over the signatures and returns the results of those it reached
     // or reached before, best lock first.
-    std::vector<ScanResult> scan(const ProbeFormation& f, ScanScale scale, const std::vector<Signature>& sigs);
+    std::vector<ScanResult> scan(const ProbeFormation& f, ScanScale scale, const std::vector<Signature>& sigs,
+                                 double strengthMult = 1.0);
     int best(const PlanetKey& key, SignatureCategory category = SignatureCategory::World) const;    // 0 when never reached
     // The best lock of a signature and where that scan placed it; false when never reached.
     bool bestOf(const PlanetKey& key, int& lock, dvec3& estimate, double& uncertainty,

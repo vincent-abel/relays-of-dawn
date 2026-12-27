@@ -137,6 +137,7 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
         synth_->trigger(Sound::Click);
         notify(fmt("Bought %dx %s (-%lld cr)", qty, commoditySpec(c).name,
                    static_cast<long long>(totalCost)));
+        triggerMilestone(MilestoneId::FrontierHauler);
     } else {
         const int held = cargo.units[size_t(idx)];
         const int soldQty = std::min(qty, held);
@@ -158,6 +159,8 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
             notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", soldQty, commoditySpec(c).name,
                        static_cast<long long>(totalEarned), static_cast<long long>(profit)));
         }
+        triggerMilestone(MilestoneId::FrontierHauler);
+        if (profit > 0) triggerMilestone(MilestoneId::GalacticMerchant);
     }
 }
 
@@ -201,6 +204,7 @@ void Game::tradeBuy(int qty) {
     synth_->trigger(Sound::Click);
     notify(fmt("Bought %dx %s (-%lld cr)", res.quantity, commoditySpec(c).name,
                static_cast<long long>(res.totalCredits)));
+    triggerMilestone(MilestoneId::FrontierHauler);
 }
 
 void Game::tradeSell(int qty) {
@@ -237,6 +241,8 @@ void Game::tradeSell(int qty) {
         notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", res.quantity, commoditySpec(c).name,
                    static_cast<long long>(res.totalCredits), static_cast<long long>(res.profit)));
     }
+    triggerMilestone(MilestoneId::FrontierHauler);
+    if (res.profit > 0) triggerMilestone(MilestoneId::GalacticMerchant);
 }
 
 bool Game::tradeUiKey(int key) {

@@ -47,6 +47,7 @@ struct ScanSituation {
     double time = 0;                       // seconds of game time
     uint64_t frame = 0;                    // frames drawn so far
     double scanCooldownMult = 1.0;         // ship upgrade multiplier for scan cooldown
+    double probeStrengthMult = 1.0;        // ship upgrade multiplier for probe signal strength & lock speed
 
     ScanScale scale() const { return system ? ScanScale::System : ScanScale::Galactic; }
     dvec3 shipPos() const { return system ? sysKm / kAuKm : galLy; }   // in the unit of the scale

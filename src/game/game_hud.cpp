@@ -729,6 +729,9 @@ void Game::drawHud() {
     if (findEarth().active) {
         status.h = drawQuestTracker(status.x, status.y + status.h + ui.px(10)) - status.y;
     }
+    if (const float msTop = status.y + status.h + ui.px(10), msBot = drawMilestoneTracker(status.x, msTop); msBot > msTop) {
+        status.h = msBot - status.y;
+    }
 
     // Details panel (F2), and the scanner's under it.
     ui::Rect scanTop;

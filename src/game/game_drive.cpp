@@ -143,6 +143,7 @@ void Game::startJump() {
     auto priced = [&](JumpAim aim) {
         aim.fuel = plan.fuel;
         if (plan.coil) aim.chargeSeconds = play::kCoilChargeSeconds;
+        else aim.chargeSeconds = kChargeSeconds * hyperdriveChargeMultiplier(upgrades());
         return aim;
     };
     if (!target_) {

@@ -171,6 +171,7 @@ void Game::coreInstalled(const GateRecord& gate, bool mine) {
     wakeAge_ = 0;
     dialUi_ = false;            // the ring is what there is to see
     notify(mine ? "The gate wakes: you lit it" : "The gate wakes: lit by " + gate.litBy);
+    if (mine) triggerMilestone(MilestoneId::ReigniteTheDawn);
     if (mine && findEarth().active && !findEarth().earthFound) {
         ++findEarth().gatesRelit;
         progress_.touch();
@@ -221,6 +222,7 @@ void Game::arriveThroughGate(GateWorld dest) {
     gal_ = system_.starPos + sysKm_ / kLyKm;
     // The gate behind stays open a moment, then closes.
     gate_.arrived();
+    triggerMilestone(MilestoneId::ReigniteTheDawn);
 }
 
 }  // namespace wx

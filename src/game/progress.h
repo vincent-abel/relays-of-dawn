@@ -18,6 +18,7 @@
 #include "scan/probes.h"
 #include "world/contracts.h"
 #include "world/gate_state.h"
+#include "world/milestones.h"
 #include "world/quest.h"
 #include "world/resources.h"
 #include "world/trade.h"
@@ -44,6 +45,7 @@ struct UniverseProgress {
     std::array<std::vector<ScanLock>, 2> locks;   // of the probes, by ScanScale
     FindEarthQuest findEarth;                // "Find Earth" long-term quest state
     TradeState trade;                        // trade cargo hold & visited market states
+    MilestoneState milestones;               // guided core-loop milestone completion bitmask
 };
 
 class Progress {

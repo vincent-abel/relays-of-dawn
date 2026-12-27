@@ -56,6 +56,7 @@ ScanSituation Game::scanSituation() const {
     at.time = time_;
     at.frame = frameCount_;
     at.scanCooldownMult = scanCooldownMultiplier(upgrades());
+    at.probeStrengthMult = probeStrengthMultiplier(upgrades());
     return at;
 }
 
@@ -68,6 +69,7 @@ bool Game::ScanLink::learn(const PlanetKey& place) { return game_.markKnown(plac
 void Game::ScanLink::discovered(const PlanetKey& place) {
     game_.net_.publishScan(place);
     game_.naming_.propose(place);
+    game_.triggerMilestone(MilestoneId::FirstSignal);
     if (game_.findEarth().active && !game_.findEarth().earthFound && place.galaxy == GalaxyCell{0, 0, 0} && game_.galaxy_) {
         const std::vector<Star> stars = game_.galaxy_->generateCell(place.star.cell);
         if (place.star.index < stars.size()) {
@@ -87,12 +89,15 @@ void Game::ScanLink::discovered(const PlanetKey& place) {
 const std::vector<ScanLock>& Game::ScanLink::locks(ScanScale scale) const { return game_.progress_.here().locks[size_t(scale)]; }
 
 void Game::ScanLink::keepLocks(ScanScale scale, std::vector<ScanLock> locks) {
+    const bool hasLock = !locks.empty();
     game_.progress_.here().locks[size_t(scale)] = std::move(locks);
     game_.progress_.touch();
+    if (hasLock) game_.triggerMilestone(MilestoneId::FirstSignal);
 }
 
 // What a scan has just locked is targeted: the jump key goes there, the bookmark key keeps it.
 void Game::ScanLink::lockedFirst(const ScanResult& result) {
+    game_.triggerMilestone(MilestoneId::FirstSignal);
     if (game_.hyperdrive_.phase() != Drive::Normal) return;
     if (result.sig.category == SignatureCategory::Wormhole && game_.inSystem_ && game_.system_.wormhole) {
         Target t;

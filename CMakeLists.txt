@@ -64,6 +64,7 @@ add_library(wx_core STATIC
   src/world/gate_state.cpp
   src/world/resources.cpp
   src/world/contracts.cpp
+  src/world/milestones.cpp
   src/world/trade.cpp
   src/world/quest.cpp
   src/world/probe_scan.cpp
@@ -428,6 +429,9 @@ add_test(NAME settlements COMMAND test_settlements)
 add_executable(test_contracts tests/test_contracts.cpp)
 target_link_libraries(test_contracts PRIVATE wx_core)
 add_test(NAME contracts COMMAND test_contracts)
+add_executable(test_milestones tests/test_milestones.cpp)
+target_link_libraries(test_milestones PRIVATE wx_core)
+add_test(NAME milestones COMMAND test_milestones)
 add_executable(test_trade tests/test_trade.cpp)
 target_link_libraries(test_trade PRIVATE wx_core)
 add_test(NAME trade COMMAND test_trade)

@@ -76,6 +76,9 @@ void Game::BuildLink::useMaterials(double units) {
 void Game::BuildLink::changed() {
     game_.progress_.here().bases[game_.currentPlanetKey()] = {game_.builder_.claimed(), game_.builder_.built()};
     game_.keepProgress();
+    if (!game_.builder_.claimed().empty() && !game_.builder_.built().empty()) {
+        game_.triggerMilestone(MilestoneId::ClaimTheHorizon);
+    }
 }
 
 void Game::BuildLink::sound(Sound sound) { game_.synth_->trigger(sound); }

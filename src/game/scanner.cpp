@@ -244,7 +244,7 @@ void Scanner::finishScan(const ScanSituation& at) {
     std::vector<Signature> had;
     for (const Signature& s : sigs)
         if (s.category != SignatureCategory::World && probeScanner().best(s.key, s.category) >= 100) had.push_back(s);
-    std::vector<ScanResult> results = probeScanner().scan(probes_.f, probes_.scale, sigs);
+    std::vector<ScanResult> results = probeScanner().scan(probes_.f, probes_.scale, sigs, at.probeStrengthMult);
     host_.keepLocks(probes_.scale, probeScanner().locks());
     int locked = 0;
     std::string lastLocked;
