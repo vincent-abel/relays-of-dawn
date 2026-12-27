@@ -69,8 +69,22 @@ void reuseAddress(int fd) {
     ::setsockopt(handle(fd), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&one), sizeof(one));
 }
 
+void reuseAddressUdp(int fd) {
+    const BOOL one = TRUE;
+    ::setsockopt(handle(fd), SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof(one));
+}
+
+void enableBroadcast(int fd) {
+    const BOOL one = TRUE;
+    ::setsockopt(handle(fd), SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&one), sizeof(one));
+}
+
 int connectTo(int fd, const sockaddr* address, size_t length) {
     return ::connect(handle(fd), address, int(length)) == 0 ? 0 : -1;
+}
+
+bool bindSocket(int fd, const sockaddr* address, size_t length) {
+    return ::bind(handle(fd), address, int(length)) == 0;
 }
 
 bool bindAndListen(int fd, const sockaddr* address, size_t length, int backlog) {
@@ -97,6 +111,30 @@ long long sendSome(int fd, const uint8_t* data, size_t length) {
 long long receiveSome(int fd, uint8_t* data, size_t length) {
     const int n = ::recv(handle(fd), reinterpret_cast<char*>(data), int(length > 0x40000000 ? 0x40000000 : length), 0);
     return n == SOCKET_ERROR ? -1 : n;
+}
+
+long long sendTo(int fd, const uint8_t* data, size_t length, const sockaddr* address, size_t addrLength) {
+    const int n = ::sendto(handle(fd), reinterpret_cast<const char*>(data), int(length > 0x40000000 ? 0x40000000 : length), 0, address,
+                           int(addrLength));
+    return n == SOCKET_ERROR ? -1 : n;
+}
+
+long long receiveFrom(int fd, uint8_t* data, size_t length, sockaddr* address, size_t* addrLength) {
+    int alen = addrLength ? int(*addrLength) : 0;
+    const int n = ::recvfrom(handle(fd), reinterpret_cast<char*>(data), int(length > 0x40000000 ? 0x40000000 : length), 0, address,
+                             addrLength ? &alen : nullptr);
+    if (addrLength) *addrLength = alen >= 0 ? size_t(alen) : 0;
+    return n == SOCKET_ERROR ? -1 : n;
+}
+
+std::string formatAddress(const sockaddr* address) {
+    if (!address) return {};
+    char buf[NI_MAXHOST] = {};
+    const int addrLen = address->sa_family == AF_INET ? int(sizeof(sockaddr_in))
+                                                      : (address->sa_family == AF_INET6 ? int(sizeof(sockaddr_in6)) : 0);
+    if (addrLen == 0) return {};
+    if (::getnameinfo(address, addrLen, buf, sizeof(buf), nullptr, 0, NI_NUMERICHOST) == 0) return buf;
+    return {};
 }
 
 uint16_t localPort(int fd) {
@@ -146,7 +184,21 @@ void reuseAddress(int fd) {
     ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 }
 
+void reuseAddressUdp(int fd) {
+    const int one = 1;
+    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+}
+
+void enableBroadcast(int fd) {
+    const int one = 1;
+    ::setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
+}
+
 int connectTo(int fd, const sockaddr* address, size_t length) { return ::connect(fd, address, socklen_t(length)); }
+
+bool bindSocket(int fd, const sockaddr* address, size_t length) {
+    return ::bind(fd, address, socklen_t(length)) == 0;
+}
 
 bool bindAndListen(int fd, const sockaddr* address, size_t length, int backlog) {
     return ::bind(fd, address, socklen_t(length)) == 0 && ::listen(fd, backlog) == 0;
@@ -168,6 +220,27 @@ int pendingError(int fd) {
 
 long long sendSome(int fd, const uint8_t* data, size_t length) { return ::send(fd, data, length, MSG_NOSIGNAL); }
 long long receiveSome(int fd, uint8_t* data, size_t length) { return ::recv(fd, data, length, 0); }
+
+long long sendTo(int fd, const uint8_t* data, size_t length, const sockaddr* address, size_t addrLength) {
+    return ::sendto(fd, data, length, MSG_NOSIGNAL, address, socklen_t(addrLength));
+}
+
+long long receiveFrom(int fd, uint8_t* data, size_t length, sockaddr* address, size_t* addrLength) {
+    socklen_t alen = addrLength ? socklen_t(*addrLength) : 0;
+    const ssize_t n = ::recvfrom(fd, data, length, 0, address, addrLength ? &alen : nullptr);
+    if (addrLength) *addrLength = size_t(alen);
+    return n;
+}
+
+std::string formatAddress(const sockaddr* address) {
+    if (!address) return {};
+    char buf[NI_MAXHOST] = {};
+    const int addrLen = address->sa_family == AF_INET ? int(sizeof(sockaddr_in))
+                                                      : (address->sa_family == AF_INET6 ? int(sizeof(sockaddr_in6)) : 0);
+    if (addrLen == 0) return {};
+    if (::getnameinfo(address, addrLen, buf, sizeof(buf), nullptr, 0, NI_NUMERICHOST) == 0) return buf;
+    return {};
+}
 
 uint16_t localPort(int fd) {
     sockaddr_storage ss{};

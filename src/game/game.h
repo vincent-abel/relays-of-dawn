@@ -72,6 +72,7 @@
 #include "game/gate_tunnel.h"
 #include "game/menu.h"
 #include "game/menu_view.h"
+#include "net/lan_discovery.h"
 #include "game/model_preview.h"
 #include "game/planet_carry.h"
 #include "game/net_session.h"
@@ -453,6 +454,9 @@ private:
     void drawTutorial();
     // The menu opened with Esc (game/menu.h), which edits settings_ and keeps them in their file.
     Menu menu_{settings_};
+    net::LanBrowser lanBrowser_;
+    double lastLanProbe_ = -10.0;
+    void updateLanDiscovery();
     void openMenu(MenuPage page);
     void startWorld();                      // builds the galaxy and puts the player in it (from the title menu)
     void showLoading(const std::string& what);   // a frame with only a loading line, while startWorld() works

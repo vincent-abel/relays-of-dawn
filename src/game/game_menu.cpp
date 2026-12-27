@@ -19,7 +19,23 @@ void Game::openMenu(MenuPage page) {
 void Game::closeMenu() {
     if (!inWorld_) return;      // the title menu stays until the player picks a way into the game
     menu_.close();
+    updateLanDiscovery();
     readCursor(window_, lastX_, lastY_);
+}
+
+void Game::updateLanDiscovery() {
+    if (menu_.isOpen() && menu_.page() == MenuPage::Multiplayer) {
+        const double now = glfwGetTime();
+        if (!lanBrowser_.active() || now - lastLanProbe_ >= 2.0) {
+            lanBrowser_.sendProbe();
+            lastLanProbe_ = now;
+        }
+        lanBrowser_.poll(now);
+    } else if (lanBrowser_.active()) {
+        lanBrowser_.stop();
+        lanBrowser_.clear();
+        lastLanProbe_ = -10.0;
+    }
 }
 
 MenuSituation Game::menuSituation() const {
@@ -30,6 +46,7 @@ MenuSituation Game::menuSituation() const {
     at.time = glfwGetTime();
     if (training_.active()) at.lesson = int(training_.lesson());
     at.nowPlaying = music_.automatic();
+    if (menu_.page() == MenuPage::Multiplayer) at.lanServers = lanBrowser_.entries();
     if (inWorld_) {
         at.serverStatus = net_.status();
         const bool listed = menu_.page() == MenuPage::Bookmarks;
@@ -104,6 +121,7 @@ void Game::menuClick() {
 
 // While the menu is open the game does not read the mouse: only where the cursor is.
 void Game::menuPointer() {
+    updateLanDiscovery();
     if (opt_.mouseX < 0) {
         const double cx = winCursorX_ * fbW_ / std::max(winW_, 1), cy = winCursorY_ * fbH_ / std::max(winH_, 1);
         if (cx != cursorX_ || cy != cursorY_) {

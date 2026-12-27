@@ -122,10 +122,17 @@ bool GameServer::start(const ServerConfig& cfg, std::string& error) {
         store_.close();
         return false;
     }
+    serverName_ = cfg.serverName.empty() ? std::string("Relays of Dawn LAN") : cfg.serverName;
+    maxPlayers_ = cfg.maxPlayers > 0 ? cfg.maxPlayers : 64;
+    if (cfg.lanDiscovery) {
+        // Best-effort UDP responder: never fail server startup if the discovery port is busy.
+        lanResponder_.start(cfg.lanDiscoveryPort);
+    }
     return true;
 }
 
 void GameServer::stop() {
+    lanResponder_.stop();
     zonePeers_.clear();
     planetPeers_.clear();
     visitorRefuelCooldownMs_.clear();
@@ -141,13 +148,17 @@ void GameServer::step(int pollTimeoutMs) {
         store_.purgeTaken(now);
     }
 
+    const size_t existingCount = peers_.size();
     std::vector<pollfd> pfds;
-    pfds.reserve(1 + peers_.size());
+    pfds.reserve(1 + existingCount + (lanResponder_.active() ? 1 : 0));
     pfds.push_back(net::os::pollEntry(listener_.fd(), POLLIN));
     for (const auto& p : peers_) {
         short ev = POLLIN;
         if (p->socket.hasPendingSend()) ev |= POLLOUT;
         pfds.push_back(net::os::pollEntry(p->socket.fd(), ev));
+    }
+    if (lanResponder_.active()) {
+        pfds.push_back(net::os::pollEntry(lanResponder_.fd(), POLLIN));
     }
 
     int rc = 0;
@@ -165,7 +176,6 @@ void GameServer::step(int pollTimeoutMs) {
         }
     }
 
-    const size_t existingCount = pfds.size() - 1;
     for (size_t i = 0; i < existingCount; ++i) {
         Peer& peer = *peers_[i];
         const short rev = pfds[i + 1].revents;
@@ -209,6 +219,21 @@ void GameServer::step(int pollTimeoutMs) {
     }
     for (auto& p : peers_) {
         if (p->socket.hasPendingSend()) p->socket.flushSend();
+    }
+
+    if (lanResponder_.active()) {
+        uint16_t online = 0;
+        for (const auto& p : peers_) {
+            if (p->handshaked && !p->dead) ++online;
+        }
+        net::LanServerEntry info;
+        info.tcpPort = listener_.localPort();
+        info.serverName = serverName_;
+        info.onlinePlayers = online;
+        info.maxPlayers = maxPlayers_;
+        info.protoVersion = net::kProtoVersion;
+        info.seed = store_.seed();
+        lanResponder_.poll(info);
     }
 }
 

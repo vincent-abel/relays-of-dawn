@@ -188,11 +188,19 @@ std::vector<MenuRow> Menu::rows(const MenuSituation& at) const {
         case MenuPage::Multiplayer: {
             const bool blink = std::fmod(at.time, 1.0) < 0.5;
             auto field = [&](const std::string& text, int row) { return text + (item_ == row && blink ? "_" : " "); };
-            return {{"Server (address:port)", field(serverText_, 0), Kind::Text, 0},
-                    {"Your name", field(nameText_, 1), Kind::Text, 0},
-                    {at.online ? "Reconnect" : "Connect", at.inWorld ? at.serverStatus : "", Kind::Button, 0},
-                    {"Disconnect", "", Kind::Button, 0},
-                    {"Back", "", Kind::Button, 0}};
+            std::vector<MenuRow> rows = {
+                {"Server (address:port)", field(serverText_, 0), Kind::Text, 0},
+                {"Your name", field(nameText_, 1), Kind::Text, 0},
+                {at.online ? "Reconnect" : "Connect", at.inWorld ? at.serverStatus : "", Kind::Button, 0},
+                {"Disconnect", "", Kind::Button, 0},
+            };
+            for (const net::LanServerEntry& s : at.lanServers) {
+                rows.push_back({"[LAN] " + s.serverName,
+                                fmt("%s:%u (%u/%u online)", s.host.c_str(), s.tcpPort, s.onlinePlayers, s.maxPlayers),
+                                Kind::Button, 0});
+            }
+            rows.push_back({"Back", "", Kind::Button, 0});
+            return rows;
         }
         case MenuPage::Audio: {
             const int choice = radio();
@@ -317,6 +325,13 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
                 result.command = MenuCommand::Connect;
             } else if (row == 3) {
                 result.command = MenuCommand::Disconnect;
+            } else if (row >= 4 && row < 4 + int(at.lanServers.size())) {
+                const net::LanServerEntry& s = at.lanServers[size_t(row - 4)];
+                serverText_ = s.host + ":" + std::to_string(s.tcpPort);
+                settings_.server = serverText_;
+                settings_.playerName = nameText_.empty() ? std::string("Pilot") : nameText_;
+                store(result);
+                result.command = MenuCommand::Connect;
             }
             break;
         case MenuPage::Tutorial:
@@ -360,6 +375,7 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
 MenuResult Menu::key(int key, const MenuSituation& at) {
     MenuResult result;
     const int count = int(rows(at).size());
+    if (count > 0 && item_ >= count) item_ = count - 1;
     if (rebind_ >= 0) {
         // The next key pressed becomes the action's key; Esc leaves it as it was. The digits and
         // Backspace have their own work and cannot be taken.

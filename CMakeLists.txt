@@ -164,6 +164,7 @@ add_library(wx_net STATIC
   src/net/socket_os.cpp
   src/net/transport.cpp
   src/net/client.cpp
+  src/net/lan_discovery.cpp
   src/game/net_session.cpp)
 target_link_libraries(wx_net PUBLIC wx_core Threads::Threads)
 if(WIN32)
@@ -478,6 +479,9 @@ add_test(NAME crafting COMMAND test_crafting)
 add_executable(test_wormholes tests/test_wormholes.cpp)
 target_link_libraries(test_wormholes PRIVATE wx_core)
 add_test(NAME wormholes COMMAND test_wormholes)
+add_executable(test_lan_discovery tests/test_lan_discovery.cpp)
+target_link_libraries(test_lan_discovery PRIVATE wx_net)
+add_test(NAME lan_discovery COMMAND test_lan_discovery)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)

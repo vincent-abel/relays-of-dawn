@@ -20,7 +20,7 @@ MenuBox menuBox(const ui::Canvas& ui, const Menu& menu, const MenuSituation& at,
     const bool two = menu.twoColumns(count);
     const float rowH = ui.px(two ? 36 : 40);
     const int perColumn = two ? (count + 1) / 2 : count;
-    const float width = ui.px(two ? 470 : 540), gap = ui.px(18);
+    const float width = ui.px(two ? 470 : (menu.page() == MenuPage::Multiplayer ? 620 : 540)), gap = ui.px(18);
     const int columns = two ? 2 : 1;
     const float body = menu.page() == MenuPage::Guide ? guideBodyHeight(ui, menu.settings()) : 0.0f;
     // The title menu has the name of the game above its panel: its rows start lower.
@@ -62,7 +62,11 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
         }
     }
     if (menu.page() == MenuPage::NewGalaxy) hint = "Type the digits of a seed    Enter: start    Esc: back";
-    if (menu.page() == MenuPage::Multiplayer) hint = "Type in the fields    Tab: next    Enter: connect    Esc: back";
+    if (menu.page() == MenuPage::Multiplayer) {
+        hint = at.lanServers.empty()
+                   ? "Scanning LAN for servers...    Tab: next    Enter: connect    Esc: back"
+                   : "Click a [LAN] server to connect    Tab: next    Enter: connect    Esc: back";
+    }
     if (titleMenu) hint = "Arrows or mouse: choose    Enter or click: select";
     if (menu.page() == MenuPage::Tutorial) hint = "You play each lesson, away from your own game    Esc: back";
     if (menu.page() == MenuPage::Guide) hint = "Left / Right: turn the page    Enter or click: select    Esc: back";

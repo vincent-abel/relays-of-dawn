@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "net/lan_discovery.h"
 #include "net/protocol.h"
 #include "net/transport.h"
 #include "server/world_store.h"
@@ -20,6 +21,10 @@ struct ServerConfig {
     uint16_t port = 7777;
     uint64_t seed = kOfficialSeed;
     std::string dbPath = "relays-of-dawn-server.db";
+    std::string serverName = "Relays of Dawn LAN";
+    bool lanDiscovery = true;
+    uint16_t lanDiscoveryPort = net::kLanDiscoveryPort;
+    uint16_t maxPlayers = 64;
 };
 
 class GameServer {
@@ -100,6 +105,9 @@ private:
     };
 
     net::TcpListener listener_;
+    net::LanResponder lanResponder_;
+    std::string serverName_ = "Relays of Dawn LAN";
+    uint16_t maxPlayers_ = 64;
     WorldStore store_;
     PlanetKey hubPlanet_;
     std::vector<std::unique_ptr<Peer>> peers_;
