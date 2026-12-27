@@ -112,6 +112,10 @@ bool GameServer::start(const ServerConfig& cfg, std::string& error) {
     stop();
     if (!store_.open(cfg.dbPath, cfg.seed, error)) return false;
     hubPlanet_ = store_.hub();
+    if (!store_.loadCommunityEvent(communityEvent_, error)) {
+        store_.close();
+        return false;
+    }
     purgedAt_ = unixNow();
     store_.purgeTaken(purgedAt_);
     if (!listener_.listen(cfg.bindHost, cfg.port, error)) {
@@ -236,6 +240,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         welcome.worldClock = worldClock();
         peer.socket.queueFrame(net::MsgType::Welcome, net::encodeWelcome(welcome));
         sendWorld(peer);
+        sendCommunityEvent(peer, false);
         return;
     }
 
@@ -324,6 +329,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                 // A world with a name is in the directory, if it gives a signature at all.
                 BeaconRecord beacon;
                 store_.publishScan(req.planet, hubPlanet_, peer.name, beacon, msg);
+                advanceCommunityEvent(CommunityGoalKind::DiscoverWorlds, 1);
             } else if (err == ActionError::AlreadyExists) {
                 sendDiscovery(peer, rec);      // the name it has
             }
@@ -375,6 +381,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                 delta.kind = net::DeltaKind::StructureAdded;
                 delta.structure = rec;
                 broadcastDelta(req.planet, delta);
+                advanceCommunityEvent(CommunityGoalKind::BuildOutpostModules, 1);
             }
             break;
         }
@@ -402,6 +409,9 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             std::string msg;
             const ActionError err = store_.publishScan(req.planet, hubPlanet_, peer.name, rec, msg);
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, 0, msg}));
+            if (err == ActionError::Ok) {
+                advanceCommunityEvent(CommunityGoalKind::DiscoverWorlds, 1);
+            }
             // Whoever finds a world that has a name learns it.
             std::optional<DiscoveryRecord> named;
             if (store_.findDiscovery(req.planet, named, msg) && named) sendDiscovery(peer, *named);
@@ -454,6 +464,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                         recipient->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
                     }
                 }
+                advanceCommunityEvent(CommunityGoalKind::ReigniteRelays, 1);
             }
             break;
         }
@@ -501,6 +512,9 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                                           unitPrice, msg);
             if (err == ActionError::Ok) {
                 broadcastMarketUpdate(req.planet, upd, &peer);
+                if (req.quantity > 0) {
+                    advanceCommunityEvent(CommunityGoalKind::TradeVolume, uint32_t(req.quantity));
+                }
             } else if (err == ActionError::OutOfBounds) {
                 net::MarketSnapshotMsg snap;
                 std::string snapMsg;
@@ -802,6 +816,46 @@ void GameServer::sendOnlineRoster(Peer& peer, uint32_t maxEntries) {
     const size_t limit = maxEntries == 0 ? 64u : std::min<size_t>(maxEntries, 256u);
     if (resp.players.size() > limit) resp.players.resize(limit);
     peer.socket.queueFrame(net::MsgType::OnlineRosterResponse, net::encodeOnlineRosterResponse(resp));
+}
+
+void GameServer::sendCommunityEvent(Peer& peer, bool justCompleted) {
+    net::CommunityEventSyncMsg msg;
+    msg.cycleId = communityEvent_.cycleId;
+    msg.kind = uint8_t(communityEvent_.kind);
+    msg.progress = communityEvent_.progress;
+    msg.target = communityEvent_.target;
+    msg.rewardCredits = communityEvent_.rewardCredits;
+    msg.rewardXp = communityEvent_.rewardXp;
+    msg.justCompleted = justCompleted;
+    msg.title = communityEvent_.title;
+    peer.socket.queueFrame(net::MsgType::CommunityEventSync, net::encodeCommunityEventSync(msg));
+}
+
+void GameServer::broadcastCommunityEvent(bool justCompleted) {
+    net::CommunityEventSyncMsg msg;
+    msg.cycleId = communityEvent_.cycleId;
+    msg.kind = uint8_t(communityEvent_.kind);
+    msg.progress = communityEvent_.progress;
+    msg.target = communityEvent_.target;
+    msg.rewardCredits = communityEvent_.rewardCredits;
+    msg.rewardXp = communityEvent_.rewardXp;
+    msg.justCompleted = justCompleted;
+    msg.title = communityEvent_.title;
+    const std::vector<uint8_t> payload = net::encodeCommunityEventSync(msg);
+    net::encodeFrameInto(net::MsgType::CommunityEventSync, payload.data(), payload.size(), frameBuf_);
+    for (auto& other : peers_) {
+        if (!other->dead && other->handshaked) {
+            other->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
+        }
+    }
+}
+
+void GameServer::advanceCommunityEvent(CommunityGoalKind actionKind, uint32_t amount) {
+    if (amount == 0 || communityEvent_.kind != actionKind) return;
+    const bool completed = contributeCommunityEvent(communityEvent_, actionKind, amount);
+    std::string err;
+    store_.saveCommunityEvent(communityEvent_, err);
+    broadcastCommunityEvent(completed);
 }
 
 }  // namespace wx::server

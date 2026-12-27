@@ -1151,6 +1151,7 @@ private:
         void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) override;
         void visitorTip(const net::VisitorTipMsg& tip) override;
         void outpostYieldResult(const net::OutpostYieldResultMsg& result) override;
+        void communityEventSync(const net::CommunityEventSyncMsg& ev) override;
 
     private:
         Game& game_;
@@ -1170,6 +1171,10 @@ private:
     void onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus);
     void onVisitorTip(const net::VisitorTipMsg& tip);
     void onOutpostYieldResult(const net::OutpostYieldResultMsg& result);
+    void onCommunityEventSync(const net::CommunityEventSyncMsg& ev);
+    void contributeOfflineCommunityEvent(CommunityGoalKind actionKind, uint32_t amount);
+    void awardCommunityEventCompletion(int64_t rewardCredits, int32_t rewardXp);
+    CommunityEventState communityEvent_ = makeCommunityEvent(1);
     DirectoryTabFilter directoryTab_ = DirectoryTabFilter::All;
     void setDirectoryTab(DirectoryTabFilter tab);
     void cycleDirectoryTab(bool allowClose);

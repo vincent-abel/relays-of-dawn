@@ -69,6 +69,8 @@ public:
     virtual void visitorTip(const net::VisitorTipMsg& tip) = 0;
     // Authoritative server-side outpost yield collection result.
     virtual void outpostYieldResult(const net::OutpostYieldResultMsg& result) = 0;
+    // Galactic Community Event state sync & completion broadcast.
+    virtual void communityEventSync(const net::CommunityEventSyncMsg& ev) = 0;
 
 protected:
     ~NetHost() = default;

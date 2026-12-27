@@ -215,6 +215,7 @@ void Game::tradeBuy(int qty) {
     notify(fmt("Bought %dx %s (-%lld cr)", res.quantity, commoditySpec(c).name,
                static_cast<long long>(res.totalCredits)));
     triggerMilestone(MilestoneId::FrontierHauler);
+    if (res.quantity > 0) contributeOfflineCommunityEvent(CommunityGoalKind::TradeVolume, uint32_t(res.quantity));
 }
 
 void Game::tradeSell(int qty) {
@@ -263,6 +264,7 @@ void Game::tradeSell(int qty) {
     }
     triggerMilestone(MilestoneId::FrontierHauler);
     if (res.profit > 0) triggerMilestone(MilestoneId::GalacticMerchant);
+    if (res.quantity > 0) contributeOfflineCommunityEvent(CommunityGoalKind::TradeVolume, uint32_t(res.quantity));
 }
 
 bool Game::tradeUiKey(int key) {

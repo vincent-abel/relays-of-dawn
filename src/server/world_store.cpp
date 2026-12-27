@@ -291,6 +291,16 @@ bool WorldStore::initSchema(std::string& error) {
             player_name TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_squad_members_squad ON squad_members(squad_id);
+        CREATE TABLE IF NOT EXISTS community_events (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            cycle_id INTEGER NOT NULL,
+            kind INTEGER NOT NULL,
+            progress INTEGER NOT NULL,
+            target INTEGER NOT NULL,
+            reward_credits INTEGER NOT NULL,
+            reward_xp INTEGER NOT NULL,
+            title TEXT NOT NULL
+        );
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
 
@@ -1985,4 +1995,80 @@ bool WorldStore::areSameSquad(PlayerId playerA, PlayerId playerB) const {
     return false;
 }
 
+bool WorldStore::loadCommunityEvent(CommunityEventState& out, std::string& error) {
+    out = makeCommunityEvent(1);
+    if (!db_) {
+        error = "database not open";
+        return false;
+    }
+    Stmt q;
+    if (!q.prepare(db_,
+                   "SELECT cycle_id, kind, progress, target, reward_credits, reward_xp, title "
+                   "FROM community_events WHERE id = 1;",
+                   error)) {
+        return false;
+    }
+    const int rc = sqlite3_step(q.get());
+    if (rc == SQLITE_DONE) {
+        return true;
+    }
+    if (rc != SQLITE_ROW) {
+        error = sqlite3_errmsg(db_);
+        return false;
+    }
+    const int64_t cycleId = sqlite3_column_int64(q.get(), 0);
+    const int kindRaw = sqlite3_column_int(q.get(), 1);
+    const int64_t progress = sqlite3_column_int64(q.get(), 2);
+    const int64_t target = sqlite3_column_int64(q.get(), 3);
+    const int64_t rewardCredits = sqlite3_column_int64(q.get(), 4);
+    const int rewardXp = sqlite3_column_int(q.get(), 5);
+    const std::string title = colText(q.get(), 6);
+
+    if (cycleId < 1 || kindRaw < 0 || !isValidCommunityGoalKind(uint8_t(kindRaw)) || target < 1) {
+        out = makeCommunityEvent(1);
+        return true;
+    }
+    out.cycleId = uint32_t(cycleId);
+    out.kind = CommunityGoalKind(uint8_t(kindRaw));
+    out.progress = uint32_t(std::max<int64_t>(0, progress));
+    out.target = uint32_t(target);
+    out.rewardCredits = std::max<int64_t>(0, rewardCredits);
+    out.rewardXp = std::max<int32_t>(0, rewardXp);
+    out.title = title.empty() ? makeCommunityEvent(out.cycleId).title : title;
+    return true;
+}
+
+bool WorldStore::saveCommunityEvent(const CommunityEventState& ev, std::string& error) {
+    if (!db_) {
+        error = "database not open";
+        return false;
+    }
+    Stmt q;
+    if (!q.prepare(db_,
+                   "INSERT INTO community_events (id, cycle_id, kind, progress, target, reward_credits, reward_xp, title) "
+                   "VALUES (1, ?, ?, ?, ?, ?, ?, ?) "
+                   "ON CONFLICT(id) DO UPDATE SET "
+                   "cycle_id = excluded.cycle_id, "
+                   "kind = excluded.kind, "
+                   "progress = excluded.progress, "
+                   "target = excluded.target, "
+                   "reward_credits = excluded.reward_credits, "
+                   "reward_xp = excluded.reward_xp, "
+                   "title = excluded.title;",
+                   error)) {
+        return false;
+    }
+    sqlite3_bind_int64(q.get(), 1, int64_t(std::max<uint32_t>(1u, ev.cycleId)));
+    sqlite3_bind_int(q.get(), 2, int(ev.kind));
+    sqlite3_bind_int64(q.get(), 3, int64_t(ev.progress));
+    sqlite3_bind_int64(q.get(), 4, int64_t(std::max<uint32_t>(1u, ev.target)));
+    sqlite3_bind_int64(q.get(), 5, std::max<int64_t>(0, ev.rewardCredits));
+    sqlite3_bind_int(q.get(), 6, std::max<int32_t>(0, ev.rewardXp));
+    bindText(q.get(), 7, ev.title);
+    if (sqlite3_step(q.get()) != SQLITE_DONE) {
+        error = sqlite3_errmsg(db_);
+        return false;
+    }
+    return true;
+}
 }  // namespace wx::server

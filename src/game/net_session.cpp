@@ -185,6 +185,7 @@ void NetSession::receive(const NetSituation& at) {
             addChatLine("[Squad]", msg, false);
         }
     }
+    for (const net::CommunityEventSyncMsg& ev : client_->drainCommunityEvents()) host_.communityEventSync(ev);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {

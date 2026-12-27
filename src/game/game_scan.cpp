@@ -76,6 +76,7 @@ void Game::ScanLink::discovered(const PlanetKey& place) {
     if (game_.rulesHold()) {
         const ReputationAward award = awardDiscovery(game_.reputation(), false);
         game_.applyReputationAward(award, "World Discovered", false);
+        game_.contributeOfflineCommunityEvent(CommunityGoalKind::DiscoverWorlds, 1);
     }
     game_.triggerMilestone(MilestoneId::FirstSignal);
     if (game_.findEarth().active && !game_.findEarth().earthFound && place.galaxy == GalaxyCell{0, 0, 0} && game_.galaxy_) {

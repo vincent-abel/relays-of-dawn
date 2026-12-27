@@ -52,6 +52,7 @@ void Game::ScanLink::discoveredPinpoint(const PlanetKey& place, int probeHits) {
     if (game_.rulesHold()) {
         const ReputationAward award = awardDiscovery(game_.reputation(), probeHits >= 4);
         game_.applyReputationAward(award, probeHits >= 4 ? "Pinpoint Discovery" : "World Discovered", false);
+        game_.contributeOfflineCommunityEvent(CommunityGoalKind::DiscoverWorlds, 1);
     }
     game_.triggerMilestone(MilestoneId::FirstSignal);
     if (game_.findEarth().active && !game_.findEarth().earthFound &&

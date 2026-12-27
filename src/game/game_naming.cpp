@@ -28,6 +28,7 @@ void Game::NamingLink::giveName(const PlanetKey& world, const std::string& name)
         return;
     }
     game_.notify("World named " + name);
+    game_.contributeOfflineCommunityEvent(CommunityGoalKind::DiscoverWorlds, 1);
     game_.saveProgress(true);
 }
 

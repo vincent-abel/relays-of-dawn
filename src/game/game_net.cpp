@@ -227,6 +227,10 @@ void Game::NetLink::outpostYieldResult(const net::OutpostYieldResultMsg& result)
     game_.onOutpostYieldResult(result);
 }
 
+void Game::NetLink::communityEventSync(const net::CommunityEventSyncMsg& ev) {
+    game_.onCommunityEventSync(ev);
+}
+
 void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
     if (!rulesHold()) return;
     if (bonus.bonusCredits <= 0 && bonus.bonusXp <= 0) return;
@@ -294,6 +298,54 @@ void Game::onOutpostYieldResult(const net::OutpostYieldResultMsg& result) {
     } else {
         notify(fmt("Collected +%lld cr from %s",
                    static_cast<long long>(result.creditsAwarded), name.c_str()));
+    }
+}
+
+void Game::awardCommunityEventCompletion(int64_t rewardCredits, int32_t rewardXp) {
+    if (!rulesHold()) return;
+    if (rewardCredits <= 0 && rewardXp <= 0) return;
+
+    const ReputationAward award = awardRelayCoopBonus(reputation(), rewardXp, rewardCredits);
+    const std::string toast = fmt("GALACTIC EVENT COMPLETE: +%lld cr / +%d XP",
+                                  static_cast<long long>(rewardCredits), rewardXp);
+    if (award.rankedUp) {
+        applyReputationAward(award, "Galactic Community Event", false);
+        notify(toast);
+        return;
+    }
+    if (award.creditBounty > 0) {
+        progress_.here().credits += award.creditBounty;
+    }
+    keepProgress();
+    reputationBannerHeading_ = "GALACTIC EVENT COMPLETE";
+    reputationBannerSub_ = fmt("+%lld cr / +%d XP",
+                               static_cast<long long>(rewardCredits), rewardXp);
+    reputationBannerIsRankUp_ = false;
+    reputationBannerTime_ = time_;
+    if (synth_) synth_->trigger(Sound::GateOpen);
+    notify(toast);
+}
+
+void Game::onCommunityEventSync(const net::CommunityEventSyncMsg& ev) {
+    if (ev.justCompleted) {
+        const CommunityEventState completedEv = makeCommunityEvent(ev.cycleId > 1u ? ev.cycleId - 1u : 1u);
+        awardCommunityEventCompletion(completedEv.rewardCredits, completedEv.rewardXp);
+    }
+    communityEvent_.cycleId = ev.cycleId;
+    communityEvent_.kind = isValidCommunityGoalKind(ev.kind) ? CommunityGoalKind(ev.kind) : CommunityGoalKind::ReigniteRelays;
+    communityEvent_.progress = ev.progress;
+    communityEvent_.target = std::max<uint32_t>(1u, ev.target);
+    communityEvent_.rewardCredits = ev.rewardCredits;
+    communityEvent_.rewardXp = ev.rewardXp;
+    communityEvent_.title = ev.title.empty() ? makeCommunityEvent(ev.cycleId).title : ev.title;
+}
+
+void Game::contributeOfflineCommunityEvent(CommunityGoalKind actionKind, uint32_t amount) {
+    if (net_.online() || !rulesHold() || amount == 0) return;
+    const int64_t cr = communityEvent_.rewardCredits;
+    const int32_t xp = communityEvent_.rewardXp;
+    if (contributeCommunityEvent(communityEvent_, actionKind, amount)) {
+        awardCommunityEventCompletion(cr, xp);
     }
 }
 
@@ -633,6 +685,7 @@ DirectoryView Game::directoryView() const {
     v.key = keyName(settings_.key[int(Action::Directory)]);
     v.self = opt_.playerName;
     v.reputation = reputation();
+    v.communityEvent = communityEvent_;
     v.codex = codex();
     v.lore = lore();
     auto relitBy = [&](const PlanetKey& world) {

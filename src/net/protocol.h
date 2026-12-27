@@ -25,7 +25,7 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // co-op relay reignition bonuses, and visitor-open outpost landing pads.
 // Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
 // Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
-// Version 12: Squads/Guilds & Community Events (SquadAction/SquadUpdate, Squad parcel policy, squad tags).
+// Version 12: Squads/Guilds (SquadAction/SquadUpdate, Squad parcel policy, squad tags) & Galactic Community Events (CommunityEventSync).
 constexpr uint16_t kProtoVersion = 12;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
@@ -73,6 +73,7 @@ enum class MsgType : uint16_t {
     OutpostYieldResult = 90,   // server -> client: authoritative outpost yield collection result
     SquadAction = 92,          // client -> server: create/join/leave/query explorer squad
     SquadUpdate = 93,          // server -> client: squad membership state & action response
+    CommunityEventSync = 95,   // server -> clients: current Galactic Community Event state & completion sync
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -379,6 +380,17 @@ struct SquadUpdateMsg {
     std::string message;
 };
 
+struct CommunityEventSyncMsg {
+    uint32_t cycleId = 1;
+    uint8_t kind = 0;
+    uint32_t progress = 0;
+    uint32_t target = 5;
+    int64_t rewardCredits = 500;
+    int32_t rewardXp = 250;
+    bool justCompleted = false;
+    std::string title;
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -502,5 +514,8 @@ bool decodeSquadAction(const uint8_t* data, size_t len, SquadActionMsg& out);
 
 std::vector<uint8_t> encodeSquadUpdate(const SquadUpdateMsg& m);
 bool decodeSquadUpdate(const uint8_t* data, size_t len, SquadUpdateMsg& out);
+
+std::vector<uint8_t> encodeCommunityEventSync(const CommunityEventSyncMsg& m);
+bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyncMsg& out);
 
 }  // namespace wx::net

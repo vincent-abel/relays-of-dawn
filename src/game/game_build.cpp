@@ -76,8 +76,10 @@ void Game::BuildLink::useMaterials(double units) {
 void Game::BuildLink::changed() {
     const PlanetKey key = game_.currentPlanetKey();
     const size_t beforeParcels = game_.progress_.here().bases[key].parcels.size();
+    const size_t beforeStructures = game_.progress_.here().bases[key].structures.size();
     const auto claimed = game_.builder_.claimed();
-    game_.progress_.here().bases[key] = {claimed, game_.builder_.built()};
+    const auto built = game_.builder_.built();
+    game_.progress_.here().bases[key] = {claimed, built};
     const uint64_t now = game_.unixNow();
     auto& epochs = game_.progress_.here().outpostCollectEpoch;
     for (const ParcelRecord& p : claimed) {
@@ -91,7 +93,11 @@ void Game::BuildLink::changed() {
     } else {
         game_.keepProgress();
     }
-    if (!claimed.empty() && !game_.builder_.built().empty()) {
+    if (built.size() > beforeStructures) {
+        game_.contributeOfflineCommunityEvent(CommunityGoalKind::BuildOutpostModules,
+                                              uint32_t(built.size() - beforeStructures));
+    }
+    if (!claimed.empty() && !built.empty()) {
         game_.triggerMilestone(MilestoneId::ClaimTheHorizon);
     }
 }

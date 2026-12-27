@@ -78,6 +78,7 @@ struct FakeGame final : NetHost {
     void relayCoopBonus(const net::RelayCoopBonusMsg&) override {}
     void visitorTip(const net::VisitorTipMsg&) override {}
     void outpostYieldResult(const net::OutpostYieldResultMsg&) override {}
+    void communityEventSync(const net::CommunityEventSyncMsg&) override {}
 
     bool noticed(const std::string& start) const {
         for (const std::string& n : notices)

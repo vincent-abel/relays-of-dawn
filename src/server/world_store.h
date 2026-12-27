@@ -13,6 +13,7 @@
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
 #include "net/protocol.h"
+#include "world/community_event.h"
 #include "world/gate_state.h"
 #include "world/trade.h"
 #include "world/types.h"
@@ -127,6 +128,10 @@ public:
     ActionError leaveSquad(PlayerId playerId, std::string& outMsg);
     bool getPlayerSquad(PlayerId playerId, SquadInfo& outSquad) const;
     bool areSameSquad(PlayerId playerA, PlayerId playerB) const;
+
+    // Galactic Community Event singleton persistence.
+    bool loadCommunityEvent(CommunityEventState& out, std::string& error);
+    bool saveCommunityEvent(const CommunityEventState& ev, std::string& error);
 
 private:
     bool initSchema(std::string& error);
