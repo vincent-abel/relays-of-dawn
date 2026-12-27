@@ -65,6 +65,7 @@ add_library(wx_core STATIC
   src/world/address.cpp
   src/world/gate_state.cpp
   src/world/resources.cpp
+  src/world/crafting.cpp
   src/world/contracts.cpp
   src/world/milestones.cpp
   src/world/codex.cpp
@@ -462,6 +463,9 @@ add_test(NAME codex COMMAND test_codex)
 add_executable(test_livery tests/test_livery.cpp)
 target_link_libraries(test_livery PRIVATE wx_core)
 add_test(NAME livery COMMAND test_livery)
+add_executable(test_crafting tests/test_crafting.cpp)
+target_link_libraries(test_crafting PRIVATE wx_core)
+add_test(NAME crafting COMMAND test_crafting)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)

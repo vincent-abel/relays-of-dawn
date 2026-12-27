@@ -57,7 +57,8 @@ ScanSituation Game::scanSituation() const {
     at.time = time_;
     at.frame = frameCount_;
     at.scanCooldownMult = scanCooldownMultiplier(upgrades());
-    at.probeSignalMult = probeSignalBonus(explorerRank().index);
+    const double probeBoostMult = probeBoostSec_ > 0.0 ? kSurveyProbeBoostMult : 1.0;
+    at.probeSignalMult = probeSignalBonus(explorerRank().index) * probeBoostMult;
     at.watchtowerScanMult = inSystem_ ? systemOutpostCapabilities().watchtowerScanMultiplier : 1.0;
     at.probeStrengthMult = probeStrengthMultiplier(upgrades());
     return at;

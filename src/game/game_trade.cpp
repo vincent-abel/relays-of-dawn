@@ -267,7 +267,7 @@ void Game::tradeSell(int qty) {
 
 bool Game::tradeUiKey(int key) {
     if (key == GLFW_KEY_TAB) {
-        tradeTab_ = false;
+        marketTab_ = MarketTab::Crafting;
         return true;
     }
     if (key >= GLFW_KEY_1 && key <= GLFW_KEY_8) {
@@ -319,7 +319,7 @@ void Game::drawTradeUi() {
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(50), (H - h) / 2)), w, h},
         online ? "Galactic Commodities Market   [ONLINE SHARED MARKET]" : "Galactic Commodities Market",
-        "Tab: Contracts   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
+        "Tab: Crafting -> Contracts   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     MarketState* market = currentMarket();
     const double beaconBonus = currentBeaconTradeBonus();

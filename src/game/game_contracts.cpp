@@ -54,7 +54,7 @@ void Game::toggleContractUi() {
             currentMarket();
             requestOnlineMarket();
         }
-        if (atPlayerOutpost() && !atLivingSettlement()) tradeTab_ = true;
+        if (atPlayerOutpost() && !atLivingSettlement()) marketTab_ = MarketTab::Trade;
         if (mouseLook_) setMouseLook(false);
     }
 }
@@ -170,15 +170,89 @@ void Game::targetActiveContract() {
     if (!routed) notify("Targeted contract destination: " + name);
 }
 
+void Game::craftBlueprint(BlueprintId id) {
+    if (!rulesHold()) {
+        notify("Crafting is unavailable in scripted views");
+        return;
+    }
+    const BlueprintSpec& spec = blueprintSpec(id);
+    if (!canCraft(id, hold().materials, rareResources())) {
+        notify(fmt("Insufficient resources to craft %s", spec.name));
+        return;
+    }
+    if (id == BlueprintId::EnergyCore && hold().cores >= play::kCoresHeld) {
+        notify(fmt("Energy core hold is full (%d/%d)", hold().cores, play::kCoresHeld));
+        return;
+    }
+    if (id == BlueprintId::HyperdriveFuelCell && hold().fuel >= play::kTank - 1e-6) {
+        notify("Fuel tank is already full");
+        return;
+    }
+    if (!spendBlueprintInputs(id, hold().materials, rareResources())) {
+        notify(fmt("Insufficient resources to craft %s", spec.name));
+        return;
+    }
+    switch (id) {
+        case BlueprintId::EnergyCore:
+            hold().cores = std::min(play::kCoresHeld, hold().cores + spec.rewardCores);
+            keepProgress();
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify(fmt("Crafted %s (+%d core  -  %d/%d in hold)", spec.name, spec.rewardCores, hold().cores, play::kCoresHeld));
+            break;
+        case BlueprintId::HyperdriveFuelCell: {
+            const double before = hold().fuel;
+            hold().fuel = std::min(play::kTank, hold().fuel + spec.rewardFuel);
+            const double added = hold().fuel - before;
+            keepProgress();
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify(fmt("Crafted %s (+%.0f fuel  -  %.0f/%.0f)", spec.name, added, hold().fuel, play::kTank));
+            break;
+        }
+        case BlueprintId::OutpostPrefabKit: {
+            const double cap = maxMaterialsCapacity(upgrades());
+            const double before = hold().materials;
+            hold().materials = std::min(cap, hold().materials + spec.rewardMaterials);
+            const double added = hold().materials - before;
+            progress_.here().credits += spec.rewardCredits;
+            keepProgress();
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify(fmt("Crafted %s (+%.0f mat, +%lld cr)", spec.name, added, static_cast<long long>(spec.rewardCredits)));
+            break;
+        }
+        case BlueprintId::SurveyProbePack:
+            probeBoostSec_ = spec.rewardProbeBoostSec;
+            keepProgress();
+            if (synth_) synth_->trigger(Sound::Ping);
+            notify(fmt("Crafted %s (+35%% probe signal for %.0fs)", spec.name, probeBoostSec_));
+            break;
+        case BlueprintId::Count:
+            break;
+    }
+}
+
+bool Game::craftingUiKey(int key) {
+    if (key == GLFW_KEY_TAB) {
+        marketTab_ = MarketTab::Contracts;
+        if (atLivingSettlement()) refreshContracts();
+        return true;
+    }
+    if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) {
+        craftBlueprint(BlueprintId(key - GLFW_KEY_1));
+        return true;
+    }
+    return false;
+}
+
 bool Game::contractUiKey(int key) {
     if (!contractUi_) return false;
     if (key == GLFW_KEY_ESCAPE || key == settings_.key[int(Action::Contracts)]) {
         contractUi_ = false;
         return true;
     }
-    if (tradeTab_) return tradeUiKey(key);
+    if (marketTab_ == MarketTab::Trade) return tradeUiKey(key);
+    if (marketTab_ == MarketTab::Crafting) return craftingUiKey(key);
     if (key == GLFW_KEY_TAB) {
-        tradeTab_ = true;
+        marketTab_ = MarketTab::Trade;
         if (atTradeMarket()) {
             currentMarket();
             requestOnlineMarket();
@@ -226,7 +300,7 @@ bool Game::contractUiKey(int key) {
 
 bool Game::contractUiClick(double x, double y) {
     if (!contractUi_) return false;
-    if (tradeTab_) return true;
+    if (marketTab_ == MarketTab::Trade) return true;
     const float fx = float(x), fy = float(y);
     for (const ContractUiHit& hit : contractUiHits_) {
         if (fx >= hit.rect.x && fx <= hit.rect.x + hit.rect.w &&
@@ -236,6 +310,18 @@ bool Game::contractUiClick(double x, double y) {
                 case ContractUiHit::Kind::Materials: buyMaterials(); break;
                 case ContractUiHit::Kind::Core: buyCore(); break;
                 case ContractUiHit::Kind::Upgrade: buyUpgrade(hit.index); break;
+                case ContractUiHit::Kind::Tab:
+                    marketTab_ = MarketTab(std::clamp(hit.index, 0, 2));
+                    if (marketTab_ == MarketTab::Contracts && atLivingSettlement()) refreshContracts();
+                    if (marketTab_ == MarketTab::Trade && atTradeMarket()) {
+                        currentMarket();
+                        requestOnlineMarket();
+                    }
+                    if (synth_) synth_->trigger(Sound::Click);
+                    break;
+                case ContractUiHit::Kind::Craft:
+                    if (hit.index >= 0 && hit.index < kBlueprintCount) craftBlueprint(BlueprintId(hit.index));
+                    break;
             }
             return true;
         }
@@ -245,8 +331,12 @@ bool Game::contractUiClick(double x, double y) {
 
 void Game::drawContractUi() {
     if (!contractUi_) return;
-    if (tradeTab_) {
+    if (marketTab_ == MarketTab::Trade) {
         drawTradeUi();
+        return;
+    }
+    if (marketTab_ == MarketTab::Crafting) {
+        drawCraftingUi();
         return;
     }
     contractUiHits_.clear();
@@ -261,7 +351,7 @@ void Game::drawContractUi() {
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(20), (H - h) / 2)), w, h},
         "Courier Contracts & Ship Systems",
-        "Tab: Trade Market   Click or press key to buy   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
+        "Tab: Trade Market -> Crafting   Click or press key to buy   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     const float mx = float(cursorX_), my = float(cursorY_);
     auto hovered = [&](const ui::Rect& r) {
@@ -270,6 +360,22 @@ void Game::drawContractUi() {
 
     float y = inside.y;
     const float step = lh + ui.px(6);
+    {
+        const char* tabLabels[3] = {"Contracts & Upgrades", "Trade Market", "Crafting"};
+        const float tabGap = ui.px(8);
+        const float tabW = (inside.w - 2.0f * tabGap) / 3.0f;
+        const float tabH = lhLabel + ui.px(8);
+        for (int i = 0; i < 3; ++i) {
+            const ui::Rect tr{inside.x + float(i) * (tabW + tabGap), y, tabW, tabH};
+            const bool active = int(marketTab_) == i;
+            const bool hov = hovered(tr);
+            t.rect(tr.x, tr.y, tr.w, tr.h, ui.tone(active ? Tone::Accent : Tone::Text, active ? 0.24f : (hov ? 0.14f : 0.06f)));
+            ui.text(tr.x + tr.w * 0.5f, tr.y + ui.px(4), tabLabels[i], Type::Label,
+                    ui.tone(active ? Tone::Accent : Tone::Text), ui::Align::Centre);
+            contractUiHits_.push_back({tr, ContractUiHit::Kind::Tab, i});
+        }
+        y += tabH + ui.px(8);
+    }
     const ShipUpgrades& up = upgrades();
     const ExplorerRankInfo rank = explorerRank();
     const double payoutMult = contractPayoutMultiplier(rank.index);
@@ -443,6 +549,138 @@ void Game::drawContractUi() {
                 fuelScoopRate(up),
                 extractorYieldMultiplier(up)),
             Type::Small, ui.tone(Tone::Text));
+}
+
+void Game::drawCraftingUi() {
+    contractUiHits_.clear();
+    TextRenderer& t = *text_;
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+    const float W = float(fbW_), H = float(fbH_), cx = std::round(W / 2.0f);
+    const float lhSmall = ui.lineHeight(Type::Small), lhLabel = ui.lineHeight(Type::Label);
+    const float w = std::min(W - ui.px(40), ui.px(860));
+    const float h = std::min(H - ui.px(40), ui.px(650));
+    const ui::Rect inside = ui.window(
+        {std::round(cx - w / 2), std::round(std::max(ui.px(20), (H - h) / 2)), w, h},
+        "Field Fabricator & Blueprint Crafting",
+        "Tab: Contracts -> Trade   Click or press [1]-[4] to craft   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
+
+    const float mx = float(cursorX_), my = float(cursorY_);
+    auto hovered = [&](const ui::Rect& r) {
+        return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+    };
+
+    float y = inside.y;
+
+    // Tab bar
+    {
+        const char* tabLabels[3] = {"Contracts & Upgrades", "Trade Market", "Crafting"};
+        const float tabGap = ui.px(8);
+        const float tabW = (inside.w - 2.0f * tabGap) / 3.0f;
+        const float tabH = lhLabel + ui.px(8);
+        for (int i = 0; i < 3; ++i) {
+            const ui::Rect tr{inside.x + float(i) * (tabW + tabGap), y, tabW, tabH};
+            const bool active = int(marketTab_) == i;
+            const bool hov = hovered(tr);
+            t.rect(tr.x, tr.y, tr.w, tr.h, ui.tone(active ? Tone::Accent : Tone::Text, active ? 0.24f : (hov ? 0.14f : 0.06f)));
+            ui.text(tr.x + tr.w * 0.5f, tr.y + ui.px(4), tabLabels[i], Type::Label,
+                    ui.tone(active ? Tone::Accent : Tone::Text), ui::Align::Centre);
+            contractUiHits_.push_back({tr, ContractUiHit::Kind::Tab, i});
+        }
+        y += tabH + ui.px(10);
+    }
+
+    // Ship Hold summary
+    const Hold& hld = hold();
+    const double maxMat = maxMaterialsCapacity(upgrades());
+    ui.text(inside.x, y,
+            fmt("Materials: %.0f / %.0f    Cores: %d / %d    Fuel: %.0f / %.0f    Credits: %lld cr",
+                std::floor(hld.materials + 1e-6), maxMat, hld.cores, play::kCoresHeld,
+                std::floor(hld.fuel + 1e-6), play::kTank, static_cast<long long>(credits())),
+            Type::Small, ui.tone(Tone::Text));
+    if (probeBoostSec_ > 0.0) {
+        ui.text(inside.x + inside.w, y, fmt("PROBE BOOST: %.0fs (+35%%)", std::ceil(probeBoostSec_)),
+                Type::Label, ui.tone(Tone::Accent), ui::Align::Right);
+    }
+    y += lhSmall + ui.px(8);
+
+    // Rare Resource Pouch
+    t.rect(inside.x, y, inside.w, 1, ui.tone(Tone::Accent, 0.2f));
+    y += ui.px(8);
+    ui.text(inside.x, y, "Rare Resource Pouch:", Type::Label, ui.tone(Tone::Dim));
+    y += lhLabel + ui.px(6);
+
+    const ResourcePouch& pouch = rareResources();
+    const float pouchGap = ui.px(10);
+    const float pouchW = (inside.w - 3.0f * pouchGap) / 4.0f;
+    const float pouchH = lhLabel + lhSmall + ui.px(14);
+    const char* biomeHints[4] = {"Desert / Barren", "Lava / Volcanic", "Ice Worlds", "Ruins / Lush"};
+    for (int i = 0; i < kRareResourceCount; ++i) {
+        const RareResource r = RareResource(i);
+        const ui::Rect card{inside.x + float(i) * (pouchW + pouchGap), y, pouchW, pouchH};
+        const int qty = pouch.get(r);
+        t.rect(card.x, card.y, card.w, card.h, ui.tone(qty > 0 ? Tone::Accent : Tone::Text, qty > 0 ? 0.11f : 0.05f));
+        ui.text(card.x + ui.px(8), card.y + ui.px(5), rareResourceName(r), Type::Small, ui.tone(Tone::Text));
+        ui.text(card.x + card.w - ui.px(8), card.y + ui.px(5), fmt("%d", qty), Type::Small,
+                ui.tone(qty > 0 ? Tone::Accent : Tone::Dim), ui::Align::Right);
+        ui.text(card.x + ui.px(8), card.y + ui.px(5) + lhSmall + ui.px(2), biomeHints[i], Type::Label, ui.tone(Tone::Dim));
+    }
+    y += pouchH + ui.px(12);
+
+    // Craftable Blueprints
+    t.rect(inside.x, y, inside.w, 1, ui.tone(Tone::Accent, 0.2f));
+    y += ui.px(8);
+    ui.text(inside.x, y, "Craftable Blueprints:", Type::Label, ui.tone(Tone::Dim));
+    y += lhLabel + ui.px(8);
+
+    const float bpGap = ui.px(10);
+    const float bpH = lhSmall + lhLabel + ui.px(22);
+    const float btnW = ui.px(110);
+    for (int i = 0; i < kBlueprintCount; ++i) {
+        const BlueprintId id = BlueprintId(i);
+        const BlueprintSpec& spec = blueprintSpec(id);
+        const bool affordable = rulesHold() && canCraft(id, hld.materials, pouch);
+        const ui::Rect row{inside.x, y, inside.w, bpH};
+        const bool rowHov = hovered(row);
+        t.rect(row.x, row.y, row.w, row.h, ui.tone(affordable && rowHov ? Tone::Accent : Tone::Text,
+                                                   affordable && rowHov ? 0.16f : 0.06f));
+
+        // Build cost string
+        std::string costStr;
+        if (spec.materialsCost > 0.0) {
+            costStr += fmt("%.0f Materials", spec.materialsCost);
+        }
+        for (int r = 0; r < kRareResourceCount; ++r) {
+            if (spec.rareCosts[size_t(r)] > 0) {
+                if (!costStr.empty()) costStr += ", ";
+                costStr += fmt("%d %s", spec.rareCosts[size_t(r)], rareResourceName(RareResource(r)));
+            }
+        }
+
+        const float tx = row.x + ui.px(10);
+        const float ty = row.y + ui.px(7);
+        ui.text(tx, ty, fmt("[%d] %s  ->  %s", i + 1, spec.name, spec.effectSummary),
+                Type::Small, ui.tone(affordable ? Tone::Text : Tone::Dim));
+        ui.text(tx, ty + lhSmall + ui.px(4), "Cost: " + costStr,
+                Type::Label, ui.tone(affordable ? Tone::Accent : Tone::Dim));
+
+        const ui::Rect btn{row.x + row.w - btnW - ui.px(10), row.y + (row.h - (lhLabel + ui.px(12))) * 0.5f,
+                           btnW, lhLabel + ui.px(12)};
+        const bool btnHov = hovered(btn);
+        t.rect(btn.x, btn.y, btn.w, btn.h,
+               ui.tone(affordable ? Tone::Accent : Tone::Text, affordable ? (btnHov ? 0.34f : 0.22f) : 0.07f));
+        ui.text(btn.x + btn.w * 0.5f, btn.y + ui.px(6), affordable ? "CRAFT" : "LOCKED",
+                Type::Label, ui.tone(affordable ? Tone::Accent : Tone::Dim), ui::Align::Centre);
+
+        contractUiHits_.push_back({row, ContractUiHit::Kind::Craft, i});
+        y += bpH + bpGap;
+    }
+
+    // Footer tip
+    ui.text(inside.x, inside.y + inside.h - lhLabel - ui.px(4),
+            "Mine planetary deposits on foot to collect biome rare resources; Extractor Rig upgrades increase rare yields.",
+            Type::Label, ui.tone(Tone::Dim));
 }
 
 }  // namespace wx

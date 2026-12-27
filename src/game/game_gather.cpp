@@ -106,6 +106,18 @@ double Game::GatherLink::maxMaterials() const { return maxMaterialsCapacity(game
 
 double Game::GatherLink::extractorMultiplier() const { return extractorYieldMultiplier(game_.upgrades()); }
 
+std::optional<std::pair<RareResource, int>> Game::GatherLink::awardRareResource(const ResourceNode& node, double extractorMult) {
+    if (!game_.inSystem_ || node.planet < 0 || node.planet >= int(game_.system_.planets.size())) return std::nullopt;
+    const Planet& p = game_.system_.planets[size_t(node.planet)];
+    const bool nearRuins = node.kind == ResourceKind::Debris ||
+                           game_.planetCivilization(node.planet).state == SettlementState::Ruins;
+    const RareResource res = rareResourceForPlanet(p.type, nearRuins);
+    const int qty = rareYieldForDeposit(extractorMult);
+    game_.rareResources().add(res, qty);
+    game_.progress_.touch();
+    return std::make_pair(res, qty);
+}
+
 std::string Game::GatherLink::keyName(Action action) const { return wx::keyName(game_.settings_.key[int(action)]); }
 
 void Game::GatherLink::notify(const std::string& text) { game_.notify(text); }

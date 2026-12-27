@@ -18,6 +18,7 @@
 #include "scan/probes.h"
 #include "world/codex.h"
 #include "world/contracts.h"
+#include "world/crafting.h"
 #include "world/gate_state.h"
 #include "world/milestones.h"
 #include "world/quest.h"
@@ -51,6 +52,7 @@ struct UniverseProgress {
     std::unordered_map<ParcelId, uint64_t> outpostCollectEpoch;  // last passive-yield collection epoch per parcel
     MilestoneState milestones;               // guided core-loop milestone completion bitmask
     CodexState codex;                        // persistent Explorer's Codex & personal galactic records
+    ResourcePouch rareResources;             // biome-specific rare resources for blueprint crafting
 };
 
 class Progress {
