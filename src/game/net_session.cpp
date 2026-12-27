@@ -151,6 +151,7 @@ void NetSession::receive(const NetSituation& at) {
     if (!rosters.empty()) onlineRoster_ = std::move(rosters.back().players);
     for (const net::RelayCoopBonusMsg& b : client_->drainRelayCoopBonuses()) host_.relayCoopBonus(b);
     for (const net::VisitorTipMsg& tip : client_->drainVisitorTips()) host_.visitorTip(tip);
+    for (const net::OutpostYieldResultMsg& y : client_->drainOutpostYieldResults()) host_.outpostYieldResult(y);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {
@@ -227,6 +228,15 @@ bool applyPlanetDelta(const net::DeltaBroadcastMsg& d, std::optional<DiscoveryRe
                 }
             }
             return false;
+        case net::DeltaKind::ParcelPolicyUpdated:
+            for (ParcelRecord& p : parcels) {
+                if (p.id == d.policyParcelId) {
+                    if (p.accessPolicy == d.parcelAccessPolicy) return false;
+                    p.accessPolicy = d.parcelAccessPolicy;
+                    return true;
+                }
+            }
+            return false;
     }
     return false;
 }
@@ -243,6 +253,14 @@ void NetSession::claimParcel(const PlanetKey& planet, const std::string& title, 
 
 void NetSession::setParcelStyle(const PlanetKey& planet, ParcelId parcelId, uint8_t style) {
     if (online()) client_->setParcelStyle(planet, parcelId, style);
+}
+
+void NetSession::setParcelPolicy(const PlanetKey& planet, ParcelId parcelId, uint8_t accessPolicy) {
+    if (online()) client_->setParcelPolicy(planet, parcelId, accessPolicy);
+}
+
+uint32_t NetSession::collectOutpostYield(const PlanetKey& planet, ParcelId parcelId) {
+    return online() ? client_->collectOutpostYield(planet, parcelId) : 0;
 }
 
 void NetSession::placeStructure(const PlanetKey& planet, const StructureRecord& structure) {

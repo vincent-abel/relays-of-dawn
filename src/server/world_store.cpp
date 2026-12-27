@@ -195,7 +195,9 @@ bool WorldStore::initSchema(std::string& error) {
             radius_m REAL NOT NULL,
             flags INTEGER NOT NULL,
             created_at INTEGER NOT NULL,
-            style INTEGER NOT NULL DEFAULT 0
+            style INTEGER NOT NULL DEFAULT 0,
+            access_policy INTEGER NOT NULL DEFAULT 1,
+            last_yield_epoch INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_parcels_planet
             ON parcels(galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx);
@@ -279,20 +281,28 @@ bool WorldStore::initSchema(std::string& error) {
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
 
-    // Backwards-compatible migration for existing DBs created before parcels.style existed.
+    // Backwards-compatible migration for existing DBs created before parcels.style / access_policy / last_yield_epoch existed.
     bool hasStyleCol = false;
+    bool hasAccessPolicyCol = false;
+    bool hasLastYieldEpochCol = false;
     {
         Stmt info;
         if (!info.prepare(db_, "PRAGMA table_info(parcels);", error)) return false;
         while (sqlite3_step(info.get()) == SQLITE_ROW) {
-            if (colText(info.get(), 1) == "style") {
-                hasStyleCol = true;
-                break;
-            }
+            const std::string col = colText(info.get(), 1);
+            if (col == "style") hasStyleCol = true;
+            else if (col == "access_policy") hasAccessPolicyCol = true;
+            else if (col == "last_yield_epoch") hasLastYieldEpochCol = true;
         }
     }
     if (!hasStyleCol) {
         if (!execSql(db_, "ALTER TABLE parcels ADD COLUMN style INTEGER NOT NULL DEFAULT 0;", error)) return false;
+    }
+    if (!hasAccessPolicyCol) {
+        if (!execSql(db_, "ALTER TABLE parcels ADD COLUMN access_policy INTEGER NOT NULL DEFAULT 1;", error)) return false;
+    }
+    if (!hasLastYieldEpochCol) {
+        if (!execSql(db_, "ALTER TABLE parcels ADD COLUMN last_yield_epoch INTEGER NOT NULL DEFAULT 0;", error)) return false;
     }
     return true;
 }
@@ -416,7 +426,7 @@ bool WorldStore::loadPlanetSnapshot(const PlanetKey& planet, net::PlanetSnapshot
     {
         Stmt st;
         if (!st.prepare(db_,
-                        "SELECT id, owner_id, owner_name, title, dir_x, dir_y, dir_z, height_km, radius_m, flags, created_at, style "
+                        "SELECT id, owner_id, owner_name, title, dir_x, dir_y, dir_z, height_km, radius_m, flags, created_at, style, access_policy "
                         "FROM parcels "
                         "WHERE galaxy_x=? AND galaxy_y=? AND galaxy_z=? AND cell_level=? "
                         "AND cell_x=? AND cell_y=? AND cell_z=? AND star_idx=? AND planet_idx=? "
@@ -440,6 +450,10 @@ bool WorldStore::loadPlanetSnapshot(const PlanetKey& planet, net::PlanetSnapshot
             pr.createdAt = toUnsigned64(sqlite3_column_int64(st.get(), 10));
             const int rawStyle = sqlite3_column_int(st.get(), 11);
             pr.style = (rawStyle >= 0 && size_t(rawStyle) < build::kOutpostStyleCount) ? uint8_t(rawStyle) : 0;
+            const int rawPolicy = sqlite3_column_int(st.get(), 12);
+            pr.accessPolicy = (rawPolicy >= 0 && isValidParcelAccessPolicy(uint8_t(rawPolicy)))
+                                  ? uint8_t(rawPolicy)
+                                  : uint8_t(ParcelAccessPolicy::Visitors);
             out.parcels.push_back(std::move(pr));
         }
         if (rc != SQLITE_DONE) {
@@ -543,7 +557,7 @@ ActionError WorldStore::claimPlanet(const PlanetKey& planet, const std::string& 
 
 ActionError WorldStore::claimParcel(const PlanetKey& planet, uint64_t ownerId, const std::string& ownerName, const std::string& title,
                                     const dvec3& anchorDir, double anchorHeightKm, float radiusM, uint32_t flags, uint64_t nowMs,
-                                    ParcelRecord& outRecord, std::string& outMsg, uint8_t style) {
+                                    ParcelRecord& outRecord, std::string& outMsg, uint8_t style, uint64_t yieldEpochSec) {
     if (!db_) {
         outMsg = "database unavailable";
         return ActionError::InternalError;
@@ -614,13 +628,19 @@ ActionError WorldStore::claimParcel(const PlanetKey& planet, uint64_t ownerId, c
         }
     }
 
+    const uint8_t accessPolicy = (flags & kParcelCommunityBuild) ? uint8_t(ParcelAccessPolicy::OpenBuild)
+                                 : (flags & kParcelPublicVisit)  ? uint8_t(ParcelAccessPolicy::Visitors)
+                                                                 : uint8_t(ParcelAccessPolicy::Private);
+    const uint64_t initYieldEpoch = yieldEpochSec > 0 ? yieldEpochSec
+                                                      : (nowMs >= 1000000000000ull ? (nowMs / 1000ull) : 0ull);
     {
         Stmt ins;
         if (!ins.prepare(db_,
                          "INSERT INTO parcels "
                          "(galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx, "
-                         "owner_id, owner_name, title, dir_x, dir_y, dir_z, height_km, radius_m, flags, created_at, style) "
-                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);",
+                         "owner_id, owner_name, title, dir_x, dir_y, dir_z, height_km, radius_m, flags, created_at, style, "
+                         "access_policy, last_yield_epoch) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);",
                          sqlErr)) {
             outMsg = sqlErr;
             return ActionError::InternalError;
@@ -637,6 +657,8 @@ ActionError WorldStore::claimParcel(const PlanetKey& planet, uint64_t ownerId, c
         sqlite3_bind_int64(ins.get(), 18, int64_t(flags));
         sqlite3_bind_int64(ins.get(), 19, toSigned64(nowMs));
         sqlite3_bind_int(ins.get(), 20, int(style));
+        sqlite3_bind_int(ins.get(), 21, int(accessPolicy));
+        sqlite3_bind_int64(ins.get(), 22, toSigned64(initYieldEpoch));
         if (sqlite3_step(ins.get()) != SQLITE_DONE) {
             outMsg = sqlite3_errmsg(db_);
             return ActionError::InternalError;
@@ -660,7 +682,7 @@ ActionError WorldStore::claimParcel(const PlanetKey& planet, uint64_t ownerId, c
         }
     }
 
-    outRecord = {parcelId, planet, ownerId, ownerName.substr(0, kMaxPlayerNameLen), title, dir, anchorHeightKm, radiusM, flags, nowMs, style};
+    outRecord = {parcelId, planet, ownerId, ownerName.substr(0, kMaxPlayerNameLen), title, dir, anchorHeightKm, radiusM, flags, nowMs, style, accessPolicy};
     outMsg = "parcel claimed";
     return ActionError::Ok;
 }
@@ -730,6 +752,189 @@ ActionError WorldStore::setParcelStyle(const PlanetKey& planet, uint64_t request
     return ActionError::Ok;
 }
 
+ActionError WorldStore::setParcelPolicy(const PlanetKey& planet, uint64_t requesterId, ParcelId parcelId,
+                                        uint8_t accessPolicy, std::string& outMsg) {
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (!isValidParcelAccessPolicy(accessPolicy)) {
+        outMsg = "invalid parcel access policy";
+        return ActionError::InvalidArgument;
+    }
+
+    std::string sqlErr;
+    uint64_t parcelOwner = 0;
+    {
+        Stmt q;
+        if (!q.prepare(db_,
+                       "SELECT owner_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
+                       "FROM parcels WHERE id=?;",
+                       sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(parcelId));
+        const int rc = sqlite3_step(q.get());
+        if (rc == SQLITE_DONE) {
+            outMsg = "parcel not found";
+            return ActionError::NotFound;
+        }
+        if (rc != SQLITE_ROW) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        parcelOwner = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        const PlanetKey parcelPlanet = colPlanet(q.get(), 1);
+        if (parcelPlanet != planet) {
+            outMsg = "parcel is on a different planet";
+            return ActionError::InvalidArgument;
+        }
+    }
+
+    if (parcelOwner != requesterId) {
+        outMsg = "only the parcel owner can change its access policy";
+        return ActionError::PermissionDenied;
+    }
+
+    Stmt upd;
+    if (!upd.prepare(db_, "UPDATE parcels SET access_policy=? WHERE id=?;", sqlErr)) {
+        outMsg = sqlErr;
+        return ActionError::InternalError;
+    }
+    sqlite3_bind_int(upd.get(), 1, int(accessPolicy));
+    sqlite3_bind_int64(upd.get(), 2, toSigned64(parcelId));
+    if (sqlite3_step(upd.get()) != SQLITE_DONE) {
+        outMsg = sqlite3_errmsg(db_);
+        return ActionError::InternalError;
+    }
+    outMsg.clear();
+    return ActionError::Ok;
+}
+
+ActionError WorldStore::collectParcelYield(const PlanetKey& planet, uint64_t requesterId, ParcelId parcelId,
+                                           uint64_t nowEpochSec, net::OutpostYieldResultMsg& outResult) {
+    outResult = net::OutpostYieldResultMsg{};
+    outResult.parcelId = parcelId;
+    if (!db_) {
+        outResult.reason = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (parcelId == 0) {
+        outResult.reason = "invalid parcel";
+        return ActionError::InvalidArgument;
+    }
+
+    std::string sqlErr;
+    uint64_t parcelOwner = 0;
+    uint64_t lastYieldEpoch = 0;
+    {
+        Stmt q;
+        if (!q.prepare(db_,
+                       "SELECT owner_id, last_yield_epoch, "
+                       "galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
+                       "FROM parcels WHERE id=?;",
+                       sqlErr)) {
+            outResult.reason = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(parcelId));
+        const int rc = sqlite3_step(q.get());
+        if (rc == SQLITE_DONE) {
+            outResult.reason = "parcel not found";
+            return ActionError::NotFound;
+        }
+        if (rc != SQLITE_ROW) {
+            outResult.reason = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        parcelOwner = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        lastYieldEpoch = toUnsigned64(sqlite3_column_int64(q.get(), 1));
+        const PlanetKey parcelPlanet = colPlanet(q.get(), 2);
+        if (parcelPlanet != planet) {
+            outResult.reason = "parcel is on a different planet";
+            return ActionError::InvalidArgument;
+        }
+    }
+
+    if (parcelOwner != requesterId) {
+        outResult.reason = "only the parcel owner can collect outpost yield";
+        return ActionError::PermissionDenied;
+    }
+
+    std::vector<StructureRecord> structures;
+    {
+        Stmt q;
+        if (!q.prepare(db_, "SELECT prefab_id FROM structures WHERE parcel_id=?;", sqlErr)) {
+            outResult.reason = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(parcelId));
+        int rc = SQLITE_OK;
+        while ((rc = sqlite3_step(q.get())) == SQLITE_ROW) {
+            StructureRecord s;
+            s.parcelId = parcelId;
+            s.prefabId = uint16_t(sqlite3_column_int(q.get(), 0));
+            structures.push_back(s);
+        }
+        if (rc != SQLITE_DONE) {
+            outResult.reason = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    const build::OutpostCapabilities caps = build::computeOutpostCapabilities(structures, parcelId);
+    if (caps.habitatCount <= 0) {
+        outResult.reason = "no habitat pods on this outpost";
+        return ActionError::InvalidArgument;
+    }
+
+    if (lastYieldEpoch == 0) {
+        Stmt upd;
+        if (!upd.prepare(db_, "UPDATE parcels SET last_yield_epoch=? WHERE id=?;", sqlErr)) {
+            outResult.reason = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(upd.get(), 1, toSigned64(nowEpochSec));
+        sqlite3_bind_int64(upd.get(), 2, toSigned64(parcelId));
+        if (sqlite3_step(upd.get()) != SQLITE_DONE) {
+            outResult.reason = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        outResult.ok = false;
+        outResult.reason = "no yield ready yet";
+        return ActionError::Ok;
+    }
+
+    const uint64_t elapsedSec = (nowEpochSec > lastYieldEpoch) ? (nowEpochSec - lastYieldEpoch) : 0;
+    const build::OutpostYieldSnapshot snap = build::computeOutpostYield(caps, double(elapsedSec));
+    if (snap.credits <= 0 && snap.materials < 0.01) {
+        outResult.ok = false;
+        outResult.reason = "no yield ready yet";
+        return ActionError::Ok;
+    }
+
+    {
+        Stmt upd;
+        if (!upd.prepare(db_, "UPDATE parcels SET last_yield_epoch=? WHERE id=?;", sqlErr)) {
+            outResult.reason = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(upd.get(), 1, toSigned64(nowEpochSec));
+        sqlite3_bind_int64(upd.get(), 2, toSigned64(parcelId));
+        if (sqlite3_step(upd.get()) != SQLITE_DONE) {
+            outResult.reason = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+    }
+
+    outResult.ok = true;
+    outResult.creditsAwarded = snap.credits;
+    outResult.materialsAwarded = snap.materials;
+    outResult.reason.clear();
+    return ActionError::Ok;
+}
+
 ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t requesterId, const StructureRecord& req,
                                        StructureRecord& outRecord, std::string& outMsg) {
     if (!db_) {
@@ -746,10 +951,11 @@ ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t request
     uint64_t parcelOwner = 0;
     float radiusM = 0.0f;
     uint32_t flags = 0;
+    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);
     {
         Stmt p;
         if (!p.prepare(db_,
-                       "SELECT owner_id, radius_m, flags, "
+                       "SELECT owner_id, radius_m, flags, access_policy, "
                        "galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
                        "FROM parcels WHERE id=?;",
                        sqlErr)) {
@@ -766,7 +972,7 @@ ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t request
             outMsg = sqlite3_errmsg(db_);
             return ActionError::InternalError;
         }
-        const PlanetKey foundPlanet = colPlanet(p.get(), 3);
+        const PlanetKey foundPlanet = colPlanet(p.get(), 4);
         if (foundPlanet != planet) {
             outMsg = "parcel belongs to another planet";
             return ActionError::NotFound;
@@ -774,9 +980,15 @@ ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t request
         parcelOwner = toUnsigned64(sqlite3_column_int64(p.get(), 0));
         radiusM = float(sqlite3_column_double(p.get(), 1));
         flags = uint32_t(sqlite3_column_int64(p.get(), 2));
+        const int rawPolicy = sqlite3_column_int(p.get(), 3);
+        accessPolicy = (rawPolicy >= 0 && isValidParcelAccessPolicy(uint8_t(rawPolicy)))
+                           ? uint8_t(rawPolicy)
+                           : uint8_t(ParcelAccessPolicy::Visitors);
     }
 
-    if (parcelOwner != requesterId && !(flags & kParcelCommunityBuild)) {
+    const bool openBuild = (flags & kParcelCommunityBuild) != 0 ||
+                           accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild);
+    if (parcelOwner != requesterId && !openBuild) {
         outMsg = "parcel owned by another player";
         return ActionError::PermissionDenied;
     }
@@ -843,10 +1055,11 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
     std::string sqlErr;
     uint64_t structOwner = 0;
     uint64_t parcelOwner = 0;
+    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);
     {
         Stmt q;
         if (!q.prepare(db_,
-                       "SELECT s.parcel_id, s.owner_id, p.owner_id, "
+                       "SELECT s.parcel_id, s.owner_id, p.owner_id, p.access_policy, "
                        "p.galaxy_x, p.galaxy_y, p.galaxy_z, p.cell_level, p.cell_x, p.cell_y, p.cell_z, p.star_idx, p.planet_idx "
                        "FROM structures s JOIN parcels p ON s.parcel_id = p.id WHERE s.id=?;",
                        sqlErr)) {
@@ -863,7 +1076,7 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
             outMsg = sqlite3_errmsg(db_);
             return ActionError::InternalError;
         }
-        const PlanetKey foundPlanet = colPlanet(q.get(), 3);
+        const PlanetKey foundPlanet = colPlanet(q.get(), 4);
         if (foundPlanet != planet) {
             outMsg = "structure belongs to another planet";
             return ActionError::NotFound;
@@ -871,9 +1084,14 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
         outParcelId = toUnsigned64(sqlite3_column_int64(q.get(), 0));
         structOwner = toUnsigned64(sqlite3_column_int64(q.get(), 1));
         parcelOwner = toUnsigned64(sqlite3_column_int64(q.get(), 2));
+        const int rawPolicy = sqlite3_column_int(q.get(), 3);
+        accessPolicy = (rawPolicy >= 0 && isValidParcelAccessPolicy(uint8_t(rawPolicy)))
+                           ? uint8_t(rawPolicy)
+                           : uint8_t(ParcelAccessPolicy::Visitors);
     }
 
-    if (requesterId != structOwner && requesterId != parcelOwner) {
+    if (requesterId != structOwner && requesterId != parcelOwner &&
+        accessPolicy != uint8_t(ParcelAccessPolicy::OpenBuild)) {
         outMsg = "permission denied";
         return ActionError::PermissionDenied;
     }
@@ -1392,7 +1610,7 @@ ActionError WorldStore::validateVisitorRefuel(const PlanetKey& planet, ParcelId 
     {
         Stmt q;
         if (!q.prepare(db_,
-                       "SELECT owner_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
+                       "SELECT owner_id, access_policy, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
                        "FROM parcels WHERE id=?;",
                        sqlErr)) {
             outMsg = sqlErr;
@@ -1409,7 +1627,11 @@ ActionError WorldStore::validateVisitorRefuel(const PlanetKey& planet, ParcelId 
             return ActionError::InternalError;
         }
         const PlayerId actualOwner = toUnsigned64(sqlite3_column_int64(q.get(), 0));
-        const PlanetKey actualPlanet = colPlanet(q.get(), 1);
+        const int rawPolicy = sqlite3_column_int(q.get(), 1);
+        const uint8_t accessPolicy = (rawPolicy >= 0 && isValidParcelAccessPolicy(uint8_t(rawPolicy)))
+                                         ? uint8_t(rawPolicy)
+                                         : uint8_t(ParcelAccessPolicy::Visitors);
+        const PlanetKey actualPlanet = colPlanet(q.get(), 2);
         if (actualPlanet != planet) {
             outMsg = "parcel belongs to another planet";
             return ActionError::NotFound;
@@ -1417,6 +1639,10 @@ ActionError WorldStore::validateVisitorRefuel(const PlanetKey& planet, ParcelId 
         if (actualOwner != expectedOwnerId) {
             outMsg = "parcel owner mismatch";
             return ActionError::InvalidArgument;
+        }
+        if (accessPolicy == uint8_t(ParcelAccessPolicy::Private)) {
+            outMsg = "parcel is private";
+            return ActionError::PermissionDenied;
         }
     }
 

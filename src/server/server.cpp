@@ -334,7 +334,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             ParcelRecord rec;
             std::string msg;
             const ActionError err = store_.claimParcel(req.planet, peer.playerId, peer.name, req.title, req.anchorDir,
-                                                       req.anchorHeightKm, req.radiusM, req.flags, nowMs(), rec, msg, req.style);
+                                                       req.anchorHeightKm, req.radiusM, req.flags, nowMs(), rec, msg, req.style, unixNow());
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, rec.id, msg}));
             if (err == ActionError::Ok) {
                 net::DeltaBroadcastMsg delta;
@@ -565,6 +565,31 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                     break;
                 }
             }
+            break;
+        }
+        case net::MsgType::SetParcelPolicy: {
+            net::SetParcelPolicyMsg req;
+            if (!net::decodeSetParcelPolicy(p, n, req)) return;
+            std::string msg;
+            const ActionError err = store_.setParcelPolicy(req.planet, peer.playerId, req.parcelId, req.accessPolicy, msg);
+            peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, req.parcelId, msg}));
+            if (err == ActionError::Ok) {
+                net::DeltaBroadcastMsg delta;
+                delta.planet = req.planet;
+                delta.kind = net::DeltaKind::ParcelPolicyUpdated;
+                delta.policyParcelId = req.parcelId;
+                delta.parcelAccessPolicy = req.accessPolicy;
+                broadcastDelta(req.planet, delta);
+            }
+            break;
+        }
+        case net::MsgType::CollectOutpostYield: {
+            net::CollectOutpostYieldMsg req;
+            if (!net::decodeCollectOutpostYield(p, n, req)) return;
+            net::OutpostYieldResultMsg res;
+            store_.collectParcelYield(req.planet, peer.playerId, req.parcelId, unixNow(), res);
+            res.requestId = req.requestId;
+            peer.socket.queueFrame(net::MsgType::OutpostYieldResult, net::encodeOutpostYieldResult(res));
             break;
         }
         default: break;

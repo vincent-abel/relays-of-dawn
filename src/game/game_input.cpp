@@ -201,6 +201,10 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int mods) {
         g->dropCoopBeacon();
         return;
     }
+    if ((g->onFoot_ || g->landed_) && !g->dialUi_ && key == GLFW_KEY_P && (mods & GLFW_MOD_SHIFT) != 0) {
+        g->cycleOutpostPolicy();
+        return;
+    }
     if (g->onFoot_ && !g->dialUi_ && bound(Action::ClaimParcel)) {
         g->builder_.claim("", g->buildSituation());
         return;

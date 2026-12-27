@@ -95,6 +95,10 @@ const ActiveParcel* Game::refuelOutpostParcel() const {
     const ActiveParcel* best = nullptr;
     double bestDist = 1e18;
     for (const ActiveParcel& parcel : builder_.parcels()) {
+        if (build::isVisitorOutpost(parcel.record, localOwnerId(), net_.online()) &&
+            parcel.record.accessPolicy == uint8_t(ParcelAccessPolicy::Private)) {
+            continue;
+        }
         const dvec3 localM = build::worldKmToParcel(parcel.frame, relKm);
         const double distM = std::hypot(localM.x, localM.z);
         if (distM <= double(parcel.record.radiusM) + 150.0 && distM < bestDist) {

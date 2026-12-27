@@ -84,6 +84,7 @@ bool canVisitorLandingPadRefuel(const ParcelRecord& parcel, const OutpostCapabil
                                 double currentFuel, double maxFuel,
                                 double nowSec, double lastRefuelSec, double cooldownSec) {
     if (!isVisitorOutpost(parcel, localPlayerId, online)) return false;
+    if (parcel.accessPolicy == uint8_t(ParcelAccessPolicy::Private)) return false;
     return canLandingPadRefuel(caps, currentFuel, maxFuel, nowSec, lastRefuelSec, cooldownSec);
 }
 

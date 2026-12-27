@@ -145,6 +145,9 @@ void Game::NetLink::planetDeltas(const std::vector<net::DeltaBroadcastMsg>& delt
             case net::DeltaKind::ParcelStyleUpdated:
                 changed |= game_.builder_.updateParcelStyle(d.styledParcelId, d.parcelStyle);
                 break;
+            case net::DeltaKind::ParcelPolicyUpdated:
+                changed |= game_.builder_.updateParcelPolicy(d.policyParcelId, d.parcelAccessPolicy);
+                break;
         }
     }
     if (changed) game_.builder_.refresh(game_.buildSituation());
@@ -220,6 +223,10 @@ void Game::NetLink::visitorTip(const net::VisitorTipMsg& tip) {
     game_.onVisitorTip(tip);
 }
 
+void Game::NetLink::outpostYieldResult(const net::OutpostYieldResultMsg& result) {
+    game_.onOutpostYieldResult(result);
+}
+
 void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
     if (!rulesHold()) return;
     if (bonus.bonusCredits <= 0 && bonus.bonusXp <= 0) return;
@@ -254,6 +261,40 @@ void Game::onVisitorTip(const net::VisitorTipMsg& tip) {
     if (synth_) synth_->trigger(Sound::Ping);
     const std::string visitor = tip.visitorName.empty() ? std::string("A visitor") : tip.visitorName;
     notify(fmt("%s refueled at your outpost (+%lld cr)", visitor.c_str(), static_cast<long long>(tip.tipCredits)));
+}
+
+void Game::onOutpostYieldResult(const net::OutpostYieldResultMsg& result) {
+    if (!rulesHold()) return;
+    if (!result.ok) {
+        if (!result.reason.empty()) notify("Outpost yield: " + result.reason);
+        return;
+    }
+    if (result.creditsAwarded <= 0 && result.materialsAwarded < 0.01) return;
+
+    progress_.here().outpostCollectEpoch[result.parcelId] = unixNow();
+    progress_.here().credits += result.creditsAwarded;
+    const double maxMat = maxMaterialsCapacity(upgrades());
+    const double beforeMat = hold().materials;
+    hold().materials = clampd(beforeMat + result.materialsAwarded, 0.0, maxMat);
+    const double addedMat = hold().materials - beforeMat;
+
+    keepProgress();
+    if (synth_) synth_->trigger(Sound::Ping);
+
+    std::string name = "Outpost";
+    for (const ActiveParcel& p : builder_.parcels()) {
+        if (p.record.id == result.parcelId && !p.record.title.empty()) {
+            name = p.record.title;
+            break;
+        }
+    }
+    if (addedMat >= 0.05) {
+        notify(fmt("Collected +%lld cr (+%.1f mat) from %s",
+                   static_cast<long long>(result.creditsAwarded), addedMat, name.c_str()));
+    } else {
+        notify(fmt("Collected +%lld cr from %s",
+                   static_cast<long long>(result.creditsAwarded), name.c_str()));
+    }
 }
 
 std::vector<Game::OtherPlayer> Game::otherPlayers() const {

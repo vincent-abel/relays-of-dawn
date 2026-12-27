@@ -68,6 +68,7 @@ void NetClient::disconnect() {
     onlineRosters_.clear();
     relayCoopBonuses_.clear();
     visitorTips_.clear();
+    outpostYieldResults_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -254,6 +255,11 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeVisitorTip(p, n, m)) visitorTips_.push_back(std::move(m));
             break;
         }
+        case MsgType::OutpostYieldResult: {
+            OutpostYieldResultMsg m;
+            if (decodeOutpostYieldResult(p, n, m)) outpostYieldResults_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -299,6 +305,22 @@ uint32_t NetClient::setParcelStyle(const PlanetKey& planet, ParcelId parcelId, u
     const uint32_t id = nextRequestId_++;
     SetParcelStyleMsg m{id, planet, parcelId, style};
     if (!socket_.queueFrame(MsgType::SetParcelStyle, encodeSetParcelStyle(m))) return 0;
+    return id;
+}
+
+uint32_t NetClient::setParcelPolicy(const PlanetKey& planet, ParcelId parcelId, uint8_t accessPolicy) {
+    if (state_ != ConnectionState::Connected) return 0;
+    const uint32_t id = nextRequestId_++;
+    SetParcelPolicyMsg m{id, planet, parcelId, accessPolicy};
+    if (!socket_.queueFrame(MsgType::SetParcelPolicy, encodeSetParcelPolicy(m))) return 0;
+    return id;
+}
+
+uint32_t NetClient::collectOutpostYield(const PlanetKey& planet, ParcelId parcelId) {
+    if (state_ != ConnectionState::Connected || parcelId == 0) return 0;
+    const uint32_t id = nextRequestId_++;
+    CollectOutpostYieldMsg m{id, planet, parcelId};
+    if (!socket_.queueFrame(MsgType::CollectOutpostYield, encodeCollectOutpostYield(m))) return 0;
     return id;
 }
 
@@ -390,5 +412,6 @@ std::vector<CoopBeaconMsg> NetClient::drainCoopBeacons() { return takeQueue(coop
 std::vector<OnlineRosterResponseMsg> NetClient::drainOnlineRoster() { return takeQueue(onlineRosters_); }
 std::vector<RelayCoopBonusMsg> NetClient::drainRelayCoopBonuses() { return takeQueue(relayCoopBonuses_); }
 std::vector<VisitorTipMsg> NetClient::drainVisitorTips() { return takeQueue(visitorTips_); }
+std::vector<OutpostYieldResultMsg> NetClient::drainOutpostYieldResults() { return takeQueue(outpostYieldResults_); }
 
 }  // namespace wx::net

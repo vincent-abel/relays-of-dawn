@@ -56,6 +56,18 @@ bool Builder::updateParcelStyle(ParcelId parcelId, uint8_t style) {
     return false;
 }
 
+bool Builder::updateParcelPolicy(ParcelId parcelId, uint8_t accessPolicy) {
+    const uint8_t clean = uint8_t(sanitizeParcelAccessPolicy(accessPolicy));
+    for (ParcelRecord& p : records_) {
+        if (p.id == parcelId) {
+            if (p.accessPolicy == clean) return false;
+            p.accessPolicy = clean;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Builder::addStructure(const StructureRecord& structure) {
     if (std::any_of(structures_.begin(), structures_.end(), [&](const StructureRecord& s) { return s.id == structure.id; })) return false;
     structures_.push_back(structure);
@@ -182,7 +194,9 @@ void Builder::updatePreview(const BuildSituation& at) {
     double bestDist = 1e30;
     for (size_t i = 0; i < parcels_.size(); ++i) {
         const ActiveParcel& ap = parcels_[i];
-        const bool canBuild = ap.record.ownerId == at.ownerId || (ap.record.flags & kParcelCommunityBuild) != 0;
+        const bool canBuild = ap.record.ownerId == at.ownerId ||
+                              (ap.record.flags & kParcelCommunityBuild) != 0 ||
+                              ap.record.accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild);
         if (!canBuild) continue;
         const dvec3 m = build::worldKmToParcel(ap.frame, at.relKm);
         const double d = std::hypot(m.x, m.z);
@@ -252,7 +266,8 @@ void Builder::removeAimed(const BuildSituation& at) {
         return;
     }
     auto it = std::find_if(structures_.begin(), structures_.end(), [&](const StructureRecord& s) { return s.id == hitId; });
-    if (it != structures_.end() && (it->ownerId == at.ownerId || ap.record.ownerId == at.ownerId)) {
+    if (it != structures_.end() && (it->ownerId == at.ownerId || ap.record.ownerId == at.ownerId ||
+                                    ap.record.accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild))) {
         host_.useMaterials(-moduleRefund(it->prefabId));
         structures_.erase(it);
         rebuild(at);

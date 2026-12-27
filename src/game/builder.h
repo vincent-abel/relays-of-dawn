@@ -80,6 +80,7 @@ public:
     void replace(std::vector<ParcelRecord> parcels, std::vector<StructureRecord> structures, const BuildSituation& at);
     bool addParcel(const ParcelRecord& parcel);
     bool updateParcelStyle(ParcelId parcelId, uint8_t style);
+    bool updateParcelPolicy(ParcelId parcelId, uint8_t accessPolicy);
     bool addStructure(const StructureRecord& structure);
     const StructureRecord* structure(StructureId id) const;   // null when it is not on this world
     bool removeStructure(StructureId id);
