@@ -16,6 +16,7 @@
 #include "galaxy/system.h"
 #include "game/scanner.h"
 #include "game/settings.h"
+#include "world/gameplay.h"
 #include "world/resources.h"
 #include "world/types.h"
 
@@ -75,6 +76,8 @@ public:
     virtual NodeNotes& notes() = 0;               // what is remembered of the nodes of this universe
     virtual Hold& hold() = 0;
     virtual void holdChanged() = 0;               // or the notes
+    virtual double maxMaterials() const { return play::kMaterialsHeld; }
+    virtual double extractorMultiplier() const { return 1.0; }
     virtual std::string keyName(Action action) const = 0;
     virtual void notify(const std::string& text) = 0;
     virtual void sound(Sound sound) = 0;
@@ -125,6 +128,7 @@ private:
     std::vector<WorldResources> left_;
     bool mining_ = false;      // the key went down on a deposit and is still held
     double mined_ = 0;         // units since the last sound of the pick
+    double harvested_ = 0;     // total materials yielded from the current deposit session
 };
 
 }  // namespace wx

@@ -34,6 +34,9 @@ ShipUpgrades saneUpgrades(ShipUpgrades u) {
     u.scannerSpeed = std::clamp(u.scannerSpeed, 0, ShipUpgrades::kMaxLevel);
     u.hyperdriveRange = std::clamp(u.hyperdriveRange, 0, ShipUpgrades::kMaxLevel);
     u.probeStrength = std::clamp(u.probeStrength, 0, ShipUpgrades::kMaxLevel);
+    u.thrusterOverdrive = std::clamp(u.thrusterOverdrive, 0, ShipUpgrades::kMaxLevel);
+    u.fuelScoop = std::clamp(u.fuelScoop, 0, ShipUpgrades::kMaxLevel);
+    u.extractorRig = std::clamp(u.extractorRig, 0, ShipUpgrades::kMaxLevel);
     return u;
 }
 
@@ -67,9 +70,47 @@ double probeStrengthMultiplier(const ShipUpgrades& u) {
     return 1.0 + 0.18 * double(lvl);
 }
 
+double thrusterOverdriveMultiplier(const ShipUpgrades& u) {
+    const int lvl = std::clamp(u.thrusterOverdrive, 0, ShipUpgrades::kMaxLevel);
+    return 1.0 + 0.12 * double(lvl);
+}
+
+double fuelScoopRate(const ShipUpgrades& u) {
+    static constexpr double kRates[ShipUpgrades::kMaxLevel + 1] = {0.0, 0.06, 0.10, 0.15, 0.21, 0.28};
+    const int lvl = std::clamp(u.fuelScoop, 0, ShipUpgrades::kMaxLevel);
+    return kRates[lvl];
+}
+
+double computeSolarScoopProximity(double starDistM, double starRadiusM) {
+    if (!(starDistM > 0.0) || !(starRadiusM > 0.0) || !std::isfinite(starDistM) || !std::isfinite(starRadiusM)) return 0.0;
+    const double radii = starDistM / starRadiusM;
+    if (radii >= kSolarScoopOuterRadii) return 0.0;
+    if (radii <= kSolarScoopInnerRadii) return 1.0;
+    const double t = (kSolarScoopOuterRadii - radii) / (kSolarScoopOuterRadii - kSolarScoopInnerRadii);
+    return t * t;
+}
+
+double computeSolarScoopRate(const ShipUpgrades& u, double starDistM, double starRadiusM) {
+    const double baseRate = fuelScoopRate(u);
+    if (baseRate <= 0.0) return 0.0;
+    return baseRate * computeSolarScoopProximity(starDistM, starRadiusM);
+}
+
+double extractorYieldMultiplier(const ShipUpgrades& u) {
+    const int lvl = std::clamp(u.extractorRig, 0, ShipUpgrades::kMaxLevel);
+    return 1.0 + 0.18 * double(lvl);
+}
+
 int64_t upgradeCost(int currentLevel, int64_t baseCost) {
     if (currentLevel < 0 || currentLevel >= ShipUpgrades::kMaxLevel) return -1;
     return baseCost * int64_t(currentLevel + 1) * int64_t(currentLevel + 1);
+}
+
+int64_t effectiveUpgradeCost(int currentLevel, int64_t baseCost, bool atOwnedOutpostPad) {
+    const int64_t raw = upgradeCost(currentLevel, baseCost);
+    if (raw < 0) return -1;
+    if (!atOwnedOutpostPad) return raw;
+    return std::max<int64_t>(1, int64_t(std::llround(double(raw) * (1.0 - kOutpostUpgradeDiscount))));
 }
 
 bool isLivingSettlement(const Planet& planet, const PlanetKey& key, const PlanetKey& hub) {

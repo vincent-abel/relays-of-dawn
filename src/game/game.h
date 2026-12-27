@@ -282,8 +282,10 @@ private:
     };
     JumpPlan planJump() const;
     std::string planText(const JumpPlan& plan) const;   // "fuel 5.3"
-    enum class Refuel { None, Scoop, Ice, City, OutpostPad };
+    enum class Refuel { None, Scoop, SolarScoop, Ice, City, OutpostPad };
     Refuel refuel_ = Refuel::None;         // what fills the tank at this moment
+    double solarScoopRate_ = 0.0;          // live solar fuel scooping rate (fuel units/s)
+    double solarScoopProximity_ = 0.0;     // 0..1 corona proximity for solar scoop HUD bar
     double lastPadRefuelTime_ = -1e9;      // last free LandingPad refuel timestamp
     Refuel refuelSource() const;
     void updateFuel(double dt);
@@ -323,6 +325,8 @@ private:
         NodeNotes& notes() override;
         Hold& hold() override;
         void holdChanged() override;
+        double maxMaterials() const override;
+        double extractorMultiplier() const override;
         std::string keyName(Action action) const override;
         void notify(const std::string& text) override;
         void sound(Sound sound) override;
@@ -1162,18 +1166,26 @@ private:
     bool swallowNextChar_ = false;
 
     // Courier contracts, credits economy, and settlement market (game_contracts.cpp).
+    struct ContractUiHit {
+        ui::Rect rect;
+        enum class Kind { Contract, Materials, Core, Upgrade } kind = Kind::Upgrade;
+        int index = 0;
+    };
     bool contractUi_ = false;
+    std::vector<ContractUiHit> contractUiHits_;
     std::vector<Contract> availableContracts_;
     PlanetKey contractsOrigin_;
     int64_t credits() const { return progress_.here().credits; }
     const ShipUpgrades& upgrades() const { return progress_.here().upgrades; }
     const std::optional<Contract>& activeContract() const { return progress_.here().activeContract; }
     bool atLivingSettlement() const;
+    bool atOwnedOutpostPad() const;
     void refreshContracts();
     void checkContractDelivery();
     void toggleContractUi();
     void drawContractUi();
     bool contractUiKey(int key);
+    bool contractUiClick(double x, double y);
     void acceptContract(int index);
     void buyMaterials();
     void buyCore();

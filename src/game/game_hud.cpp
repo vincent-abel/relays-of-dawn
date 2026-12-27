@@ -807,6 +807,19 @@ void Game::drawHud() {
         }
         ui.notice(cx, H * 0.16f, message, tone, visible);
     }
+    if (refuel_ == Refuel::SolarScoop && solarScoopRate_ > 0.0 && !contractUi_ && !showHelp_) {
+        const float sw = ui.px(290), sh = ui.px(46);
+        const ui::Rect scoopBox{std::round(cx - sw * 0.5f), std::round(H * 0.215f), sw, sh};
+        ui.panel(scoopBox, 0.65f);
+        const float spad = ui.px(12);
+        const float sy = scoopBox.y + ui.px(8);
+        const Rgba gold{0.98f, 0.78f, 0.24f, 1.0f};
+        ui.text(scoopBox.x + spad, sy, fmt("SOLAR SCOOPING +%.2f/s", solarScoopRate_), Type::Label, gold);
+        const int proxPct = int(std::lround(clampd(solarScoopProximity_, 0.0, 1.0) * 100.0));
+        ui.text(scoopBox.x + scoopBox.w - spad, sy, fmt("%d%%", proxPct), Type::Label, gold, ui::Align::Right);
+        ui.progress({scoopBox.x + spad, sy + ui.lineHeight(Type::Label) + ui.px(6), scoopBox.w - 2 * spad, ui.px(5)},
+                    float(clampd(solarScoopProximity_, 0.0, 1.0)), Tone::Warn);
+    }
     drawQuestCompletionBanner();
     drawReputationBanner();
 

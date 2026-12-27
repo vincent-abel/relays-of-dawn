@@ -159,12 +159,14 @@ bool Gathering::interact(const GatherSituation& at) {
         host_.notify(fmt("Energy core picked up  -  %d of %d in the hold", hold.cores, play::kCoresHeld));
         return true;
     }
-    if (hold.materials >= play::kMaterialsHeld - kNothing) {
-        host_.notify(fmt("The hold is full: it takes %.0f units of materials", play::kMaterialsHeld));
+    const double cap = std::max(play::kMaterialsHeld, host_.maxMaterials());
+    if (hold.materials >= cap - kNothing) {
+        host_.notify(fmt("The hold is full: it takes %.0f units of materials", cap));
         return true;
     }
     mining_ = true;
     mined_ = 0;
+    harvested_ = 0;
     host_.sound(Sound::Step);
     return true;
 }
@@ -176,12 +178,18 @@ void Gathering::mine(double dt, const GatherSituation& at) {
     if (i < 0 || nodes_[size_t(i)].node.core()) return;      // out of reach: it goes on if he comes back, the key still down
     GroundNode& n = nodes_[size_t(i)];
     Hold& hold = host_.hold();
-    const double units = std::max(0.0, std::min({play::kMinePerS * dt, n.left, play::kMaterialsHeld - hold.materials}));
-    hold.materials += units;
-    n.left -= units;
+    const double mult = std::max(1.0, host_.extractorMultiplier());
+    const double cap = std::max(play::kMaterialsHeld, host_.maxMaterials());
+    const double room = std::max(0.0, cap - hold.materials);
+    const double drain = std::max(0.0, std::min(play::kMinePerS * mult * dt, n.left));
+    const double yield = std::min(drain * mult, room);
+    const double actualDrain = std::min(n.left, yield / mult);
+    hold.materials += yield;
+    n.left -= actualDrain;
+    harvested_ += yield;
     host_.notes()[worldOf(n)][n.node.id].left = n.left;
-    if (units > 0) host_.holdChanged();
-    mined_ += units;
+    if (yield > 0) host_.holdChanged();
+    mined_ += yield;
     if (mined_ >= 1.0) {
         mined_ -= 1.0;
         host_.sound(Sound::Step);
@@ -191,12 +199,18 @@ void Gathering::mine(double dt, const GatherSituation& at) {
         host_.notes()[worldOf(n)][n.node.id].left = -1;       // whole again when it comes back
         host_.take(worldOf(n), n.node.id);
         host_.sound(Sound::Target);
-        host_.notify(fmt("Nothing is left here  -  %.0f units of materials in the hold", hold.materials));
+        if (mult > 1.001) {
+            host_.notify(fmt("Deposit extracted (+%.0f mat, %.0f%% rig yield)  -  %.0f/%.0f in hold",
+                             harvested_, mult * 100.0, hold.materials, cap));
+        } else {
+            host_.notify(fmt("Nothing is left here  -  %.0f units of materials in the hold", hold.materials));
+        }
+        harvested_ = 0;
     }
-    if (hold.materials >= play::kMaterialsHeld - kNothing) {
-        hold.materials = play::kMaterialsHeld;
+    if (hold.materials >= cap - kNothing) {
+        hold.materials = cap;
         mining_ = false;
-        host_.notify(fmt("The hold is full: it takes %.0f units of materials", play::kMaterialsHeld));
+        host_.notify(fmt("The hold is full: it takes %.0f units of materials", cap));
     }
 }
 

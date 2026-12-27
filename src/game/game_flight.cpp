@@ -231,11 +231,12 @@ void Game::updateShip(double dt) {
         // It is kept as a fraction of that distance per second, in the ship's axes, and eases towards
         // what the keys ask for (a quarter of a second to get going, a little more to coast to a stop),
         // so a ship that brakes near a planet still brakes at once with the distance.
+        const double thrustMult = thrusterOverdriveMultiplier(upgrades());
         const bool boosting = held(Action::Fast) && length(dir) > 0;
-        boostLevel_ += ((boosting ? 1.0 : 0.0) - boostLevel_) * (1.0 - std::exp(-(boosting ? 5.0 : 4.0) * dt));
+        boostLevel_ += ((boosting ? 1.0 : 0.0) - boostLevel_) * (1.0 - std::exp(-(boosting ? 5.0 * thrustMult : 4.0) * dt));
         const dvec3 local = length(dir) > 0 ? normalize(dvec3(dot(dir, b.right), dot(dir, b.up), dot(dir, b.fwd))) : dvec3();
-        const dvec3 wantedVel = local * (throttle_ * std::pow(10.0, boostLevel_));
-        const double ease = length(wantedVel) >= length(flyVel_) ? 9.0 : 7.0;
+        const dvec3 wantedVel = local * (throttle_ * thrustMult * std::pow(10.0, boostLevel_));
+        const double ease = length(wantedVel) >= length(flyVel_) ? (9.0 * thrustMult) : 7.0;
         flyVel_ += (wantedVel - flyVel_) * (1.0 - std::exp(-ease * dt));
         if (length(wantedVel) == 0.0 && length(flyVel_) < 0.01 * throttle_) flyVel_ = {};
         if (length(flyVel_) > 0) {

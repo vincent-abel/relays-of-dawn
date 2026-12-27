@@ -111,6 +111,7 @@ void Game::onMouseButton(GLFWwindow* w, int button, int action, int) {
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
         double x, y;
         g->pointerPosition(x, y);
+        if (g->contractUiClick(x, y)) return;
         if (g->bookmarkHudClick(x, y)) return;
         if (g->directoryHudClick(x, y)) return;
     }
