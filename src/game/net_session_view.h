@@ -9,6 +9,7 @@
 #include "game/net_session.h"
 #include "ui/hud_style.h"
 #include "world/codex.h"
+#include "world/lore.h"
 #include "world/reputation.h"
 
 namespace wx {
@@ -60,6 +61,7 @@ struct DirectoryView {
     std::string self;                // the player's name, lit in the table
     ExplorerStats reputation;        // player's Explorer Rank & network progress
     CodexState codex;                // player's Explorer's Codex & personal galactic records
+    LoreState lore;                  // player's decoded Ancient Ruins Dawn Chronicles
     std::vector<World> worlds;       // filtered worlds for the active tab
     std::vector<DiscovererRecord> rows;
     std::vector<OnlinePlayer> onlinePlayers;

@@ -5,7 +5,8 @@
 namespace wx {
 
 namespace {
-constexpr double kJumpMS = 5.5;      // into the water, from the height of the ship's door
+constexpr double kJumpMS = 5.5;             // into the water, from the height of the ship's door
+constexpr double kLoreMonolithRangeM = 6.5; // interaction radius on foot for Dawn Archive Monoliths
 }
 
 void Game::leaveShip() {
@@ -150,6 +151,7 @@ void Game::interact() {
         dialUi_ = false;
         return;
     }
+    if (interactLoreMonolith()) return;
     if (gathering_.interact(gatherSituation())) return;
     if (sitePlanet_ >= 0 && nearPlanet_ == sitePlanet_ && gate_.state() == GateRing::State::Idle &&
         length(toSiteM(sysKm_) - dvec3(0, kEyeM, -kConsoleDistanceM - 1.2)) < kConsoleRangeM) {
@@ -190,6 +192,11 @@ std::string Game::footPrompt() const {
     if (gate_.state() == GateRing::State::Open && gate_.incoming() && time_ - gate_.exitTime() < kArrivedNoticeSeconds) return "You have arrived";
     if (gate_.state() == GateRing::State::Open && !gate_.incoming()) return "The gate is open - walk through it";
     if (gate_.state() == GateRing::State::Dialling) return "Dialling...";
+    if (const LoreMonolithInfo mono = nearestLoreMonolith(); mono.present && mono.inRange) {
+        if (!mono.decoded) return fmt("[%s] Decode Dawn Archive Tablet", use.c_str()) + land;
+        const LoreTablet* t = loreTablet(mono.tabletId);
+        return fmt("[%s] Review Dawn Archive Tablet (%s)", use.c_str(), t ? t->code : "DAWN") + land;
+    }
     if (const std::string take = gathering_.prompt(gatherSituation()); !take.empty()) return take + land;
     if (sitePlanet_ >= 0 && nearPlanet_ == sitePlanet_ && length(toSiteM(sysKm_) - dvec3(0, kEyeM, -kConsoleDistanceM - 1.2)) < kConsoleRangeM)
         return use + (siteLit() ? ": use the dialling console" : ": look at the console of the dormant gate") + land;
@@ -436,6 +443,122 @@ void Game::updateOnFoot(double dt) {
             }
         }
     }
+}
+
+Game::LoreMonolithInfo Game::nearestLoreMonolith() const {
+    LoreMonolithInfo best;
+    if (!inSystem_ || nearPlanet_ < 0 || nearPlanet_ >= int(system_.planets.size()) || !planets_) return best;
+    if (planetCivilization(nearPlanet_).state != SettlementState::Ruins) return best;
+
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const uint8_t tabletId = loreTabletForPlanet(p.seed);
+    auto consider = [&](const dvec3& rawPosKm) {
+        const dvec3 up = normalize(rawPosKm - p.posKm);
+        const dvec3 grounded = p.posKm + up * groundRadiusKm(nearPlanet_, rawPosKm);
+        const double distM = length(grounded - sysKm_) * 1000.0;
+        if (!best.present || distM < best.distanceM) {
+            best.present = true;
+            best.posKm = grounded;
+            best.distanceM = distM;
+        }
+    };
+
+    if (settlementHere()) {
+        const double angle = double(mix64(p.seed ^ 0x5255494Eull) % 360ull) * (kPi / 180.0);
+        dvec3 m(std::cos(angle) * 5.0, 0.2, std::sin(angle) * 5.0);
+        const dvec3 out = settlementSolid().pushWalkerOut(m, 1.2);
+        m.x = out.x;
+        m.z = out.z;
+        consider(fromSettlementM(m));
+    }
+
+    if (nearPlanet_ == sitePlanet_) {
+        dvec3 m(11.0, 0.2, -5.0);
+        const dvec3 out = solid_.pushWalkerOut(m, 1.2);
+        m.x = out.x;
+        m.z = out.z;
+        consider(fromSiteM(m));
+    }
+
+    if (altitudeKm_ < 25.0) {
+        const Terrain* terrain = planets_->terrain(nearPlanet_);
+        if (terrain && terrain->solid() && !terrain->settlements().empty()) {
+            const Quat turned = spin(nearPlanet_);
+            const auto& list = terrain->settlements().list();
+            int nearestIdx = -1;
+            double nearestKm = 3.0;
+            for (size_t i = 0; i < list.size(); ++i) {
+                if (list[i].gate) continue;
+                const dvec3 at = p.posKm + turned.rotate(list[i].dir) * (p.radiusKm + list[i].heightKm);
+                const double km = length(at - sysKm_);
+                if (km < nearestKm) {
+                    nearestKm = km;
+                    nearestIdx = int(i);
+                }
+            }
+            if (nearestIdx >= 0) {
+                const Settlement& s = list[size_t(nearestIdx)];
+                consider(p.posKm + turned.rotate(s.dir) * (p.radiusKm + s.heightKm));
+            }
+        }
+    }
+
+    if (best.present) {
+        best.tabletId = tabletId;
+        best.decoded = isDecoded(lore(), tabletId);
+        best.inRange = onFoot_ && !dialUi_ && !builder_.building() && !typing() && !menu_.isOpen() &&
+                       leavingShip_ <= 0 && gate_.transit() <= 0 && best.distanceM < kLoreMonolithRangeM;
+    }
+    return best;
+}
+
+bool Game::interactLoreMonolith() {
+    const LoreMonolithInfo mono = nearestLoreMonolith();
+    if (!mono.present || !mono.inRange) return false;
+
+    const LoreDecodeResult res = decodeLoreTablet(lore(), mono.tabletId);
+    if (!res.tablet) return false;
+
+    std::string solHint;
+    if (findEarth().active && !findEarth().earthFound) {
+        const Planet& p = system_.planets[size_t(nearPlanet_)];
+        recordEarthClue(currentPlanetKey(), system_.starPos, planetDisplayName(p), 0.75);
+        const EarthTriangulation tri = triangulateEarth(findEarth(), gal_);
+        if (tri.valid && !tri.sectorHint.empty()) {
+            solHint = fmt("  |  Sol Signal: %s (~%.0f ly)", tri.sectorHint.c_str(), tri.estimatedDistanceLy);
+        } else {
+            const dvec3 toSol = kSolGalacticPos - gal_;
+            const double distLy = length(toSol);
+            const dvec3 dir = distLy > 1e-6 ? toSol / distLy : dvec3{1.0, 0.0, 0.0};
+            const char* compass = (std::fabs(dir.x) >= std::fabs(dir.z))
+                                      ? (dir.x >= 0.0 ? "Rimward" : "Coreward")
+                                      : (dir.z >= 0.0 ? "Spinward" : "Trailing");
+            solHint = fmt("  |  Sol Echo: %s (~%.0f ly)", compass, distLy);
+        }
+    }
+
+    if (res.isNew) {
+        ReputationAward rep;
+        if (rulesHold()) {
+            progress_.here().credits += res.credits;
+            rep = awardCodexDiscovery(reputation(), res.xp);
+            keepProgress();
+        }
+        if (synth_) synth_->trigger(Sound::Ping);
+        notify(fmt("Dawn Archive [%s] %s %s  (+%lld cr, +%d XP, %d/%d)%s",
+                   res.tablet->code, res.tablet->title, res.tablet->glyphs,
+                   static_cast<long long>(res.credits), res.xp,
+                   decodedCount(lore()), kLoreTabletCount, solHint.c_str()));
+        if (rep.rankedUp) {
+            applyReputationAward(rep, std::string("Dawn Archive: ") + res.tablet->title, false);
+        }
+    } else {
+        if (synth_) synth_->trigger(Sound::Ping);
+        notify(fmt("Dawn Archive [%s] %s %s - %s%s",
+                   res.tablet->code, res.tablet->title, res.tablet->glyphs,
+                   res.tablet->excerpt, solHint.c_str()));
+    }
+    return true;
 }
 
 }  // namespace wx

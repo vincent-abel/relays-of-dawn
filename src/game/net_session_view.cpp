@@ -184,9 +184,11 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
     const float codexHeadH = std::round(lhLabel + ui.px(6) + ui.px(4) + ui.px(12));
     // Left column: Biomes (8) + Eras (4) + Phenomena (6) + 3 category headers + 2 gaps.
     // Right column: Star Classes (13) + Personal Records (5) + 2 headers + 1 gap.
-    const float codexBodyH = std::round(codexHeadH + 21.0f * codexLineH + ui.px(26));
+    // Bottom section: Dawn Chronicles (12 lore tablets) + divider + header.
+    const float loreSectionH = std::round(ui.px(12) + codexLineH + ui.px(4) + float(kLoreTabletCount) * codexLineH + ui.px(10));
+    const float codexBodyH = std::round(codexHeadH + 21.0f * codexLineH + ui.px(24) + loreSectionH);
     const float h = view.codexTab
-                        ? std::round(L.headH + std::min(codexBodyH, std::max(codexBodyH, room)) + noteH)
+                        ? std::round(L.headH + codexBodyH + noteH)
                         : std::round(L.headH + first + float(std::max<size_t>(shown, 1)) * step + noteH);
     ui.panel({x, y, w, h}, 0.82f);
 
@@ -280,6 +282,29 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
         drawRecord("Total Distance", fmt("%.1f ly", cx.totalLightYears));
         drawRecord("Farthest Jump", fmt("%.1f ly", cx.farthestJumpLy));
         drawRecord("Largest Trade Profit", fmt("%lld cr", static_cast<long long>(cx.largestTradeProfit)));
+
+        // Dawn Chronicles (12 decodable Ancient Ruins lore tablets).
+        float loreY = std::max(ly, rry) + ui.px(4);
+        t.rect(x + pad, loreY, w - 2 * pad, 1, ui.tone(Tone::Accent, 0.20f));
+        loreY += ui.px(8);
+        const int loreDone = decodedCount(view.lore);
+        ui.text(x + pad, loreY, fmt("DAWN CHRONICLES (%d / %d)", loreDone, kLoreTabletCount),
+                Type::Label, ui.tone(Tone::Accent));
+        ui.text(x + w - pad, loreY, loreDone == kLoreTabletCount ? "ARCHIVE COMPLETE" : "Decode in Ancient Ruins",
+                Type::Small, ui.tone(loreDone == kLoreTabletCount ? Tone::Accent : Tone::Dim), Align::Right);
+        loreY += codexLineH + ui.px(4);
+        const float fullW = w - 2 * pad - ui.px(4);
+        for (int i = 0; i < kLoreTabletCount; ++i) {
+            const LoreTablet* tab = loreTablet(uint8_t(i));
+            if (!tab) continue;
+            const bool unlocked = isDecoded(view.lore, uint8_t(i));
+            const std::string line = unlocked
+                ? fmt("[%s] %s - %s", tab->code, tab->title, tab->excerpt)
+                : fmt("[%s] [Locked - Explore Ancient Ruins]", tab->code);
+            ui.text(x + pad + ui.px(4), loreY, ui.fit(line, fullW, Type::Small),
+                    Type::Small, ui.tone(unlocked ? Tone::Text : Tone::Dim));
+            loreY += codexLineH;
+        }
     } else if (view.discoverers) {
         const float gatesX = x + w - pad, worldsX = gatesX - ui.px(120), nameX = x + pad + ui.px(44);
         ui.text(nameX, ry, "Pilot", Type::Small, ui.tone(Tone::Dim));
@@ -368,7 +393,7 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
             ui.text(x + pad, ry + lh, ui.fit(line, w - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Accent, 0.85f));
         }
     }
-    const std::string note = view.codexTab ? "First discoveries award +75 cr and +40 XP - click tabs or press Tab to filter"
+    const std::string note = view.codexTab ? "Codex discoveries: +75 cr / +40 XP   |   Dawn Archive Tablets: +150 cr / +80 XP"
                              : !view.online ? "Alone: your own relay network & discoveries - click tabs or press Tab to filter"
                              : view.onlineTab ? "Click a pilot to set course to their system or world - Shift+B drops a Co-op Beacon"
                              : shown < count ? fmt("%zu of %zu shown", shown, count) : std::string("Shared by everyone on this server - click tabs or press Tab to filter");

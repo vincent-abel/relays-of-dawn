@@ -47,6 +47,9 @@ GatherSituation Game::gatherSituation() const {
         const double away = shipAwayM();
         if (away < kBoardRangeM) at.otherM = std::min(at.otherM, away);
     }
+    if (const LoreMonolithInfo mono = nearestLoreMonolith(); mono.present && mono.inRange) {
+        at.otherM = std::min(at.otherM, mono.distanceM);
+    }
     return at;
 }
 
@@ -217,6 +220,47 @@ void Game::drawResourceMarkers() {
         written.push_back(box);
         ui.tag(x, box.y, name, distance, tone, ui::Align::Centre);
     }
+}
+
+void Game::drawLoreMonolithMarker() {
+    if (gate_.transit() > 0 || hyperdrive_.phase() == Drive::Hyper) return;
+    const LoreMonolithInfo mono = nearestLoreMonolith();
+    if (!mono.present || mono.distanceM > 1500.0) return;
+
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const dvec3 up = normalize(mono.posKm - p.posKm);
+    const dvec3 topKm = mono.posKm + up * (2.6 / 1000.0);
+    const dvec3 camKm = sysKm_ + cameraOffsetKm_;
+
+    float tx = 0.0f, ty = 0.0f;
+    if (!project(topKm - camKm, tx, ty)) return;
+    if (tx < 0.0f || ty < 0.0f || tx > float(fbW_) || ty > float(fbH_)) return;
+
+    ui::Canvas& ui = *ui_;
+    const ui::Tone tone = mono.decoded ? ui::Tone::Dim : ui::Tone::Accent;
+    const float pulse = mono.decoded ? 0.45f : float(0.65 + 0.35 * std::sin(time_ * 3.2));
+
+    // Glowing vertical data-beacon beam down to the monolith base when nearby.
+    if (mono.distanceM < 250.0) {
+        float bx = 0.0f, by = 0.0f;
+        if (project(mono.posKm - camKm, bx, by)) {
+            const float beamW = std::max(1.5f, ui.px(2.5f));
+            text_->line(bx, by, tx, ty, beamW, ui.tone(tone, 0.35f * pulse));
+        }
+    }
+
+    const float r = std::max(3.0f, ui.px(4.5f));
+    const float haloR = r + ui.px(3.5f) * pulse;
+    text_->circle(tx, ty, haloR, std::max(1.0f, 1.4f * ui.scale()), ui.tone(tone, 0.60f * pulse));
+    text_->disc(tx + 1.0f, ty + 1.0f, r, {0.0f, 0.012f, 0.03f, 0.55f});
+    text_->disc(tx, ty, r, ui.tone(tone, 0.95f));
+
+    const LoreTablet* tablet = loreTablet(mono.tabletId);
+    const std::string label = mono.decoded
+        ? fmt("Dawn Archive [%s] (Decoded)", tablet ? tablet->code : "DAWN")
+        : std::string("Dawn Archive Monolith");
+    const std::string dist = formatDistanceKm(mono.distanceM / 1000.0);
+    ui.tag(tx, ty - ui.lineHeight() - ui.px(10), label, dist, tone, ui::Align::Centre);
 }
 
 }  // namespace wx

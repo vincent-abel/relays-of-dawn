@@ -113,6 +113,9 @@ bool Progress::save(std::string& error, uint64_t now) {
             if (u.milestones.completedMask != 0u) {
                 out << "milestones " << saneMilestonesMask(u.milestones.completedMask) << "\n";
             }
+            if (u.lore.decodedMask != 0u) {
+                out << "lore_mask " << saneLoreMask(u.lore.decodedMask) << "\n";
+            }
             {
                 const ResourcePouch rp = saneResourcePouch(u.rareResources);
                 if (!rp.empty()) {
@@ -324,6 +327,9 @@ void Progress::read() {
         } else if (word == "milestones") {
             uint32_t mask = 0;
             if (f >> mask) u->milestones.completedMask = saneMilestonesMask(mask);
+        } else if (word == "lore_mask") {
+            uint32_t mask = 0;
+            if (f >> mask) u->lore.decodedMask = saneLoreMask(mask);
         } else if (word == "rare_resources") {
             ResourcePouch rp;
             if (f >> rp.counts[0] >> rp.counts[1] >> rp.counts[2] >> rp.counts[3]) {
