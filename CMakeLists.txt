@@ -79,6 +79,7 @@ add_library(wx_core STATIC
   src/world/livery.cpp
   src/world/probe_scan.cpp
   src/world/wormholes.cpp
+  src/world/npc_traffic.cpp
   src/world/community_event.cpp
   src/game/progress.cpp
   src/game/world_naming.cpp
@@ -493,6 +494,9 @@ add_test(NAME crafting COMMAND test_crafting)
 add_executable(test_wormholes tests/test_wormholes.cpp)
 target_link_libraries(test_wormholes PRIVATE wx_core)
 add_test(NAME wormholes COMMAND test_wormholes)
+add_executable(test_npc_traffic tests/test_npc_traffic.cpp)
+target_link_libraries(test_npc_traffic PRIVATE wx_core)
+add_test(NAME npc_traffic COMMAND test_npc_traffic)
 add_executable(test_lan_discovery tests/test_lan_discovery.cpp)
 target_link_libraries(test_lan_discovery PRIVATE wx_net)
 add_test(NAME lan_discovery COMMAND test_lan_discovery)

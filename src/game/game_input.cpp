@@ -179,6 +179,9 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int mods) {
     // The chat, the beacons list, parcels and building: keys the player can change, which act before
     // the others and take the key for themselves. Enter always opens the chat as well.
     auto bound = [&](Action a) { return key == g->settings_.key[int(a)]; };
+    if ((g->onFoot_ || g->landed_) && !g->dialUi_ && key == GLFW_KEY_T && (mods & GLFW_MOD_SHIFT) != 0) {
+        if (g->fundAutomatedTradeLink()) return;
+    }
     if (!g->dialUi_ && (bound(Action::Chat) || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) {
         g->net_.openChat();
         g->swallowNextChar_ = key != GLFW_KEY_ENTER && key != GLFW_KEY_KP_ENTER;   // the key's own letter is not typed

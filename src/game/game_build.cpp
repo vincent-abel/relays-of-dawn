@@ -171,6 +171,61 @@ build::OutpostCapabilities Game::systemOutpostCapabilities() const {
     return total;
 }
 
+bool Game::hasAutomatedTradeLink(const PlanetKey& key) const {
+    return progress_.here().automatedLinks.find(key) != progress_.here().automatedLinks.end();
+}
+
+int Game::activeSystemAutomatedLinks() const {
+    if (!inSystem_) return 0;
+    int count = 0;
+    for (const PlanetKey& lk : progress_.here().automatedLinks) {
+        if (lk.galaxy == frame_.cell && lk.star == system_.id) ++count;
+    }
+    return count;
+}
+
+void Game::refreshSystemNpcTraffic() {
+    if (!inSystem_) {
+        systemNpcTraffic_.clear();
+        return;
+    }
+    systemNpcTraffic_ = generateSystemNpcTraffic(system_, activeSystemAutomatedLinks());
+}
+
+bool Game::fundAutomatedTradeLink() {
+    if (!inSystem_ || nearPlanet_ < 0) return false;
+    const ActiveParcel* parcel = nullptr;
+    const build::OutpostCapabilities caps = currentOutpostCapabilities(&parcel);
+    if (!parcel) return false;
+    if (build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online())) return false;
+
+    const PlanetKey key = currentPlanetKey();
+    if (hasAutomatedTradeLink(key)) {
+        notify("Automated Trade Link already active on this world (+40% yield)");
+        return true;
+    }
+    if (!canEstablishAutomatedLink(caps)) {
+        notify("Auto-Trade Link requires both a LandingPad and a BeaconPylon");
+        return true;
+    }
+    if (rulesHold()) {
+        if (progress_.here().credits < kAutomatedTradeLinkCost) {
+            notify(fmt("Need %lld cr to fund Auto-Trade Link (have %lld cr)",
+                       static_cast<long long>(kAutomatedTradeLinkCost),
+                       static_cast<long long>(progress_.here().credits)));
+            return true;
+        }
+        progress_.here().credits -= kAutomatedTradeLinkCost;
+    }
+
+    progress_.here().automatedLinks.insert(key);
+    keepProgress();
+    refreshSystemNpcTraffic();
+    if (synth_) synth_->trigger(Sound::Ping);
+    notify("Auto-Trade Link established! (+40% outpost credit yield, shuttle dispatched)");
+    return true;
+}
+
 build::OutpostYieldSnapshot Game::previewOutpostYield(const ActiveParcel& parcel,
                                                       const build::OutpostCapabilities& caps) const {
     if (caps.habitatCount <= 0) return {};
@@ -178,8 +233,12 @@ build::OutpostYieldSnapshot Game::previewOutpostYield(const ActiveParcel& parcel
     const auto it = epochs.find(parcel.record.id);
     const uint64_t lastEpoch = (it != epochs.end() && it->second > 0) ? it->second : parcel.record.createdAt;
     if (lastEpoch == 0) return {};
+    build::OutpostCapabilities effectiveCaps = caps;
+    if (hasAutomatedTradeLink(currentPlanetKey())) {
+        effectiveCaps.creditsPerMin *= kAutomatedTradeLinkYieldBonus;
+    }
     const build::OutpostYieldAccumulator acc{lastEpoch};
-    return acc.preview(caps, unixNow());
+    return acc.preview(effectiveCaps, unixNow());
 }
 
 bool Game::collectOutpostYield() {
@@ -200,8 +259,13 @@ bool Game::collectOutpostYield() {
         lastEpoch = parcel->record.createdAt > 0 ? parcel->record.createdAt : now;
     }
 
+    build::OutpostCapabilities effectiveCaps = caps;
+    if (hasAutomatedTradeLink(currentPlanetKey())) {
+        effectiveCaps.creditsPerMin *= kAutomatedTradeLinkYieldBonus;
+    }
+
     build::OutpostYieldAccumulator acc{lastEpoch};
-    const build::OutpostYieldSnapshot snap = acc.collect(caps, now);
+    const build::OutpostYieldSnapshot snap = acc.collect(effectiveCaps, now);
     if (snap.credits <= 0 && snap.materials < 0.01) return false;
 
     lastEpoch = acc.lastCollectEpoch;
@@ -270,11 +334,15 @@ float Game::drawOutpostOpsHud(float x, float y) {
     const float pad = ui.px(14);
     const float lhLabel = ui.lineHeight(Type::Label);
     const float lhSmall = ui.lineHeight(Type::Small);
-    const float width = ui.px(264);
+    const float width = ui.px(292);
 
     const bool isVisitor = parcel && build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online());
     const ParcelAccessPolicy policy = parcel ? sanitizeParcelAccessPolicy(parcel->record.accessPolicy)
                                              : ParcelAccessPolicy::Visitors;
+    const bool hasAutoLink = !isVisitor && parcel && hasAutomatedTradeLink(currentPlanetKey());
+    const bool canFundAutoLink = !isVisitor && parcel && !hasAutoLink && canEstablishAutomatedLink(caps);
+    const double effectiveCreditsPerMin =
+        hasAutoLink ? caps.creditsPerMin * kAutomatedTradeLinkYieldBonus : caps.creditsPerMin;
     const build::OutpostYieldSnapshot yield = (!isVisitor && parcel) ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
     const bool showPower = !isVisitor || caps.hasAnyOps();
     const bool showStorage = !isVisitor && (caps.creditStorageCap > 0 || caps.storageCount > 0);
@@ -304,6 +372,10 @@ float Game::drawOutpostOpsHud(float x, float y) {
             if (!bonusLine.empty()) bonusLine += "  ";
             bonusLine += fmt("Trade +%d%%", int(std::llround(caps.beaconTradeBonus * 100.0)));
         }
+        if (hasAutoLink) {
+            if (!bonusLine.empty()) bonusLine += "  ";
+            bonusLine += "Auto-Link +40%";
+        }
     }
 
     float height = ui.px(9) + lhLabel + ui.px(6) + lhSmall;
@@ -312,6 +384,7 @@ float Game::drawOutpostOpsHud(float x, float y) {
     if (parcel) height += ui.px(5) + lhSmall;
     if (showYield) height += ui.px(6) + lhSmall + ui.px(6);
     if (!bonusLine.empty()) height += ui.px(5) + lhSmall;
+    if (canFundAutoLink) height += ui.px(5) + lhSmall;
     if (canCollect && onFoot_ && !builder_.building()) height += ui.px(5) + lhSmall;
     height += ui.px(9);
 
@@ -377,7 +450,7 @@ float Game::drawOutpostOpsHud(float x, float y) {
 
     if (showYield) {
         at += ui.px(6);
-        ui.text(box.x + pad, at, fmt("YIELD  +%.0f cr/m", caps.creditsPerMin), Type::Small, ui.tone(Tone::Dim));
+        ui.text(box.x + pad, at, fmt("YIELD  +%.0f cr/m", effectiveCreditsPerMin), Type::Small, ui.tone(Tone::Dim));
         const std::string ready = fmt("%lld / %lld cr", static_cast<long long>(yield.credits),
                                       static_cast<long long>(caps.creditStorageCap));
         ui.text(box.x + box.w - pad, at, ready, Type::Small,
@@ -393,6 +466,16 @@ float Game::drawOutpostOpsHud(float x, float y) {
     if (!bonusLine.empty()) {
         at += ui.px(5);
         ui.text(box.x + pad, at, ui.fit(bonusLine, width - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Accent));
+        at += lhSmall;
+    }
+
+    if (canFundAutoLink) {
+        at += ui.px(5);
+        const std::string linkPrompt = fmt("[Shift+T] Fund Auto-Trade Link (%lld cr -> +40%% yield)",
+                                           static_cast<long long>(kAutomatedTradeLinkCost));
+        const bool canAfford = !rulesHold() || progress_.here().credits >= kAutomatedTradeLinkCost;
+        ui.text(box.x + pad, at, ui.fit(linkPrompt, width - 2 * pad, Type::Small), Type::Small,
+                ui.tone(canAfford ? Tone::Accent : Tone::Warn));
         at += lhSmall;
     }
 
