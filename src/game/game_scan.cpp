@@ -56,6 +56,7 @@ ScanSituation Game::scanSituation() const {
     at.time = time_;
     at.frame = frameCount_;
     at.scanCooldownMult = scanCooldownMultiplier(upgrades());
+    at.probeSignalMult = probeSignalBonus(explorerRank().index);
     return at;
 }
 
@@ -68,6 +69,10 @@ bool Game::ScanLink::learn(const PlanetKey& place) { return game_.markKnown(plac
 void Game::ScanLink::discovered(const PlanetKey& place) {
     game_.net_.publishScan(place);
     game_.naming_.propose(place);
+    if (game_.rulesHold()) {
+        const ReputationAward award = awardDiscovery(game_.reputation(), false);
+        game_.applyReputationAward(award, "World Discovered", false);
+    }
     if (game_.findEarth().active && !game_.findEarth().earthFound && place.galaxy == GalaxyCell{0, 0, 0} && game_.galaxy_) {
         const std::vector<Star> stars = game_.galaxy_->generateCell(place.star.cell);
         if (place.star.index < stars.size()) {

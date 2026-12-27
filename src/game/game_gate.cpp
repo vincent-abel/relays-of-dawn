@@ -171,6 +171,12 @@ void Game::coreInstalled(const GateRecord& gate, bool mine) {
     wakeAge_ = 0;
     dialUi_ = false;            // the ring is what there is to see
     notify(mine ? "The gate wakes: you lit it" : "The gate wakes: lit by " + gate.litBy);
+    if (mine && rulesHold()) {
+        const std::string selfName = opt_.playerName.empty() ? "Pilot" : opt_.playerName;
+        const bool firstRelighter = gate.litBy.empty() || gate.litBy == selfName;
+        const ReputationAward award = awardRelayReignite(reputation(), firstRelighter);
+        applyReputationAward(award, firstRelighter ? "Relay Reignited (First Relighter)" : "Relay Reignited", false);
+    }
     if (mine && findEarth().active && !findEarth().earthFound) {
         ++findEarth().gatesRelit;
         progress_.touch();

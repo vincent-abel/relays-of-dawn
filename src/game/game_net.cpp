@@ -332,24 +332,79 @@ void Game::drawMultiplayerOverlay() {
     drawTutorial();
 }
 
-// The server's directory, or alone the worlds the pilot named and the gates he lit.
+void Game::setDirectoryTab(DirectoryTabFilter tab) {
+    directoryTab_ = tab;
+    const auto netTab = (tab == DirectoryTabFilter::Discoverers)
+                            ? NetSession::DirectoryTab::Discoverers
+                            : NetSession::DirectoryTab::Worlds;
+    net_.setDirectoryOpen(true, netTab);
+    setBookmarkPanel(false);
+}
+
+void Game::cycleDirectoryTab(bool allowClose) {
+    if (!net_.directoryOpen()) {
+        setDirectoryTab(DirectoryTabFilter::All);
+        return;
+    }
+    const int next = int(directoryTab_) + 1;
+    if (next >= kDirectoryTabCount) {
+        if (allowClose) {
+            net_.setDirectoryOpen(false);
+            directoryTab_ = DirectoryTabFilter::All;
+        } else {
+            setDirectoryTab(DirectoryTabFilter::All);
+        }
+        return;
+    }
+    setDirectoryTab(DirectoryTabFilter(next));
+}
+
+bool Game::directoryHudClick(double x, double y) {
+    if (!net_.directoryOpen() || !ui_) return false;
+    DirectoryTabFilter hit = DirectoryTabFilter::All;
+    if (!directoryTabHit(*ui_, float(fbW_), float(fbH_), x, y, hit)) return false;
+    setDirectoryTab(hit);
+    if (synth_) synth_->trigger(Sound::Click);
+    return true;
+}
+
+// The server's directory, or alone the worlds the pilot named, the relays known/lit, and outposts.
 DirectoryView Game::directoryView() const {
     DirectoryView v;
     v.online = net_.online();
-    v.discoverers = net_.directoryTab() == NetSession::DirectoryTab::Discoverers;
+    v.activeTab = directoryTab_;
+    v.discoverers = directoryTab_ == DirectoryTabFilter::Discoverers;
     v.key = keyName(settings_.key[int(Action::Directory)]);
     v.self = opt_.playerName;
+    v.reputation = reputation();
     auto relitBy = [&](const PlanetKey& world) {
         const GateRecord* gate = ledger().record(world);
         return gate ? gate->litBy : std::string();
+    };
+    auto isGateWorld = [&](const PlanetKey& world) -> bool {
+        if (!galaxy_ || !(world.galaxy == frame_.cell)) return false;
+        GateWorld gw;
+        return gateWorldOfCell(*galaxy_, world.star.cell, gw) && gw.star == world.star && gw.planet == world.planet;
     };
     auto codeOf = [&](const PlanetKey& world) {
         std::string code;
         encodePlanetCode(world, frame_.cell, code);
         return code;
     };
+    auto passesFilter = [&](const DirectoryView::World& w) -> bool {
+        switch (directoryTab_) {
+            case DirectoryTabFilter::All: return true;
+            case DirectoryTabFilter::ActiveRelays: return w.hasRelay && w.relayLit;
+            case DirectoryTabFilter::Dormant: return w.hasRelay && !w.relayLit;
+            case DirectoryTabFilter::Outposts: return w.isOutpost;
+            case DirectoryTabFilter::Discoverers: return false;
+        }
+        return true;
+    };
+
     if (v.online) {
         v.rows = net_.leaderboard();
+        std::unordered_map<PlanetKey, bool, PlanetKeyHash> seen;
         for (const BeaconRecord& b : net_.directory()) {
             DirectoryView::World w;
             const bool parcel = b.code.rfind("P-", 0) == 0;
@@ -360,22 +415,89 @@ DirectoryView Game::directoryView() const {
             w.discoveredBy = b.discoveredBy;
             w.relitBy = relitBy(b.planet);
             w.traffic = fmt("%u online   %u visits", unsigned(b.onlineCount), unsigned(b.visits));
-            v.worlds.push_back(std::move(w));
+            w.isOutpost = parcel || b.code == "HUB";
+            w.hasRelay = isGateWorld(b.planet) || !w.relitBy.empty() || b.code == "HUB";
+            w.relayLit = w.hasRelay && gateLit(b.planet);
+            seen[b.planet] = true;
+            if (passesFilter(w)) v.worlds.push_back(std::move(w));
+        }
+        // Also surface known dormant relays in this galaxy so the Dormant tab is actionable online too.
+        if (galaxy_ && (directoryTab_ == DirectoryTabFilter::All || directoryTab_ == DirectoryTabFilter::Dormant)) {
+            for (const KnownPlace& k : known_.places()) {
+                if (k.seed != universe_.seed() || !(k.galaxy == frame_.cell) || k.planet < 0) continue;
+                const PlanetKey pk{k.galaxy, k.star, k.planet};
+                if (seen.count(pk) || !isGateWorld(pk) || gateLit(pk)) continue;
+                seen[pk] = true;
+                DirectoryView::World w;
+                w.name = codeOf(pk);
+                w.about = "dormant relay gate - requires 3 energy cores";
+                w.hasRelay = true;
+                w.relayLit = false;
+                if (passesFilter(w)) v.worlds.push_back(std::move(w));
+            }
         }
         return v;
     }
+
     const UniverseProgress& mine = progress_.here();
     DiscovererRecord self{opt_.playerName, uint32_t(mine.names.size()), 0};
+    std::unordered_map<PlanetKey, size_t, PlanetKeyHash> indexByPlanet;
+    std::vector<DirectoryView::World> all;
+
+    auto ensureEntry = [&](const PlanetKey& pk, const std::string& displayName) -> DirectoryView::World& {
+        auto it = indexByPlanet.find(pk);
+        if (it != indexByPlanet.end()) return all[it->second];
+        DirectoryView::World w;
+        w.name = displayName;
+        w.hasRelay = isGateWorld(pk);
+        w.relayLit = w.hasRelay && gateLit(pk);
+        w.relitBy = relitBy(pk);
+        if (!w.relitBy.empty()) {
+            w.hasRelay = true;
+            w.relayLit = true;
+        }
+        indexByPlanet.emplace(pk, all.size());
+        all.push_back(std::move(w));
+        return all.back();
+    };
+
     std::vector<DiscoveryRecord> names;
     for (const auto& [world, d] : mine.names) names.push_back(d);
     std::sort(names.begin(), names.end(), [](const DiscoveryRecord& a, const DiscoveryRecord& b) {
         return a.discoveredAt != b.discoveredAt ? a.discoveredAt > b.discoveredAt : a.customName < b.customName;
     });
-    for (const DiscoveryRecord& d : names) v.worlds.push_back({formatDisplayAddress(d.customName, codeOf(d.planet)), "", d.discovererName, relitBy(d.planet), ""});
+    for (const DiscoveryRecord& d : names) {
+        DirectoryView::World& w = ensureEntry(d.planet, formatDisplayAddress(d.customName, codeOf(d.planet)));
+        w.discoveredBy = d.discovererName;
+    }
     for (const GateRecord& g : mine.world.gates()) {
         if (!g.lit()) continue;
         ++self.gates;
-        if (!mine.names.count(g.gate)) v.worlds.push_back({codeOf(g.gate), "", "", g.litBy, ""});
+        DirectoryView::World& w = ensureEntry(g.gate, codeOf(g.gate));
+        w.hasRelay = true;
+        w.relayLit = true;
+        w.relitBy = g.litBy;
+    }
+    for (const auto& [pk, base] : mine.bases) {
+        if (base.parcels.empty()) continue;
+        const std::string& title = base.parcels.front().title;
+        DirectoryView::World& w = ensureEntry(pk, title.empty() ? codeOf(pk) : formatDisplayAddress(title, codeOf(pk)));
+        w.isOutpost = true;
+        if (w.about.empty()) w.about = fmt("player outpost (%zu parcel%s)", base.parcels.size(), base.parcels.size() == 1 ? "" : "s");
+    }
+    if (galaxy_) {
+        for (const KnownPlace& k : known_.places()) {
+            if (k.seed != universe_.seed() || !(k.galaxy == frame_.cell) || k.planet < 0) continue;
+            const PlanetKey pk{k.galaxy, k.star, k.planet};
+            if (!isGateWorld(pk)) continue;
+            DirectoryView::World& w = ensureEntry(pk, codeOf(pk));
+            w.hasRelay = true;
+            w.relayLit = gateLit(pk);
+            if (!w.relayLit && w.about.empty()) w.about = "dormant relay gate - requires 3 energy cores";
+        }
+    }
+    for (DirectoryView::World& w : all) {
+        if (passesFilter(w)) v.worlds.push_back(std::move(w));
     }
     v.rows = {self};
     return v;

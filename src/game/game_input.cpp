@@ -112,6 +112,7 @@ void Game::onMouseButton(GLFWwindow* w, int button, int action, int) {
         double x, y;
         g->pointerPosition(x, y);
         if (g->bookmarkHudClick(x, y)) return;
+        if (g->directoryHudClick(x, y)) return;
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         // Held: the mouse steers the ship, or the walker's look.
@@ -167,7 +168,10 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
     // Keys that are not the player's to change: Esc, the digits and Backspace.
     if (key == GLFW_KEY_ESCAPE) {
         if (g->dialUi_) g->dialUi_ = false;
-        else if (g->builder_.building()) g->builder_.stopBuilding();
+        else if (g->net_.directoryOpen()) {
+            g->net_.setDirectoryOpen(false);
+            g->directoryTab_ = DirectoryTabFilter::All;
+        } else if (g->builder_.building()) g->builder_.stopBuilding();
         else g->openMenu(MenuPage::Main);
         return;
     }
@@ -185,8 +189,11 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int) {
         return;
     }
     if (!g->dialUi_ && bound(Action::Directory)) {
-        g->net_.nextDirectoryTab();
-        if (g->net_.directoryOpen()) g->setBookmarkPanel(false);   // they share the right of the screen
+        g->cycleDirectoryTab(true);
+        return;
+    }
+    if (!g->dialUi_ && g->net_.directoryOpen() && key == GLFW_KEY_TAB) {
+        g->cycleDirectoryTab(false);
         return;
     }
     if (g->onFoot_ && !g->dialUi_ && bound(Action::ClaimParcel)) {

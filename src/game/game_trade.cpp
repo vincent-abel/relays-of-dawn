@@ -149,14 +149,22 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
         cargo.units[size_t(idx)] -= soldQty;
         cargo.costBasis[size_t(idx)] = std::max<int64_t>(0, cargo.costBasis[size_t(idx)] - basisRemoved);
         const int64_t profit = totalEarned - basisRemoved;
-        keepProgress();
-        synth_->trigger(Sound::Ping);
-        if (profit >= 0) {
-            notify(fmt("Sold %dx %s (+%lld cr, profit +%lld)", soldQty, commoditySpec(c).name,
-                       static_cast<long long>(totalEarned), static_cast<long long>(profit)));
+        ReputationAward repAward;
+        if (rulesHold()) {
+            repAward = awardTradeSale(reputation(), profit);
+            applyReputationAward(repAward, "Trade Route Completed", false);
         } else {
-            notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", soldQty, commoditySpec(c).name,
-                       static_cast<long long>(totalEarned), static_cast<long long>(profit)));
+            keepProgress();
+        }
+        synth_->trigger(Sound::Ping);
+        if (!repAward.rankedUp) {
+            if (profit >= 0) {
+                notify(fmt("Sold %dx %s (+%lld cr, profit +%lld)", soldQty, commoditySpec(c).name,
+                           static_cast<long long>(totalEarned), static_cast<long long>(profit)));
+            } else {
+                notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", soldQty, commoditySpec(c).name,
+                           static_cast<long long>(totalEarned), static_cast<long long>(profit)));
+            }
         }
     }
 }
@@ -228,14 +236,22 @@ void Game::tradeSell(int qty) {
         notify(tradeStatusMessage(res.status));
         return;
     }
-    keepProgress();
-    synth_->trigger(Sound::Ping);
-    if (res.profit >= 0) {
-        notify(fmt("Sold %dx %s (+%lld cr, profit +%lld)", res.quantity, commoditySpec(c).name,
-                   static_cast<long long>(res.totalCredits), static_cast<long long>(res.profit)));
+    ReputationAward repAward;
+    if (rulesHold()) {
+        repAward = awardTradeSale(reputation(), res.profit);
+        applyReputationAward(repAward, "Trade Route Completed", false);
     } else {
-        notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", res.quantity, commoditySpec(c).name,
-                   static_cast<long long>(res.totalCredits), static_cast<long long>(res.profit)));
+        keepProgress();
+    }
+    synth_->trigger(Sound::Ping);
+    if (!repAward.rankedUp) {
+        if (res.profit >= 0) {
+            notify(fmt("Sold %dx %s (+%lld cr, profit +%lld)", res.quantity, commoditySpec(c).name,
+                       static_cast<long long>(res.totalCredits), static_cast<long long>(res.profit)));
+        } else {
+            notify(fmt("Sold %dx %s (+%lld cr, loss %lld)", res.quantity, commoditySpec(c).name,
+                       static_cast<long long>(res.totalCredits), static_cast<long long>(res.profit)));
+        }
     }
 }
 
