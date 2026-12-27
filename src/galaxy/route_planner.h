@@ -34,6 +34,17 @@ struct JumpRoute {
     int completedHops = 0;
 };
 
+struct RouteSegment {
+    dvec3 fromLy{};
+    dvec3 toLy{};
+    int hopIndex = 0;
+    bool isCurrentLeg = false;
+    bool needsRefuel = false;
+    double legLy = 0.0;
+    double fuelCost = 0.0;
+    std::string starName;
+};
+
 // Plots a route from `startLy` to `dest` where every leg is <= `maxJumpLy`.
 // Uses a bounded corridor A* search over procedural/real stars in `galaxy`.
 JumpRoute plotJumpRoute(const Galaxy& galaxy, const dvec3& startLy, const StarRecord& dest,
@@ -42,5 +53,10 @@ JumpRoute plotJumpRoute(const Galaxy& galaxy, const dvec3& startLy, const StarRe
 // Pops completed leading hops when the ship arrives near the current waypoint.
 // Returns true if at least one hop was completed.
 bool advanceRoute(JumpRoute& route, const dvec3& arrivedLy, double arrivalThresholdLy = 1.0);
+
+// Converts an active route into ordered visual segments starting from `startLy`.
+// Marks each leg with `isCurrentLeg` (hopIndex == 0) and `needsRefuel` when cumulative
+// fuel cost up to and including that leg exceeds `currentFuel`.
+std::vector<RouteSegment> buildRouteSegments(const JumpRoute& route, const dvec3& startLy, double currentFuel);
 
 }  // namespace wx
