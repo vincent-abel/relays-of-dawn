@@ -594,6 +594,10 @@ void Game::render() {
         }
         return ship;
     };
+    const WeatherAtmosphereParams weatherAtm =
+        (inSystem_ && nearPlanet_ >= 0 && system_.planets[size_t(nearPlanet_)].atmosphere)
+            ? computeWeatherAtmosphere(currentWeather_)
+            : WeatherAtmosphereParams{};
     if (!inSystem_) sunShadows_->off();
     if (inSystem_) {
         FrameView view{sysKm_ + cameraOffsetKm, basis, viewProj, tanHalf, aspect, pixelsPerRadian, time_};
@@ -860,6 +864,7 @@ void Game::render() {
                 waterLightShade_.apply(*places, terrain, lights.lights);
             }
             planets_->setWaterLights(places ? nearPlanet_ : -1, std::move(lights));
+            planets_->setWeatherAtmosphere(nearPlanet_, weatherAtm);
             planets_->draw(view);
         }
         if (places) drawSettlements(*places);
@@ -1276,6 +1281,27 @@ void Game::render() {
                         const double day = 0.22 + 0.78 * smoothstep(-0.12, 0.28, dot(ev.moteUp, normalize(-p.posKm)));
                         for (int i = 0; i < 3; ++i) ev.moteTint[i] = float((0.65f + 0.35f * sunRgb[i]) * day);
                     }
+                }
+            }
+            if (p.atmosphere && weatherAtm.particleDensity > 0.01f) {
+                switch (currentWeather_.kind) {
+                    case WeatherKind::Rain: ev.precip = EffectsView::PrecipKind::Rain; break;
+                    case WeatherKind::Snow: ev.precip = EffectsView::PrecipKind::Snow; break;
+                    case WeatherKind::DustStorm: ev.precip = EffectsView::PrecipKind::DustStorm; break;
+                    case WeatherKind::AshWind: ev.precip = EffectsView::PrecipKind::AshWind; break;
+                    default: break;
+                }
+                if (ev.precip != EffectsView::PrecipKind::None) {
+                    const dvec3 camSysKm = sysKm_ + cameraOffsetKm;
+                    ev.precipDensity = double(weatherAtm.particleDensity);
+                    ev.windHeadingRad = double(currentWeather_.windHeadingRad);
+                    ev.windSpeedMs = double(currentWeather_.windSpeedMs);
+                    ev.precipCamWorldKm = camSysKm - p.posKm;
+                    ev.precipUp = normalize(ev.precipCamWorldKm);
+                    float sunRgb[3];
+                    temperatureToRgb(system_.star.temp, sunRgb);
+                    const double day = 0.24 + 0.76 * smoothstep(-0.12, 0.28, dot(ev.precipUp, normalize(-p.posKm)));
+                    for (int i = 0; i < 3; ++i) ev.precipTint[i] = float((0.65f + 0.35f * sunRgb[i]) * day);
                 }
             }
         }

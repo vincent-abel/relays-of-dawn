@@ -40,6 +40,16 @@ struct EffectsView {
     dvec3 camWorldKm;         // camera position in planet-centred frame (km), for world-anchored wrapping
     dvec3 moteUp{0, 1, 0};    // local vertical away from the planet
     float moteTint[3] = {1.0f, 1.0f, 1.0f};   // sunlit/ambient colour tint for non-emissive motes
+
+    // 3D world-space camera-anchored precipitation driven by dynamic planetary weather.
+    enum class PrecipKind : uint8_t { None, Rain, Snow, DustStorm, AshWind };
+    PrecipKind precip = PrecipKind::None;
+    double precipDensity = 0;     // [0, 1] from computeWeatherAtmosphere
+    double windHeadingRad = 0;    // radians in [0, 2*pi)
+    double windSpeedMs = 0;       // m/s
+    dvec3 precipCamWorldKm;       // camera position in planet-centred frame (km), for wrapping volume
+    dvec3 precipUp{0, 1, 0};      // local vertical away from the planet
+    float precipTint[3] = {1.0f, 1.0f, 1.0f};
 };
 
 class EffectsRenderer {
@@ -55,8 +65,9 @@ public:
 private:
     void particles(const EffectsView& view, int kind, int count, const dvec3& originKm, const dvec3 axes[3], const float color[3], double amount, double extent);
     void drawMotes(const EffectsView& view);
+    void drawPrecipitation(const EffectsView& view);
 
-    GLuint particleProgram_ = 0, shimmerProgram_ = 0, moteProgram_ = 0, noise_ = 0, vao_ = 0;
+    GLuint particleProgram_ = 0, shimmerProgram_ = 0, moteProgram_ = 0, precipProgram_ = 0, noise_ = 0, vao_ = 0;
     GLuint copyFbo_ = 0, copyTexture_ = 0;
     int copyW_ = 0, copyH_ = 0;
 };

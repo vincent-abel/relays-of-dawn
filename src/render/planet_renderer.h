@@ -13,6 +13,7 @@
 #include "galaxy/system.h"
 #include "planet/spun_terrain.h"
 #include "planet/terrain.h"
+#include "planet/weather.h"
 #include "render/ground_textures.h"
 #include "render/water_lights.h"
 
@@ -43,6 +44,8 @@ public:
     void draw(const FrameView& view);
     // The lamps mirrored in the water of a planet this frame, and the decks that hide them (none for -1).
     void setWaterLights(int planet, WaterLights lights);
+    // Volumetric weather fog/haze coupling for the planet the camera is currently visiting (-1 for none).
+    void setWeatherAtmosphere(int planet, const WeatherAtmosphereParams& weather);
     bool idle() const;
     // Takes the chunks the workers have made and uploads them, without drawing: what keeps the ground
     // coming in while the picture waits (Game::holdForGround).
@@ -124,6 +127,8 @@ private:
     double clock_ = 0;
     int lightsPlanet_ = -1;
     WaterLights waterLights_;
+    int weatherPlanet_ = -1;
+    WeatherAtmosphereParams weatherAtmosphere_;
     std::unordered_map<ChunkKey, Chunk, ChunkKeyHash> chunks_;
     std::unordered_set<ChunkKey, ChunkKeyHash> pending_;
     uint64_t generation_ = 0, frame_ = 0;
