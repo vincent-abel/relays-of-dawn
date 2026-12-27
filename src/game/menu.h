@@ -42,6 +42,7 @@ struct MenuSituation {
     int nowPlaying = -1;               // the theme the automatic radio plays; -1: none to name
     double time = 0;                   // seconds, for the blinking cursor of the fields
     std::vector<net::LanServerEntry> lanServers;   // discovered LAN servers shown on the Multiplayer page
+    std::string gamepadName;           // connected gamepad name, or empty when none detected
 };
 
 // What the game is asked to do. The menu has already done its own part (the settings changed and

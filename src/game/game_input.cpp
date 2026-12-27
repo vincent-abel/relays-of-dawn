@@ -320,6 +320,96 @@ void Game::press(Action action) {
     }
 }
 
+void Game::updateGamepad(const GamepadRaw& raw, const std::string& connectedName) {
+    if (connectedName.empty()) {
+        if (!gamepadName_.empty()) {
+            gamepadName_.clear();
+            gamepadMapper_.reset();
+            gamepad_ = GamepadOutput{};
+        }
+        return;
+    }
+    gamepadName_ = connectedName;
+    gamepad_ = gamepadMapper_.mapState(raw);
+    if (gamepad_.anyPressed()) ++inputEvents_;
+
+    // Text input (chat / world naming): only B cancels.
+    if (typing()) {
+        if (gamepad_.pressedCancel) {
+            if (net_.chatOpen()) handleChatKey(GLFW_KEY_ESCAPE);
+            else if (naming_.typing()) handleNamingKey(GLFW_KEY_ESCAPE);
+        }
+        return;
+    }
+
+    // Pause / title menu navigation.
+    if (menu_.isOpen()) {
+        if (gamepad_.pressedDpadUp) menuKey(GLFW_KEY_UP);
+        if (gamepad_.pressedDpadDown) menuKey(GLFW_KEY_DOWN);
+        if (gamepad_.pressedDpadLeft) menuKey(GLFW_KEY_LEFT);
+        if (gamepad_.pressedDpadRight) menuKey(GLFW_KEY_RIGHT);
+        if (gamepad_.pressedInteract) menuKey(GLFW_KEY_ENTER);
+        if (gamepad_.pressedCancel || gamepad_.pressedPause) menuKey(GLFW_KEY_ESCAPE);
+        return;
+    }
+
+    if (!inWorld_) return;
+
+    // Contracts / Trade / Crafting overlay.
+    if (contractUi_) {
+        if (gamepad_.pressedDpadUp) contractUiKey(GLFW_KEY_UP);
+        if (gamepad_.pressedDpadDown) contractUiKey(GLFW_KEY_DOWN);
+        if (gamepad_.pressedDpadLeft) contractUiKey(GLFW_KEY_LEFT);
+        if (gamepad_.pressedDpadRight) contractUiKey(GLFW_KEY_RIGHT);
+        if (gamepad_.pressedInteract) contractUiKey(GLFW_KEY_ENTER);
+        if (gamepad_.pressedTabNext) contractUiKey(GLFW_KEY_TAB);
+        if (gamepad_.pressedCancel) contractUiKey(GLFW_KEY_ESCAPE);
+        return;
+    }
+
+    // Open bookmarks list.
+    if (bookmarkListOpen()) {
+        if (gamepad_.pressedDpadUp) bookmarkPanelKey(GLFW_KEY_UP);
+        if (gamepad_.pressedDpadDown) bookmarkPanelKey(GLFW_KEY_DOWN);
+        if (gamepad_.pressedInteract) bookmarkPanelKey(GLFW_KEY_ENTER);
+        if (gamepad_.pressedCancel) bookmarkPanelKey(GLFW_KEY_ESCAPE);
+    }
+
+    // Gameplay rising-edge actions.
+    if (gamepad_.pressedPause) {
+        openMenu(MenuPage::Main);
+        return;
+    }
+    if (gamepad_.pressedCancel) {
+        if (dialUi_) dialUi_ = false;
+        else if (net_.directoryOpen()) {
+            net_.setDirectoryOpen(false);
+            directoryTab_ = DirectoryTabFilter::All;
+        } else if (builder_.building()) {
+            builder_.stopBuilding();
+        } else if (bookmarkListOpen()) {
+            setBookmarkPanel(false);
+        }
+    }
+    if (gamepad_.pressedDirectory && !dialUi_) {
+        cycleDirectoryTab(true);
+    }
+    if ((gamepad_.pressedTabNext || gamepad_.pressedTabPrev) && net_.directoryOpen() && !dialUi_) {
+        cycleDirectoryTab(false);
+    }
+    if (gamepad_.pressedScan) {
+        press(Action::DScan);
+    }
+    if (gamepad_.pressedCockpitOrBoard) {
+        if (onFoot_) press(Action::Interact);
+        else press(Action::View);
+    }
+    if (gamepad_.pressedInteract) {
+        if (dialUi_ && !siteLit()) installCore();
+        else if (onFoot_ || landed_) interact();
+    }
+}
+
 void Game::handleInput(double dt) {
     double x = winCursorX_, y = winCursorY_;
     if (typing()) {
@@ -383,6 +473,10 @@ void Game::handleInput(double dt) {
             if (down(GLFW_KEY_UP)) pitch += turn;
             if (down(GLFW_KEY_DOWN)) pitch -= turn;
         }
+        if (!gamepadName_.empty()) {
+            yaw += -double(gamepad_.lookYaw) * 2.0 * dt;
+            pitch += double(gamepad_.lookPitch) * 1.6 * dt;
+        }
         turnRate_ = {};
     } else {
         // In flight the keys turn the ship at a rate that takes about a tenth of a second to build up
@@ -397,6 +491,12 @@ void Game::handleInput(double dt) {
         yaw += turnRate_.x * dt;
         pitch += turnRate_.y * dt;
         roll += turnRate_.z * dt;
+        if (!gamepadName_.empty()) {
+            const double gpRate = 1.4;
+            yaw += -double(gamepad_.yaw) * gpRate * dt;
+            pitch += double(gamepad_.pitch) * gpRate * dt;
+            if (!landed_) roll += -double(gamepad_.roll) * gpRate * dt;
+        }
     }
     if (onFoot_) {
         // A walker turns about the vertical and looks up or down; no roll.

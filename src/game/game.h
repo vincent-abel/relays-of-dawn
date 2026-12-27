@@ -61,6 +61,7 @@
 #include "game/bookmarks_view.h"
 #include "game/builder.h"
 #include "game/frame_pacer.h"
+#include "game/gamepad.h"
 #include "game/hyperdrive.h"
 #include "game/input_focus.h"
 #include "game/gate_ring.h"
@@ -509,6 +510,8 @@ private:
     std::vector<PilotFigure> pilotsOnSite(const SiteView& site) const;   // those on foot near the gate
     void drawPilotsInTheWild(const dvec3& camKm, const Mat4& viewProj, const std::optional<SiteView>& site);
     void drawControls();
+    void pollGamepad();
+    void updateGamepad(const GamepadRaw& raw, const std::string& connectedName);
     void handleInput(double dt);
     void updateShip(double dt);
     void moveBy(const dvec3& ly);
@@ -874,6 +877,9 @@ private:
     void updateWormhole(double dt);
 
     // Input
+    GamepadMapper gamepadMapper_;
+    GamepadOutput gamepad_;
+    std::string gamepadName_;
     bool looking_ = false, showHelp_ = false, showDetails_ = false;
     bool chaseView_ = true;             // false: cockpit view
     double thrust_ = 0;                 // 0..1, smoothed, for the engine glow
