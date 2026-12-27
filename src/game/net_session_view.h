@@ -45,6 +45,7 @@ struct DirectoryView {
     struct OnlinePlayer {
         PlayerId playerId = 0;
         std::string name;
+        std::string squadTag;
         uint8_t explorerRank = 0;
         std::string location;        // formatted system / planet or deep space
         bool onFoot = false;

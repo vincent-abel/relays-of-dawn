@@ -141,6 +141,9 @@ void drawChat(ui::Canvas& ui, const NetSession& net, double time, float height, 
         // Who speaks, then what is said; a message to everyone is marked [G] and in the accent colour.
         const ChatMessage& m = log[i];
         std::string sender = m.senderName;
+        if (!sender.empty() && !m.squadTag.empty()) {
+            sender = "[" + m.squadTag + "] " + sender;
+        }
         if (!sender.empty() && m.senderRank > 0) {
             sender = std::string("[") + rankName(m.senderRank) + "] " + sender;
         }
@@ -341,7 +344,8 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
                 const std::string statusTag = p.onFoot ? "  (on foot)" : "  (in flight)";
                 const float nameX = x + pad + badgeW + ui.px(8);
                 const float nameRoom = std::max(ui.px(80), (x + w - pad - rightW - ui.px(12)) - nameX);
-                ui.text(nameX, ry, ui.fit(p.name + statusTag, nameRoom, Type::Body), Type::Body,
+                const std::string displayName = p.squadTag.empty() ? p.name : ("[" + p.squadTag + "] " + p.name);
+                ui.text(nameX, ry, ui.fit(displayName + statusTag, nameRoom, Type::Body), Type::Body,
                         ui.tone(p.isSelf ? Tone::Accent : Tone::Text));
                 ui.text(x + w - pad, ry + std::round((lh - lhSmall) / 2), rightText, Type::Small,
                         ui.tone(p.isSelf ? Tone::Accent : Tone::Dim), Align::Right);

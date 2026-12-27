@@ -280,7 +280,11 @@ float Game::drawOutpostOpsHud(float x, float y) {
         if (policy == ParcelAccessPolicy::Private) {
             bonusLine = "VISITOR OUTPOST (Private)";
         } else if (caps.hasLandingPad) {
-            bonusLine = "VISITOR OUTPOST (Free Pad Refuel)";
+            bonusLine = (policy == ParcelAccessPolicy::Squad)
+                            ? "SQUAD OUTPOST (Free Pad Refuel)"
+                            : "VISITOR OUTPOST (Free Pad Refuel)";
+        } else if (policy == ParcelAccessPolicy::Squad) {
+            bonusLine = "SQUAD OUTPOST (Squadmates Can Build)";
         } else if (policy == ParcelAccessPolicy::OpenBuild) {
             bonusLine = "VISITOR OUTPOST (Open Build)";
         }

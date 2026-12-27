@@ -196,7 +196,8 @@ void Builder::updatePreview(const BuildSituation& at) {
         const ActiveParcel& ap = parcels_[i];
         const bool canBuild = ap.record.ownerId == at.ownerId ||
                               (ap.record.flags & kParcelCommunityBuild) != 0 ||
-                              ap.record.accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild);
+                              ap.record.accessPolicy == uint8_t(ParcelAccessPolicy::OpenBuild) ||
+                              (host_.online() && ap.record.accessPolicy == uint8_t(ParcelAccessPolicy::Squad));
         if (!canBuild) continue;
         const dvec3 m = build::worldKmToParcel(ap.frame, at.relKm);
         const double d = std::hypot(m.x, m.z);

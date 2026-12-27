@@ -61,6 +61,8 @@ public:
     bool requestOnlineRoster(uint32_t maxEntries = 64);
     // Notify server that this player refueled at another player's outpost LandingPad.
     bool sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
+    // Explorer Squads / Guilds action (Create/Join/Leave/Info); returns request id, 0 when offline.
+    uint32_t sendSquadAction(SquadOp op, const std::string& tag = {}, const std::string& name = {});
 
     std::vector<ChatMessage> drainChat();
     std::vector<PlanetSnapshotMsg> drainSnapshots();
@@ -77,6 +79,7 @@ public:
     std::vector<RelayCoopBonusMsg> drainRelayCoopBonuses();
     std::vector<VisitorTipMsg> drainVisitorTips();
     std::vector<OutpostYieldResultMsg> drainOutpostYieldResults();
+    std::vector<SquadUpdateMsg> drainSquadUpdates();
 
 private:
     bool sendHello();
@@ -113,6 +116,7 @@ private:
     std::vector<RelayCoopBonusMsg> relayCoopBonuses_;
     std::vector<VisitorTipMsg> visitorTips_;
     std::vector<OutpostYieldResultMsg> outpostYieldResults_;
+    std::vector<SquadUpdateMsg> squadUpdates_;
 };
 
 }  // namespace wx::net

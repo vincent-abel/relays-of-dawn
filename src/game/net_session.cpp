@@ -33,6 +33,10 @@ void NetSession::close() {
     directory_.clear();
     leaderboard_.clear();
     onlineRoster_.clear();
+    squadId_ = 0;
+    squadTag_.clear();
+    squadName_.clear();
+    squadMembers_.clear();
 }
 
 std::string NetSession::status() const {
@@ -106,7 +110,7 @@ void NetSession::sendState(double dt, const NetSituation& at) {
 #endif
 void NetSession::receive(const NetSituation& at) {
     for (const net::GateEventMsg& e : client_->drainGateEvents()) host_.gateEvent(e);
-    for (ChatMessage& m : client_->drainChat()) addChatLine(m.senderName, m.text, m.global, m.senderRank);
+    for (ChatMessage& m : client_->drainChat()) addChatLine(m.senderName, m.text, m.global, m.senderRank, m.squadTag);
     for (const net::WorldUpdateMsg& m : client_->drainWorldUpdates()) {
         for (const GateRecord& g : m.gates) host_.gateChanged(g);
         for (const TakenRecord& t : m.taken) host_.resourceTaken(t);
@@ -152,6 +156,35 @@ void NetSession::receive(const NetSituation& at) {
     for (const net::RelayCoopBonusMsg& b : client_->drainRelayCoopBonuses()) host_.relayCoopBonus(b);
     for (const net::VisitorTipMsg& tip : client_->drainVisitorTips()) host_.visitorTip(tip);
     for (const net::OutpostYieldResultMsg& y : client_->drainOutpostYieldResults()) host_.outpostYieldResult(y);
+    for (const net::SquadUpdateMsg& su : client_->drainSquadUpdates()) {
+        if (su.ok) {
+            squadId_ = su.squadId;
+            squadTag_ = su.tag;
+            squadName_ = su.name;
+            squadMembers_ = su.members;
+            if (su.squadId != 0) {
+                std::string summary = su.message.empty() ? ("Squad [" + su.tag + "] " + su.name) : su.message;
+                if (!su.members.empty()) {
+                    summary += " (";
+                    for (size_t i = 0; i < su.members.size(); ++i) {
+                        if (i > 0) summary += ", ";
+                        summary += su.members[i];
+                    }
+                    summary += ")";
+                }
+                host_.notify(summary);
+                addChatLine("[Squad]", summary, false);
+            } else {
+                const std::string msg = su.message.empty() ? "Left squad" : su.message;
+                host_.notify(msg);
+                addChatLine("[Squad]", msg, false);
+            }
+        } else {
+            const std::string msg = su.message.empty() ? "Squad action failed" : su.message;
+            host_.notify(msg);
+            addChatLine("[Squad]", msg, false);
+        }
+    }
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {
@@ -311,6 +344,10 @@ void NetSession::sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, P
     if (online()) client_->sendVisitorRefuel(planet, parcelId, ownerId);
 }
 
+uint32_t NetSession::sendSquadAction(net::SquadOp op, const std::string& tag, const std::string& name) {
+    return online() ? client_->sendSquadAction(op, tag, name) : 0;
+}
+
 void NetSession::nameWorld(const PlanetKey& planet, const std::string& name) {
     if (!online()) return;
     const std::string clean = cleanWorldName(name);
@@ -383,14 +420,66 @@ void NetSession::submit(const NetSituation& at) {
         host_.claimParcel(title);
         return;
     }
+    if (chatDraft_ == "/squad" || chatDraft_.rfind("/squad ", 0) == 0) {
+        if (!on) {
+            host_.notify("Connect to a server to use /squad commands");
+            return;
+        }
+        std::string args = chatDraft_.size() > 6 ? chatDraft_.substr(6) : std::string();
+        auto trim = [](const std::string& s) -> std::string {
+            size_t b = 0;
+            while (b < s.size() && (s[b] == ' ' || s[b] == '\t')) ++b;
+            size_t e = s.size();
+            while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t')) --e;
+            return s.substr(b, e - b);
+        };
+        args = trim(args);
+        if (args.empty() || args == "info") {
+            sendSquadAction(net::SquadOp::Info);
+            return;
+        }
+        if (args == "leave") {
+            sendSquadAction(net::SquadOp::Leave);
+            return;
+        }
+        if (args.rfind("join ", 0) == 0) {
+            const std::string tag = normalizeSquadTag(trim(args.substr(5)));
+            if (tag.empty()) {
+                host_.notify("Usage: /squad join <TAG> (1-5 letters/digits)");
+                return;
+            }
+            sendSquadAction(net::SquadOp::Join, tag);
+            return;
+        }
+        if (args.rfind("create ", 0) == 0) {
+            const std::string rest = trim(args.substr(7));
+            const size_t sp = rest.find(' ');
+            if (sp == std::string::npos) {
+                host_.notify("Usage: /squad create <TAG> <Name>");
+                return;
+            }
+            const std::string tag = normalizeSquadTag(rest.substr(0, sp));
+            const std::string name = trim(rest.substr(sp + 1));
+            if (tag.empty() || name.empty()) {
+                host_.notify("Usage: /squad create <TAG> <Name> (TAG: 1-5 letters/digits)");
+                return;
+            }
+            sendSquadAction(net::SquadOp::Create, tag, name);
+            return;
+        }
+        host_.notify("Usage: /squad [create <TAG> <Name> | join <TAG> | leave]");
+        return;
+    }
     if (on) client_->sendChat(false, at.zone, chatDraft_);
-    else addChatLine(at.playerName, chatDraft_, false, at.self.explorerRank);
+    else addChatLine(at.playerName, chatDraft_, false, at.self.explorerRank, squadTag_);
 }
 
-void NetSession::addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank) {
+void NetSession::addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank,
+                             const std::string& squadTag) {
     ChatMessage m;
     m.senderName = sender;
     m.senderRank = senderRank;
+    m.squadTag = squadTag;
     m.text = text;
     m.global = global;
     chatLog_.push_back(std::move(m));

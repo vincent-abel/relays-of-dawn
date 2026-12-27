@@ -504,6 +504,9 @@ if(WX_BUILD_SERVER)
   add_executable(test_mp_perms tests/test_mp_perms.cpp)
   target_link_libraries(test_mp_perms PRIVATE wx_server)
   add_test(NAME mp_perms COMMAND test_mp_perms)
+  add_executable(test_squads tests/test_squads.cpp)
+  target_link_libraries(test_squads PRIVATE wx_server)
+  add_test(NAME squads COMMAND test_squads)
 endif()
 
 # The game itself, run hidden and muted for a moment from the title menu and in a few scenes, quitting

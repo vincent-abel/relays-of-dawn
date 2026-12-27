@@ -23,6 +23,7 @@ constexpr double kGateProtectedMarginM = 24.0;
 constexpr size_t kMaxPlayerNameLen = 31;
 constexpr size_t kMaxTitleLen = 63;
 constexpr size_t kMaxChatLen = 240;
+constexpr size_t kMaxSquadTagLen = 5;
 constexpr uint16_t kPrefabCount = 14;
 constexpr uint8_t kBuiltMaterialCount = 9;
 
@@ -53,9 +54,10 @@ enum class ParcelAccessPolicy : uint8_t {
     Private = 0,
     Visitors = 1,
     OpenBuild = 2,
+    Squad = 3,
 };
 
-inline constexpr uint8_t kParcelAccessPolicyCount = 3;
+inline constexpr uint8_t kParcelAccessPolicyCount = 4;
 
 inline constexpr bool isValidParcelAccessPolicy(uint8_t raw) {
     return raw < kParcelAccessPolicyCount;
@@ -66,7 +68,13 @@ inline constexpr ParcelAccessPolicy sanitizeParcelAccessPolicy(uint8_t raw) {
 }
 
 inline constexpr ParcelAccessPolicy nextParcelAccessPolicy(ParcelAccessPolicy policy) {
-    return ParcelAccessPolicy((uint8_t(policy) + 1) % kParcelAccessPolicyCount);
+    switch (policy) {
+        case ParcelAccessPolicy::Private: return ParcelAccessPolicy::Visitors;
+        case ParcelAccessPolicy::Visitors: return ParcelAccessPolicy::Squad;
+        case ParcelAccessPolicy::Squad: return ParcelAccessPolicy::OpenBuild;
+        case ParcelAccessPolicy::OpenBuild: return ParcelAccessPolicy::Private;
+    }
+    return ParcelAccessPolicy::Visitors;
 }
 
 inline const char* parcelAccessPolicyName(ParcelAccessPolicy policy) {
@@ -74,8 +82,37 @@ inline const char* parcelAccessPolicyName(ParcelAccessPolicy policy) {
         case ParcelAccessPolicy::Private: return "Private";
         case ParcelAccessPolicy::Visitors: return "Visitors";
         case ParcelAccessPolicy::OpenBuild: return "Open Build";
+        case ParcelAccessPolicy::Squad: return "Squad";
     }
     return "Visitors";
+}
+
+inline bool isValidSquadTag(const std::string& tag) {
+    if (tag.empty() || tag.size() > kMaxSquadTagLen) return false;
+    for (char c : tag) {
+        const bool upper = (c >= 'A' && c <= 'Z');
+        const bool digit = (c >= '0' && c <= '9');
+        if (!upper && !digit) return false;
+    }
+    return true;
+}
+
+// Normalizes a squad tag to 1..5 uppercase ASCII alphanumeric chars, or "" if invalid.
+inline std::string normalizeSquadTag(const std::string& raw) {
+    size_t start = 0;
+    while (start < raw.size() && (raw[start] == ' ' || raw[start] == '\t')) ++start;
+    size_t end = raw.size();
+    while (end > start && (raw[end - 1] == ' ' || raw[end - 1] == '\t')) --end;
+    if (end <= start || (end - start) > kMaxSquadTagLen) return {};
+    std::string out;
+    out.reserve(end - start);
+    for (size_t i = start; i < end; ++i) {
+        char c = raw[i];
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return {};
+        out.push_back(c);
+    }
+    return out;
 }
 
 // Identifies a planet (planet >= 0) or a star system's space (planet == -1).
@@ -192,7 +229,7 @@ struct ParcelRecord {
     uint32_t flags = kParcelPublicVisit;
     uint64_t createdAt = 0;
     uint8_t style = 0;            // build::OutpostStyle (0=Orbital, 1=Frontier, 2=Monolith)
-    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);  // ParcelAccessPolicy (0=Private, 1=Visitors, 2=OpenBuild)
+    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);  // ParcelAccessPolicy (0=Private, 1=Visitors, 2=OpenBuild, 3=Squad)
 };
 
 // Coordinates are in local parcel metres (x east, y up, z north).
@@ -236,6 +273,7 @@ struct ChatMessage {
     std::string text;
     uint64_t timestampMs = 0;
     uint8_t senderRank = 0;
+    std::string squadTag = {};
 };
 
 }  // namespace wx

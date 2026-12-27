@@ -135,6 +135,11 @@ public:
     bool sendCoopBeacon(const net::CoopBeaconMsg& beacon);
     // Notify the server when refueling at another player's outpost LandingPad.
     void sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
+    // Explorer Squads / Guilds actions (Create/Join/Leave/Info).
+    uint32_t sendSquadAction(net::SquadOp op, const std::string& tag = {}, const std::string& name = {});
+    const std::string& squadTag() const { return squadTag_; }
+    const std::string& squadName() const { return squadName_; }
+    const std::vector<std::string>& squadMembers() const { return squadMembers_; }
 
     // The names of the worlds, the first given to each staying. nameOf(): what the server has said of
     // it so far (the worlds flown near, locked by a probe or in the directory); null when it has none.
@@ -150,7 +155,8 @@ public:
     void erase();                        // the last character
     void cancelChat();                   // closes the line, dropping it
     void sendChat(const NetSituation& at);   // sends the line, and closes it
-    void addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank = 0);
+    void addChatLine(const std::string& sender, const std::string& text, bool global, uint8_t senderRank = 0,
+                     const std::string& squadTag = {});
     const std::vector<ChatMessage>& chatLog() const { return chatLog_; }
     const std::string& chatDraft() const { return chatDraft_; }
 
@@ -213,6 +219,10 @@ private:
     std::vector<BeaconRecord> directory_;
     std::vector<DiscovererRecord> leaderboard_;
     std::vector<net::OnlinePlayerEntry> onlineRoster_;
+    uint64_t squadId_ = 0;
+    std::string squadTag_;
+    std::string squadName_;
+    std::vector<std::string> squadMembers_;
 };
 
 }  // namespace wx
