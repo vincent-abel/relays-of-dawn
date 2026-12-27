@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "scan/probes.h"
+#include "world/codex.h"
 #include "world/contracts.h"
 #include "world/gate_state.h"
 #include "world/milestones.h"
@@ -49,6 +50,7 @@ struct UniverseProgress {
     ExplorerStats reputation;                // explorer reputation, rank XP, and network counters
     std::unordered_map<ParcelId, uint64_t> outpostCollectEpoch;  // last passive-yield collection epoch per parcel
     MilestoneState milestones;               // guided core-loop milestone completion bitmask
+    CodexState codex;                        // persistent Explorer's Codex & personal galactic records
 };
 
 class Progress {

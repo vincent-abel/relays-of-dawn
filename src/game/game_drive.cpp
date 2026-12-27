@@ -204,6 +204,9 @@ void Game::DriveLink::turn(const Quat& rot) { game_.rot_ = rot; }
 
 // A jump to a gate world comes out looking at its city.
 void Game::DriveLink::arrived(int facingCity) {
+    if (game_.rulesHold()) {
+        game_.pendingCodexJumpLy_ = game_.hyperdrive_.jumpDistanceLy();
+    }
     if (game_.findEarth().active && !game_.findEarth().earthFound && game_.rulesHold()) {
         ++game_.findEarth().jumpsTaken;
         game_.progress_.touch();

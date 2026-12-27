@@ -8,6 +8,7 @@
 
 #include "game/net_session.h"
 #include "ui/hud_style.h"
+#include "world/codex.h"
 #include "world/reputation.h"
 
 namespace wx {
@@ -24,8 +25,9 @@ enum class DirectoryTabFilter : uint8_t {
     Outposts,
     Discoverers,
     Online,
+    Codex,
 };
-constexpr int kDirectoryTabCount = 6;
+constexpr int kDirectoryTabCount = 7;
 const char* directoryTabName(DirectoryTabFilter tab);
 
 // What the directory shows, ready to draw (see Game::directoryView).
@@ -52,10 +54,12 @@ struct DirectoryView {
     bool online = false;
     bool discoverers = false;        // true when activeTab == DirectoryTabFilter::Discoverers
     bool onlineTab = false;          // true when activeTab == DirectoryTabFilter::Online
+    bool codexTab = false;           // true when activeTab == DirectoryTabFilter::Codex
     DirectoryTabFilter activeTab = DirectoryTabFilter::All;
     std::string key;                 // opens/cycles the directory
     std::string self;                // the player's name, lit in the table
     ExplorerStats reputation;        // player's Explorer Rank & network progress
+    CodexState codex;                // player's Explorer's Codex & personal galactic records
     std::vector<World> worlds;       // filtered worlds for the active tab
     std::vector<DiscovererRecord> rows;
     std::vector<OnlinePlayer> onlinePlayers;

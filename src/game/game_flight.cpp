@@ -253,6 +253,7 @@ void Game::updateShip(double dt) {
     // For scripted checks: the ship flies straight ahead at a set speed, as if the pilot held the stick.
     if (opt_.flyMS != 0 && inSystem_ && !onFoot_ && hyperdrive_.phase() == Drive::Normal) moveBy(b.fwd * (opt_.flyMS * dt / 1000.0 / kLyKm));
     // Stay out of the star and above the ground.
+    const bool wasLanded = landed_;
     landed_ = giantFloor_ = false;
     nearPlanet_ = -1;
     altitudeKm_ = 1e30;
@@ -279,6 +280,16 @@ void Game::updateShip(double dt) {
             if (solid && (nearPlanet_ == sitePlanet_ || !builder_.parcels().empty()) && hyperdrive_.phase() == Drive::Normal && wasInSystem &&
                 (tour_ == Tour::Off || tour_ == Tour::Done))
                 collideShip(before);
+            if (rulesHold()) {
+                if (!wasLanded && landed_) {
+                    const PlanetKey pk = currentPlanetKey();
+                    const bool freshLanding = !lastCodexLandedPlanet_ || !(*lastCodexLandedPlanet_ == pk);
+                    lastCodexLandedPlanet_ = pk;
+                    recordCodexPlanetSurface(nearPlanet_, freshLanding);
+                } else if (!solid && altitudeKm_ < p.radiusKm * 3.0) {
+                    applyCodexAward(codex().recordBiome(p.type));
+                }
+            }
         }
         updateShipAfloat(dt);
         syncCurrentPlanetState();

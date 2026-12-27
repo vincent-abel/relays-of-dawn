@@ -152,6 +152,7 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
         const int64_t profit = totalEarned - basisRemoved;
         ReputationAward repAward;
         if (rulesHold()) {
+            if (profit > 0) codex().recordTradeProfit(profit);
             repAward = awardTradeSale(reputation(), profit);
             applyReputationAward(repAward, "Trade Route Completed", false);
         } else {
@@ -244,6 +245,7 @@ void Game::tradeSell(int qty) {
     }
     ReputationAward repAward;
     if (rulesHold()) {
+        if (res.profit > 0) codex().recordTradeProfit(res.profit);
         repAward = awardTradeSale(reputation(), res.profit);
         applyReputationAward(repAward, "Trade Route Completed", false);
     } else {

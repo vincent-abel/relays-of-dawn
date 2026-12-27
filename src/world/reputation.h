@@ -88,6 +88,7 @@ ReputationAward awardContractComplete(ExplorerStats& stats);
 ReputationAward awardOutpostFounded(ExplorerStats& stats);
 ReputationAward awardTradeSale(ExplorerStats& stats, int64_t profitCredits);
 ReputationAward awardRelayCoopBonus(ExplorerStats& stats, int32_t bonusXp, int64_t bonusCredits);
+ReputationAward awardCodexDiscovery(ExplorerStats& stats, int xp);
 
 struct RelayCoopReward {
     bool eligible = false;
