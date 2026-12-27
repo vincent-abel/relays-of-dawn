@@ -1,7 +1,7 @@
 # Relays of Dawn — Roadmap
 
 > Living development roadmap and gap review for **Relays of Dawn**.
-> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **74/74** unit tests green (`ctest`).
+> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **76/76** unit tests green (`ctest`).
 
 ---
 
@@ -24,6 +24,8 @@
 - [x] Living planet visuals: volumetric polar auroras, 5-octave animated oceans & Beer-Lambert absorption, smooth beaches/riverbanks, coastal cliffs, dense conifers/flora
 - [x] Deterministic Dynamic Planetary Weather & **Volumetric Weather Atmosphere** (`src/planet/weather.{h,cpp}`): `Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`, subtle flight turbulence, wind audio modulation, volumetric terrain/sky fog coupling (`uWeatherFogBoost`/`uWeatherFogTint`/`uWeatherHaze`), 3D world-space camera-anchored precipitation, 2D overlay & HUD badge
 - [x] **Suit Thermal/Environmental Survival & Shelter** (`src/planet/hazards.{h,cpp}`): extreme-world hazard drain, `HabitatPod` shelter recharge, Emergency Recall to ship, and `SHELTERED` / suit shield HUD bar
+- [x] **Dynamic Moons & Orbital Motion** (`src/galaxy/orbits.{h,cpp}`): curated Sol moons + deterministic procedural moons, PBR moon rendering in space & planetary skies, and live solar eclipse sunlight dimming with HUD indicator
+- [x] **Richer Surface Ecosystems** (`src/planet/landmarks.{h,cpp}`, `src/planet/fauna.{h,cpp}`): biome-specific geological landmarks (`Canyon`, `ImpactCrater`, `ThermalGeyser`, `CrystalCavern`) with terrain carving, geyser steam plumes, `+50%` crystal rare drops, HUD readouts, and fauna behavior state machine (`Grazing`, `Herding`, `Fleeing`, `Curious`)
 
 ### Outposts, Economy & Progression
 - [x] Modular parcel claiming (`P`) and building (`K`) with 14 prefabs across 3 AAA architectural styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y` live switcher)
@@ -75,8 +77,8 @@
 - [x] **True Traversable Space Wormholes**: Free-floating spatial anomalies with stable bidirectional destinations, detectable via gravitic probe signatures and shareable via immutable codes (from `specs/task-breakdown.md`).
 - [x] **Ancient Ruins Lore & Glyph Decoding**: Interactable monoliths and data terminals in ruined civilizations that reveal procedural/authored lore entries in the Codex and grant hints toward rare relays or the Lost Earth quest.
 - [x] **Suit Survival & Planetary Hazards**: Thermal/radiation/storm pressure on extreme worlds (Lava, Ice Blizzard, High-G) with craftable suit upgrades and shelter inside `HabitatPod`s.
-- [ ] **Dynamic Moons & Orbital Motion**: True orbiting moons around gas giants/terrestrial planets, eclipses, and time-varying planetary alignments.
-- [ ] **Richer Surface Ecosystems**: Distinct fauna behaviors (herding, fleeing, ambient calls) and biome-specific geological landmarks (canyons, craters, geysers, crystal caves).
+- [x] **Dynamic Moons & Orbital Motion**: True orbiting moons around gas giants/terrestrial planets, eclipses, and time-varying planetary alignments.
+- [x] **Richer Surface Ecosystems**: Distinct fauna behaviors (herding, fleeing, ambient calls) and biome-specific geological landmarks (canyons, craters, geysers, crystal caves).
 
 ### Priority 4 — Social Multiplayer & Endgame
 - [x] **Squads / Explorer Guilds**: Form persistent squads/factions with shared outpost building rights, squad-only chat/beacons, and guild tags in the Galactic Directory.
