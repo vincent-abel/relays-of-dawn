@@ -132,6 +132,8 @@ constexpr uint64_t kGoldenPrefabs[kPrefabCount] = {
     0x3d8ceb2d76449299ull,
     0xbf91f2e0d97749fdull,
     0x6be31d7a2e24b640ull,
+    0x89584168024f03a5ull,
+    0x3ef5f601887bd588ull,
 };
 constexpr uint64_t kGoldenPlaced[kPrefabCount][4][3] = {
     {{0x6e96bdd8da98fab9ull, 0x33d1fbf947252bcdull, 0x8d243a8960bf4236ull}, {0x2d6d5e920f89779dull, 0x2b3b1213256fa571ull, 0xfdc24c910d435ef4ull}, {0xfb28349bee0a3288ull, 0x2e63102c980e331eull, 0xfe435bb8f710648full}, {0xc6df5697d972c1ffull, 0xd402455a18e83908ull, 0x0b827e968d2be9d0ull}},
@@ -146,6 +148,8 @@ constexpr uint64_t kGoldenPlaced[kPrefabCount][4][3] = {
     {{0x4f30f805ed0e0a65ull, 0x54e486a9a59b3687ull, 0xdba3647d6fbbde1eull}, {0x133e7e741dfa4f94ull, 0xab67ae2671719a30ull, 0xbd6f4ecb942572e3ull}, {0x86461c8cd39ce89bull, 0x3fa7685ab6b1fccdull, 0x91bc443d5089cb9cull}, {0x5add77235b8e18aaull, 0x7f955571cb7ed346ull, 0x814d3aa0edbe0221ull}},
     {{0x147b550f8ef8c53aull, 0x90c5abdbfdb2c0acull, 0xc5df73a543d9f10aull}, {0x5d30fbcae4952ea6ull, 0xc842a22837063864ull, 0x7c4b81c32f12edcfull}, {0xd8cad3f9860eb5e7ull, 0x054e88f9dce91e26ull, 0x78755d2b33ee7149ull}, {0xf7dcabf8f45698daull, 0x98c3b2ee638c6b08ull, 0x8fe06c695031ead6ull}},
     {{0x1abc81406cc08e66ull, 0xc6ed497c9401830aull, 0x71941b554747d2b2ull}, {0xe268bed9d11b8e96ull, 0x6d902b090c0e885eull, 0x14da91e986e4a506ull}, {0xdb32d25d87314c52ull, 0xfa5ce0055ddcb73aull, 0xa0f0bea3e73a084aull}, {0xe81f6dc46542869aull, 0x8fcf2c86733f54feull, 0x711db27b4e0042daull}},
+    {{0x0159623dfb8d629full, 0x98c6d3d536862d29ull, 0x095b1abeba05b924ull}, {0x69549470a3621326ull, 0x67ae920552cbd2ffull, 0xd964969152181378ull}, {0xe78b7100e3cb6211ull, 0xabfb35d52d8d9827ull, 0x87c0278ebc26675full}, {0x3bffcbe54552b3dcull, 0x1fe215da81e3a3d2ull, 0x20fd6c20eb0aedfdull}},
+    {{0x9c04eb57ee5875eaull, 0x77e930a40d7a4cc3ull, 0x6ba2d84fcc2a5e1eull}, {0x19c74faaaf80da79ull, 0xaab51651f839776dull, 0x2a7a1fac5f858527ull}, {0x6e64b09e1505a372ull, 0x2e9c2cf9cf58a6ecull, 0x3951fa9967258044ull}, {0x8ca7646ac34386edull, 0x72f14aaf6277e465ull, 0xdfab46cb30d62afdull}},
 };
 
 void printGolden() {

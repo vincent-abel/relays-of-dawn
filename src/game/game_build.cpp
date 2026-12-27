@@ -234,10 +234,12 @@ float Game::drawOutpostOpsHud(float x, float y) {
     const float pad = ui.px(14);
     const float lhLabel = ui.lineHeight(Type::Label);
     const float lhSmall = ui.lineHeight(Type::Small);
-    const float width = ui.px(250);
+    const float width = ui.px(264);
 
     const bool isVisitor = parcel && build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online());
     const build::OutpostYieldSnapshot yield = (!isVisitor && parcel) ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
+    const bool showPower = !isVisitor || caps.hasAnyOps();
+    const bool showStorage = !isVisitor && (caps.creditStorageCap > 0 || caps.storageCount > 0);
     const bool showYield = !isVisitor && caps.habitatCount > 0;
     const bool canCollect = rulesHold() && showYield && (yield.credits > 0 || yield.materials >= 0.05);
 
@@ -257,6 +259,8 @@ float Game::drawOutpostOpsHud(float x, float y) {
     }
 
     float height = ui.px(9) + lhLabel + ui.px(6) + lhSmall;
+    if (showPower) height += ui.px(5) + lhSmall;
+    if (showStorage) height += ui.px(5) + lhSmall;
     if (showYield) height += ui.px(6) + lhSmall + ui.px(6);
     if (!bonusLine.empty()) height += ui.px(5) + lhSmall;
     if (canCollect && onFoot_ && !builder_.building()) height += ui.px(5) + lhSmall;
@@ -277,12 +281,39 @@ float Game::drawOutpostOpsHud(float x, float y) {
     at += lhLabel + ui.px(6);
 
     const std::string modules = caps.hasAnyOps()
-                                    ? fmt("Hab %d  Tower %d  Pad %d  Beacon %d",
-                                          caps.habitatCount, caps.watchtowerCount, caps.landingPadCount, caps.beaconPylonCount)
-                                    : std::string("Place Hab / Tower / Pad / Beacon");
+                                    ? fmt("Hab %d  Twr %d  Pad %d  Bcn %d  Sol %d  Sto %d",
+                                          caps.habitatCount, caps.watchtowerCount, caps.landingPadCount,
+                                          caps.beaconPylonCount, caps.solarArrayCount, caps.storageCount)
+                                    : std::string("Place Hab / Tower / Pad / Beacon / Solar");
     ui.text(box.x + pad, at, ui.fit(modules, width - 2 * pad, Type::Small), Type::Small,
             ui.tone(caps.hasAnyOps() ? Tone::Text : Tone::Dim));
     at += lhSmall;
+
+    if (showPower) {
+        at += ui.px(5);
+        const Tone powerTone = caps.underpowered() ? Tone::Warn : Tone::Accent;
+        ui.text(box.x + pad, at, fmt("POWER: %d / %d MW", caps.powerConsumedMw, caps.powerGeneratedMw),
+                Type::Small, ui.tone(powerTone));
+        const std::string powerStatus =
+            caps.underpowered()
+                ? fmt("LOW POWER (%d%%)", int(std::llround(caps.powerEfficiency * 100.0)))
+                : std::string("100%");
+        ui.text(box.x + box.w - pad, at, powerStatus, Type::Small, ui.tone(powerTone), Align::Right);
+        at += lhSmall;
+    }
+
+    if (showStorage) {
+        at += ui.px(5);
+        ui.text(box.x + pad, at,
+                fmt("STORAGE: %lld cr / %.0f mat", static_cast<long long>(caps.creditStorageCap), caps.materialStorageCap),
+                Type::Small, ui.tone(Tone::Dim));
+        if (caps.storageCount > 0) {
+            ui.text(box.x + box.w - pad, at,
+                    fmt("+%d crate%s", caps.storageCount, caps.storageCount == 1 ? "" : "s"),
+                    Type::Small, ui.tone(Tone::Text), Align::Right);
+        }
+        at += lhSmall;
+    }
 
     if (showYield) {
         at += ui.px(6);

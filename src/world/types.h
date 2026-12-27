@@ -23,7 +23,7 @@ constexpr double kGateProtectedMarginM = 24.0;
 constexpr size_t kMaxPlayerNameLen = 31;
 constexpr size_t kMaxTitleLen = 63;
 constexpr size_t kMaxChatLen = 240;
-constexpr uint16_t kPrefabCount = 12;
+constexpr uint16_t kPrefabCount = 14;
 constexpr uint8_t kBuiltMaterialCount = 9;
 
 using PlayerId = uint64_t;

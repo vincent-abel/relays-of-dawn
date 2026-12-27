@@ -41,10 +41,23 @@ void testPrefabIdAlignment() {
     const PrefabDesc* tower = getPrefab(kPrefabWatchTower);
     const PrefabDesc* pad = getPrefab(kPrefabLandingPad);
     const PrefabDesc* beacon = getPrefab(kPrefabBeaconPylon);
+    const PrefabDesc* sign = getPrefab(kPrefabSignBoard);
+    const PrefabDesc* solar = getPrefab(kPrefabSolarArray);
+    const PrefabDesc* storage = getPrefab(kPrefabStorageCrate);
     CHECK(hab && std::string(hab->name) == "HabitatPod");
     CHECK(tower && std::string(tower->name) == "WatchTower");
     CHECK(pad && std::string(pad->name) == "LandingPad");
     CHECK(beacon && std::string(beacon->name) == "BeaconPylon");
+    CHECK(sign && std::string(sign->name) == "SignBoard");
+    CHECK(solar && std::string(solar->name) == "SolarArray");
+    CHECK(storage && std::string(storage->name) == "StorageCrate");
+    CHECK(prefabPowerDeltaMw(kPrefabSolarArray) == kSolarArrayPowerMw);
+    CHECK(prefabPowerDeltaMw(kPrefabWatchTower) == -kWatchTowerPowerDrawMw);
+    CHECK(prefabPowerDeltaMw(kPrefabStorageCrate) == 0);
+    CHECK(std::string(prefabOpsHint(kPrefabSolarArray)) == "+25 MW");
+    CHECK(std::string(prefabOpsHint(kPrefabStorageCrate)) == "+100 cr cap");
+    CHECK(std::string(prefabOpsHint(kPrefabWatchTower)) == "-12 MW");
+    CHECK(std::string(prefabOpsHint(0)).empty());
 }
 
 void testCapabilityAggregationAndFiltering() {
@@ -56,16 +69,24 @@ void testCapabilityAggregationAndFiltering() {
         makeStruct(5, 10, kPrefabLandingPad),   // Pad #1 on parcel 10
         makeStruct(6, 10, kPrefabBeaconPylon),  // Beacon #1 on parcel 10
         makeStruct(7, 10, 11),                  // ParkPlanter (non-ops)
-        makeStruct(8, 20, kPrefabWatchTower),   // Tower #2 on parcel 20
-        makeStruct(9, 20, kPrefabBeaconPylon),  // Beacon #2 on parcel 20
+        makeStruct(8, 10, kPrefabSolarArray),   // Solar #1 on parcel 10 (+25 MW)
+        makeStruct(9, 10, kPrefabSolarArray),   // Solar #2 on parcel 10 (+25 MW -> 70 MW total)
+        makeStruct(10, 20, kPrefabWatchTower),  // Tower #2 on parcel 20
+        makeStruct(11, 20, kPrefabBeaconPylon), // Beacon #2 on parcel 20
+        makeStruct(12, 20, kPrefabSolarArray),  // Solar #3 on parcel 20 (+25 MW)
     };
 
     const OutpostCapabilities p10 = computeOutpostCapabilities(structures, 10);
-    CHECK(p10.totalStructures == 7);
+    CHECK(p10.totalStructures == 9);
     CHECK(p10.habitatCount == 2);
     CHECK(p10.watchtowerCount == 1);
     CHECK(p10.landingPadCount == 1);
     CHECK(p10.beaconPylonCount == 1);
+    CHECK(p10.solarArrayCount == 2);
+    CHECK(p10.powerGeneratedMw == 70);
+    CHECK(p10.powerConsumedMw == 48);
+    CHECK(!p10.underpowered());
+    CHECK(std::fabs(p10.powerEfficiency - 1.0) < 1e-9);
     CHECK(p10.hasAnyOps());
     CHECK(std::fabs(p10.creditsPerMin - 36.0) < 1e-9);
     CHECK(std::fabs(p10.materialsPerMin - 1.0) < 1e-9);
@@ -79,18 +100,23 @@ void testCapabilityAggregationAndFiltering() {
     CHECK(p10.isNavBeacon);
 
     const OutpostCapabilities p20 = computeOutpostCapabilities(structures, 20);
-    CHECK(p20.totalStructures == 2);
+    CHECK(p20.totalStructures == 3);
     CHECK(p20.habitatCount == 0);
     CHECK(p20.creditStorageCap == 0);
     CHECK(std::fabs(p20.materialStorageCap) < 1e-9);
     CHECK(p20.watchtowerCount == 1);
     CHECK(!p20.hasLandingPad);
     CHECK(p20.beaconPylonCount == 1);
+    CHECK(p20.solarArrayCount == 1);
+    CHECK(!p20.underpowered());
 
     const OutpostCapabilities all = computeOutpostCapabilities(structures, 0);
     const OutpostCapabilities combined = combineOutpostCapabilities(p10, p20);
-    CHECK(all.totalStructures == 9 && combined.totalStructures == 9);
+    CHECK(all.totalStructures == 12 && combined.totalStructures == 12);
     CHECK(all.watchtowerCount == 2 && combined.watchtowerCount == 2);
+    CHECK(all.solarArrayCount == 3 && combined.solarArrayCount == 3);
+    CHECK(all.powerGeneratedMw == 95 && combined.powerGeneratedMw == 95);
+    CHECK(all.powerConsumedMw == 70 && combined.powerConsumedMw == 70);
     CHECK(std::fabs(all.watchtowerScanBonus - 0.30) < 1e-9);
     CHECK(std::fabs(combined.watchtowerScanMultiplier - 1.30) < 1e-9);
     CHECK(std::fabs(all.beaconTradeBonus - 0.08) < 1e-9);
@@ -98,9 +124,9 @@ void testCapabilityAggregationAndFiltering() {
 }
 
 void testBonusCaps() {
-    // 6 watchtowers -> capped at +60% (1.60x)
-    // 7 beacon pylons -> capped at +16%
-    const OutpostCapabilities capped = capabilitiesFromCounts(20, 3, 6, 2, 7);
+    // 3 habs (24), 6 towers (72), 2 pads (20), 7 beacons (70) = 186 MW -> 8 solar arrays (220 MW) for 100% power.
+    const OutpostCapabilities capped = capabilitiesFromCounts(28, 3, 6, 2, 7, 8);
+    CHECK(!capped.underpowered());
     CHECK(std::fabs(capped.watchtowerScanBonus - kWatchtowerScanBonusCap) < 1e-9);
     CHECK(std::fabs(capped.watchtowerScanMultiplier - 1.60) < 1e-9);
     CHECK(std::fabs(capped.beaconTradeBonus - kBeaconTradeBonusCap) < 1e-9);
@@ -117,6 +143,10 @@ void testBonusCaps() {
     CHECK(!empty.hasAnyOps());
     CHECK(!empty.hasLandingPad);
     CHECK(!empty.isNavBeacon);
+    CHECK(!empty.underpowered());
+    CHECK(empty.powerGeneratedMw == kBaseParcelPowerMw);
+    CHECK(empty.powerConsumedMw == 0);
+    CHECK(std::fabs(empty.powerEfficiency - 1.0) < 1e-9);
     CHECK(empty.creditStorageCap == 0);
     CHECK(std::fabs(empty.watchtowerScanMultiplier - 1.0) < 1e-9);
     CHECK(std::fabs(empty.beaconTradeBonus) < 1e-9);
@@ -276,6 +306,99 @@ void testProgressYieldEpochPersistence() {
     std::filesystem::remove_all(dir, ec);
 }
 
+void testPowerGridAndSolarRecovery() {
+    // Base parcel core (20 MW) handles starter facilities (1 Hab = 8 MW, 1 Pad = 10 MW -> 18 MW) at 100%.
+    const OutpostCapabilities starter = computeOutpostCapabilities({
+        makeStruct(1, 1, kPrefabHabitatPod),
+        makeStruct(2, 1, kPrefabLandingPad),
+    });
+    CHECK(starter.powerGeneratedMw == 20);
+    CHECK(starter.powerConsumedMw == 18);
+    CHECK(!starter.underpowered());
+    CHECK(std::fabs(starter.powerEfficiency - 1.0) < 1e-9);
+    CHECK(std::fabs(starter.creditsPerMin - 18.0) < 1e-9);
+
+    // Adding WatchTower (12 MW), BeaconPylon (10 MW), and SignBoard (2 MW) pushes draw to 42 MW > 20 MW.
+    const OutpostCapabilities overloaded = computeOutpostCapabilities({
+        makeStruct(1, 1, kPrefabHabitatPod),
+        makeStruct(2, 1, kPrefabLandingPad),
+        makeStruct(3, 1, kPrefabWatchTower),
+        makeStruct(4, 1, kPrefabBeaconPylon),
+        makeStruct(5, 1, kPrefabSignBoard),
+    });
+    CHECK(overloaded.powerGeneratedMw == 20);
+    CHECK(overloaded.powerConsumedMw == 42);
+    CHECK(overloaded.underpowered());
+    const double expectedEff = 20.0 / 42.0;
+    CHECK(std::fabs(overloaded.powerEfficiency - expectedEff) < 1e-9);
+    CHECK(std::fabs(overloaded.creditsPerMin - 18.0 * expectedEff) < 1e-9);
+    CHECK(std::fabs(overloaded.materialsPerMin - 0.5 * expectedEff) < 1e-9);
+    CHECK(std::fabs(overloaded.watchtowerScanBonus - 0.15 * expectedEff) < 1e-9);
+    CHECK(std::fabs(overloaded.watchtowerScanMultiplier - (1.0 + 0.15 * expectedEff)) < 1e-9);
+    CHECK(std::fabs(overloaded.beaconTradeBonus - 0.04 * expectedEff) < 1e-9);
+
+    // Severe overload clamps efficiency at kMinPowerEfficiency (0.35).
+    const OutpostCapabilities severe = capabilitiesFromCounts(10, 2, 8, 0, 0);  // 16 + 96 = 112 MW vs 20 MW
+    CHECK(severe.underpowered());
+    CHECK(std::fabs(severe.powerEfficiency - kMinPowerEfficiency) < 1e-9);
+    CHECK(std::fabs(severe.creditsPerMin - (36.0 * kMinPowerEfficiency)) < 1e-9);
+    CHECK(std::fabs(severe.watchtowerScanBonus - (kWatchtowerScanBonusCap * kMinPowerEfficiency)) < 1e-9);
+
+    // Adding 1 SolarArray (+25 MW -> 45 MW >= 42 MW) restores 100% efficiency.
+    const OutpostCapabilities recovered = computeOutpostCapabilities({
+        makeStruct(1, 1, kPrefabHabitatPod),
+        makeStruct(2, 1, kPrefabLandingPad),
+        makeStruct(3, 1, kPrefabWatchTower),
+        makeStruct(4, 1, kPrefabBeaconPylon),
+        makeStruct(5, 1, kPrefabSignBoard),
+        makeStruct(6, 1, kPrefabSolarArray),
+    });
+    CHECK(recovered.solarArrayCount == 1);
+    CHECK(recovered.powerGeneratedMw == 45);
+    CHECK(recovered.powerConsumedMw == 42);
+    CHECK(!recovered.underpowered());
+    CHECK(std::fabs(recovered.powerEfficiency - 1.0) < 1e-9);
+    CHECK(std::fabs(recovered.creditsPerMin - 18.0) < 1e-9);
+    CHECK(std::fabs(recovered.watchtowerScanBonus - 0.15) < 1e-9);
+    CHECK(std::fabs(recovered.beaconTradeBonus - 0.04) < 1e-9);
+
+    // combineOutpostCapabilities recomputes combined grid efficiency.
+    const OutpostCapabilities solarOnly = capabilitiesFromCounts(1, 0, 0, 0, 0, 1);
+    const OutpostCapabilities combined = combineOutpostCapabilities(overloaded, solarOnly);
+    CHECK(combined.powerGeneratedMw == 45);
+    CHECK(combined.powerConsumedMw == 42);
+    CHECK(!combined.underpowered());
+    CHECK(std::fabs(combined.powerEfficiency - 1.0) < 1e-9);
+}
+
+void testStorageCrateExpansion() {
+    // Storage crates alone still register storage capacity & ops presence.
+    const OutpostCapabilities cratesOnly = computeOutpostCapabilities({
+        makeStruct(1, 1, kPrefabStorageCrate),
+        makeStruct(2, 1, kPrefabStorageCrate),
+    });
+    CHECK(cratesOnly.hasAnyOps());
+    CHECK(cratesOnly.storageCount == 2);
+    CHECK(cratesOnly.creditStorageCap == 200);
+    CHECK(std::fabs(cratesOnly.materialStorageCap - 8.0) < 1e-9);
+    CHECK(cratesOnly.powerConsumedMw == 0);
+
+    // 1 HabitatPod (200 cr, 8 mat) + 2 StorageCrates (+200 cr, +8 mat) -> 400 cr, 16 mat cap.
+    const OutpostCapabilities expanded = computeOutpostCapabilities({
+        makeStruct(1, 1, kPrefabHabitatPod),
+        makeStruct(2, 1, kPrefabStorageCrate),
+        makeStruct(3, 1, kPrefabStorageCrate),
+    });
+    CHECK(expanded.creditStorageCap == 400);
+    CHECK(std::fabs(expanded.materialStorageCap - 16.0) < 1e-9);
+
+    // After 60 minutes (1080 cr raw, 30 mat raw), clamped to the expanded 400 cr / 16 mat caps.
+    const OutpostYieldSnapshot oneHour = computeOutpostYield(expanded, 3600.0);
+    CHECK(oneHour.credits == 400);
+    CHECK(std::fabs(oneHour.materials - 16.0) < 1e-9);
+    CHECK(oneHour.capped);
+}
+
 }  // namespace
 
 int main() {
@@ -287,6 +410,8 @@ int main() {
     testWatchtowerScanIntegration();
     testBeaconTradeAndNavIntegration();
     testProgressYieldEpochPersistence();
+    testPowerGridAndSolarRecovery();
+    testStorageCrateExpansion();
 
     if (failures > 0) {
         std::printf("test_outpost_ops: %d failure(s)\n", failures);
