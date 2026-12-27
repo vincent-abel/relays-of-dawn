@@ -24,7 +24,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 9: Explorer Rank sync, Co-op Waypoint Beacons, Online Players Roster,
 // co-op relay reignition bonuses, and visitor-open outpost landing pads.
 // Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
-constexpr uint16_t kProtoVersion = 10;
+// Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
+constexpr uint16_t kProtoVersion = 11;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -66,6 +67,9 @@ enum class MsgType : uint16_t {
     RelayCoopBonus = 85,       // server -> system peers: co-op bonus when a Dawn Relay is reignited with 2+ players
     VisitorRefuel = 86,        // client -> server: player refueled at another player's outpost LandingPad
     VisitorTip = 87,           // server -> outpost owner: tip earned when a visitor refuels at their LandingPad
+    SetParcelPolicy = 88,      // client -> server: change parcel access policy (owner-only)
+    CollectOutpostYield = 89,  // client -> server: collect authoritative passive yield from owned outpost
+    OutpostYieldResult = 90,   // server -> client: authoritative outpost yield collection result
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -159,6 +163,7 @@ enum class DeltaKind : uint8_t {
     StructureAdded = 3,
     StructureRemoved = 4,
     ParcelStyleUpdated = 5,
+    ParcelPolicyUpdated = 6,
 };
 
 struct DeltaBroadcastMsg {
@@ -170,6 +175,8 @@ struct DeltaBroadcastMsg {
     StructureId removedStructureId = 0;
     ParcelId styledParcelId = 0;
     uint8_t parcelStyle = 0;
+    ParcelId policyParcelId = 0;
+    uint8_t parcelAccessPolicy = uint8_t(ParcelAccessPolicy::Visitors);
 };
 
 struct ActionResultMsg {
@@ -321,6 +328,28 @@ struct VisitorTipMsg {
     int64_t tipCredits = 0;
 };
 
+struct SetParcelPolicyMsg {
+    uint32_t requestId = 0;
+    PlanetKey planet;
+    uint64_t parcelId = 0;
+    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);
+};
+
+struct CollectOutpostYieldMsg {
+    uint32_t requestId = 0;
+    PlanetKey planet;
+    uint64_t parcelId = 0;
+};
+
+struct OutpostYieldResultMsg {
+    uint32_t requestId = 0;
+    bool ok = false;
+    uint64_t parcelId = 0;
+    int64_t creditsAwarded = 0;
+    double materialsAwarded = 0.0;
+    std::string reason;
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -429,5 +458,14 @@ bool decodeVisitorRefuel(const uint8_t* data, size_t len, VisitorRefuelMsg& out)
 
 std::vector<uint8_t> encodeVisitorTip(const VisitorTipMsg& m);
 bool decodeVisitorTip(const uint8_t* data, size_t len, VisitorTipMsg& out);
+
+std::vector<uint8_t> encodeSetParcelPolicy(const SetParcelPolicyMsg& m);
+bool decodeSetParcelPolicy(const uint8_t* data, size_t len, SetParcelPolicyMsg& out);
+
+std::vector<uint8_t> encodeCollectOutpostYield(const CollectOutpostYieldMsg& m);
+bool decodeCollectOutpostYield(const uint8_t* data, size_t len, CollectOutpostYieldMsg& out);
+
+std::vector<uint8_t> encodeOutpostYieldResult(const OutpostYieldResultMsg& m);
+bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResultMsg& out);
 
 }  // namespace wx::net

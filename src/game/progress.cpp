@@ -239,7 +239,8 @@ bool Progress::save(std::string& error, uint64_t now) {
                     out.precision(17);
                     out << ' ' << p.id << ' ' << p.ownerId << ' ' << p.anchorDir.x << ' ' << p.anchorDir.y << ' ' << p.anchorDir.z << ' ' << p.anchorHeightKm
                         << ' ' << p.radiusM << ' ' << p.flags << ' ' << p.createdAt << ' ' << oneLine(p.title) << " | " << oneLine(p.ownerName)
-                        << " | " << build::outpostStyleSlug(build::sanitizeOutpostStyle(p.style)) << "\n";
+                        << " | " << build::outpostStyleSlug(build::sanitizeOutpostStyle(p.style))
+                        << " | " << unsigned(uint8_t(sanitizeParcelAccessPolicy(p.accessPolicy))) << "\n";
                     out.precision(9);
                 }
                 for (const StructureRecord& s : base.structures) {
@@ -420,8 +421,18 @@ void Progress::read() {
                     p.ownerName = rest.substr(bar + 3);
                 } else {
                     p.ownerName = rest.substr(bar + 3, bar2 - (bar + 3));
+                    const size_t bar3 = rest.find(" | ", bar2 + 3);
+                    const std::string styleStr = bar3 == std::string::npos ? rest.substr(bar2 + 3) : rest.substr(bar2 + 3, bar3 - (bar2 + 3));
                     build::OutpostStyle st = build::OutpostStyle::Orbital;
-                    if (build::parseOutpostStyle(rest.substr(bar2 + 3).c_str(), st)) p.style = uint8_t(st);
+                    if (build::parseOutpostStyle(styleStr.c_str(), st)) p.style = uint8_t(st);
+                    if (bar3 != std::string::npos) {
+                        const std::string polStr = rest.substr(bar3 + 3);
+                        char* end = nullptr;
+                        const unsigned long polVal = std::strtoul(polStr.c_str(), &end, 10);
+                        if (end != polStr.c_str() && polVal < kParcelAccessPolicyCount) {
+                            p.accessPolicy = uint8_t(polVal);
+                        }
+                    }
                 }
             }
             u->bases[p.planet].parcels.push_back(p);

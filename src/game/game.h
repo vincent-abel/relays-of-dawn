@@ -1149,6 +1149,7 @@ private:
         void coopBeacon(const net::CoopBeaconMsg& beacon) override;
         void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) override;
         void visitorTip(const net::VisitorTipMsg& tip) override;
+        void outpostYieldResult(const net::OutpostYieldResultMsg& result) override;
 
     private:
         Game& game_;
@@ -1167,6 +1168,7 @@ private:
     void updateCoopBeacons(double dt);
     void onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus);
     void onVisitorTip(const net::VisitorTipMsg& tip);
+    void onOutpostYieldResult(const net::OutpostYieldResultMsg& result);
     DirectoryTabFilter directoryTab_ = DirectoryTabFilter::All;
     void setDirectoryTab(DirectoryTabFilter tab);
     void cycleDirectoryTab(bool allowClose);
@@ -1236,6 +1238,7 @@ private:
     build::OutpostCapabilities systemOutpostCapabilities() const;
     build::OutpostYieldSnapshot previewOutpostYield(const ActiveParcel& parcel, const build::OutpostCapabilities& caps) const;
     bool collectOutpostYield();
+    bool cycleOutpostPolicy();
     double currentBeaconTradeBonus() const;
     float drawOutpostOpsHud(float x, float y);
 

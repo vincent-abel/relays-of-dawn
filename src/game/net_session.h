@@ -67,6 +67,8 @@ public:
     // Multiplayer co-op relay reignition bonus & visitor outpost LandingPad tip.
     virtual void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) = 0;
     virtual void visitorTip(const net::VisitorTipMsg& tip) = 0;
+    // Authoritative server-side outpost yield collection result.
+    virtual void outpostYieldResult(const net::OutpostYieldResultMsg& result) = 0;
 
 protected:
     ~NetHost() = default;
@@ -114,6 +116,8 @@ public:
     void claimParcel(const PlanetKey& planet, const std::string& title, const dvec3& anchorDir, double anchorHeightKm,
                      float radiusM, uint32_t flags, uint8_t style = 0);
     void setParcelStyle(const PlanetKey& planet, ParcelId parcelId, uint8_t style);
+    void setParcelPolicy(const PlanetKey& planet, ParcelId parcelId, uint8_t accessPolicy);
+    uint32_t collectOutpostYield(const PlanetKey& planet, ParcelId parcelId);
     void placeStructure(const PlanetKey& planet, const StructureRecord& structure);
     void removeStructure(const PlanetKey& planet, StructureId id);
     void sendGateEvent(const net::GateEventMsg& event);

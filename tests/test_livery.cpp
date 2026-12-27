@@ -102,7 +102,7 @@ int main() {
     std::filesystem::remove_all(dir);
 
     // 4. Protocol v10 PlayerState encode/decode round-trip with shipLivery.
-    CHECK(net::kProtoVersion == 10);
+    CHECK(net::kProtoVersion >= 10);
     {
         RemotePlayerState in;
         in.id = 77;

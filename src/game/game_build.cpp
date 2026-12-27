@@ -183,6 +183,10 @@ bool Game::collectOutpostYield() {
     if (!parcel || caps.habitatCount <= 0) return false;
     if (build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online())) return false;
 
+    if (net_.online()) {
+        return net_.collectOutpostYield(currentPlanetKey(), parcel->record.id) != 0;
+    }
+
     const uint64_t now = unixNow();
     auto& epochs = progress_.here().outpostCollectEpoch;
     uint64_t& lastEpoch = epochs[parcel->record.id];
@@ -213,6 +217,32 @@ bool Game::collectOutpostYield() {
     return true;
 }
 
+bool Game::cycleOutpostPolicy() {
+    const ActiveParcel* parcel = nearestPlayerOutpost(0.0);
+    if (!parcel) return false;
+    if (parcel->record.ownerId != localOwnerId()) {
+        notify("Only the parcel owner can change outpost policy");
+        return false;
+    }
+
+    const ParcelId parcelId = parcel->record.id;
+    const ParcelAccessPolicy current = sanitizeParcelAccessPolicy(parcel->record.accessPolicy);
+    const ParcelAccessPolicy next = nextParcelAccessPolicy(current);
+    const uint8_t nextRaw = uint8_t(next);
+
+    if (builder_.updateParcelPolicy(parcelId, nextRaw)) {
+        builder_.refresh(buildSituation());
+    }
+    if (net_.online()) {
+        net_.setParcelPolicy(currentPlanetKey(), parcelId, nextRaw);
+    } else {
+        buildLink_.changed();
+    }
+    if (synth_) synth_->trigger(Sound::Click);
+    notify(std::string("Outpost Policy: ") + parcelAccessPolicyName(next));
+    return true;
+}
+
 double Game::currentBeaconTradeBonus() const {
     if (!inSystem_) return 0.0;
     const build::OutpostCapabilities localCaps = currentOutpostCapabilities();
@@ -237,6 +267,8 @@ float Game::drawOutpostOpsHud(float x, float y) {
     const float width = ui.px(264);
 
     const bool isVisitor = parcel && build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online());
+    const ParcelAccessPolicy policy = parcel ? sanitizeParcelAccessPolicy(parcel->record.accessPolicy)
+                                             : ParcelAccessPolicy::Visitors;
     const build::OutpostYieldSnapshot yield = (!isVisitor && parcel) ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
     const bool showPower = !isVisitor || caps.hasAnyOps();
     const bool showStorage = !isVisitor && (caps.creditStorageCap > 0 || caps.storageCount > 0);
@@ -244,8 +276,14 @@ float Game::drawOutpostOpsHud(float x, float y) {
     const bool canCollect = rulesHold() && showYield && (yield.credits > 0 || yield.materials >= 0.05);
 
     std::string bonusLine;
-    if (isVisitor && caps.hasLandingPad) {
-        bonusLine = "VISITOR OUTPOST (Free Pad Refuel)";
+    if (isVisitor) {
+        if (policy == ParcelAccessPolicy::Private) {
+            bonusLine = "VISITOR OUTPOST (Private)";
+        } else if (caps.hasLandingPad) {
+            bonusLine = "VISITOR OUTPOST (Free Pad Refuel)";
+        } else if (policy == ParcelAccessPolicy::OpenBuild) {
+            bonusLine = "VISITOR OUTPOST (Open Build)";
+        }
     } else {
         if (caps.hasLandingPad) bonusLine += "Pad: Free Refuel";
         if (caps.watchtowerCount > 0) {
@@ -261,6 +299,7 @@ float Game::drawOutpostOpsHud(float x, float y) {
     float height = ui.px(9) + lhLabel + ui.px(6) + lhSmall;
     if (showPower) height += ui.px(5) + lhSmall;
     if (showStorage) height += ui.px(5) + lhSmall;
+    if (parcel) height += ui.px(5) + lhSmall;
     if (showYield) height += ui.px(6) + lhSmall + ui.px(6);
     if (!bonusLine.empty()) height += ui.px(5) + lhSmall;
     if (canCollect && onFoot_ && !builder_.building()) height += ui.px(5) + lhSmall;
@@ -311,6 +350,17 @@ float Game::drawOutpostOpsHud(float x, float y) {
             ui.text(box.x + box.w - pad, at,
                     fmt("+%d crate%s", caps.storageCount, caps.storageCount == 1 ? "" : "s"),
                     Type::Small, ui.tone(Tone::Text), Align::Right);
+        }
+        at += lhSmall;
+    }
+
+    if (parcel) {
+        at += ui.px(5);
+        const std::string policyStr = std::string("Policy: ") + parcelAccessPolicyName(policy);
+        ui.text(box.x + pad, at, policyStr, Type::Small,
+                ui.tone(policy == ParcelAccessPolicy::Private ? Tone::Warn : Tone::Text));
+        if (!isVisitor) {
+            ui.text(box.x + box.w - pad, at, "Shift+P", Type::Small, ui.tone(Tone::Dim), Align::Right);
         }
         at += lhSmall;
     }

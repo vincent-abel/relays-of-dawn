@@ -42,6 +42,8 @@ public:
     uint32_t claimParcel(const PlanetKey& planet, const std::string& title, const dvec3& anchorDir,
                          double anchorHeightKm, float radiusM, uint32_t flags = kParcelPublicVisit, uint8_t style = 0);
     uint32_t setParcelStyle(const PlanetKey& planet, ParcelId parcelId, uint8_t style);
+    uint32_t setParcelPolicy(const PlanetKey& planet, ParcelId parcelId, uint8_t accessPolicy);
+    uint32_t collectOutpostYield(const PlanetKey& planet, ParcelId parcelId);
     uint32_t placeStructure(const PlanetKey& planet, const StructureRecord& structure);
     uint32_t removeStructure(const PlanetKey& planet, StructureId structureId);
     bool requestDirectory(uint32_t maxEntries = 32);
@@ -74,6 +76,7 @@ public:
     std::vector<OnlineRosterResponseMsg> drainOnlineRoster();
     std::vector<RelayCoopBonusMsg> drainRelayCoopBonuses();
     std::vector<VisitorTipMsg> drainVisitorTips();
+    std::vector<OutpostYieldResultMsg> drainOutpostYieldResults();
 
 private:
     bool sendHello();
@@ -109,6 +112,7 @@ private:
     std::vector<OnlineRosterResponseMsg> onlineRosters_;
     std::vector<RelayCoopBonusMsg> relayCoopBonuses_;
     std::vector<VisitorTipMsg> visitorTips_;
+    std::vector<OutpostYieldResultMsg> outpostYieldResults_;
 };
 
 }  // namespace wx::net

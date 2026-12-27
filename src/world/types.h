@@ -49,6 +49,35 @@ enum ParcelFlags : uint32_t {
     kParcelCommunityBuild = 1u << 1,
 };
 
+enum class ParcelAccessPolicy : uint8_t {
+    Private = 0,
+    Visitors = 1,
+    OpenBuild = 2,
+};
+
+inline constexpr uint8_t kParcelAccessPolicyCount = 3;
+
+inline constexpr bool isValidParcelAccessPolicy(uint8_t raw) {
+    return raw < kParcelAccessPolicyCount;
+}
+
+inline constexpr ParcelAccessPolicy sanitizeParcelAccessPolicy(uint8_t raw) {
+    return isValidParcelAccessPolicy(raw) ? ParcelAccessPolicy(raw) : ParcelAccessPolicy::Visitors;
+}
+
+inline constexpr ParcelAccessPolicy nextParcelAccessPolicy(ParcelAccessPolicy policy) {
+    return ParcelAccessPolicy((uint8_t(policy) + 1) % kParcelAccessPolicyCount);
+}
+
+inline const char* parcelAccessPolicyName(ParcelAccessPolicy policy) {
+    switch (policy) {
+        case ParcelAccessPolicy::Private: return "Private";
+        case ParcelAccessPolicy::Visitors: return "Visitors";
+        case ParcelAccessPolicy::OpenBuild: return "Open Build";
+    }
+    return "Visitors";
+}
+
 // Identifies a planet (planet >= 0) or a star system's space (planet == -1).
 struct PlanetKey {
     GalaxyCell galaxy;
@@ -163,6 +192,7 @@ struct ParcelRecord {
     uint32_t flags = kParcelPublicVisit;
     uint64_t createdAt = 0;
     uint8_t style = 0;            // build::OutpostStyle (0=Orbital, 1=Frontier, 2=Monolith)
+    uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);  // ParcelAccessPolicy (0=Private, 1=Visitors, 2=OpenBuild)
 };
 
 // Coordinates are in local parcel metres (x east, y up, z north).

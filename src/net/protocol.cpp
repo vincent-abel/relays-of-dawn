@@ -102,6 +102,7 @@ public:
         u32(p.flags);
         u64(p.createdAt);
         u8(p.style);
+        u8(p.accessPolicy);
     }
     void structure(const StructureRecord& s) {
         u64(s.id);
@@ -261,6 +262,8 @@ public:
         p.createdAt = u64();
         p.style = u8();
         if (!build::isValidOutpostStyle(p.style)) ok_ = false;
+        p.accessPolicy = u8();
+        if (!isValidParcelAccessPolicy(p.accessPolicy)) ok_ = false;
         return p;
     }
     StructureRecord structure() {
@@ -697,6 +700,10 @@ std::vector<uint8_t> encodeDeltaBroadcast(const DeltaBroadcastMsg& m) {
             w.u64(m.styledParcelId);
             w.u8(m.parcelStyle);
             break;
+        case DeltaKind::ParcelPolicyUpdated:
+            w.u64(m.policyParcelId);
+            w.u8(m.parcelAccessPolicy);
+            break;
     }
     return w.take();
 }
@@ -706,7 +713,7 @@ bool decodeDeltaBroadcast(const uint8_t* data, size_t len, DeltaBroadcastMsg& ou
     out = DeltaBroadcastMsg{};
     out.planet = r.planetKey();
     const uint8_t rawKind = r.u8();
-    if (!r.ok() || rawKind < uint8_t(DeltaKind::DiscoveryAdded) || rawKind > uint8_t(DeltaKind::ParcelStyleUpdated)) return false;
+    if (!r.ok() || rawKind < uint8_t(DeltaKind::DiscoveryAdded) || rawKind > uint8_t(DeltaKind::ParcelPolicyUpdated)) return false;
     out.kind = DeltaKind(rawKind);
     switch (out.kind) {
         case DeltaKind::DiscoveryAdded: out.discovery = r.discovery(); break;
@@ -717,6 +724,11 @@ bool decodeDeltaBroadcast(const uint8_t* data, size_t len, DeltaBroadcastMsg& ou
             out.styledParcelId = r.u64();
             out.parcelStyle = r.u8();
             if (!build::isValidOutpostStyle(out.parcelStyle)) return false;
+            break;
+        case DeltaKind::ParcelPolicyUpdated:
+            out.policyParcelId = r.u64();
+            out.parcelAccessPolicy = r.u8();
+            if (!isValidParcelAccessPolicy(out.parcelAccessPolicy)) return false;
             break;
     }
     return r.done();
@@ -1119,6 +1131,69 @@ bool decodeVisitorTip(const uint8_t* data, size_t len, VisitorTipMsg& out) {
     out.visitorName = r.str(kMaxPlayerNameLen);
     out.tipCredits = r.i64();
     if (!r.ok() || out.tipCredits < 0) return false;
+    return r.done();
+}
+
+std::vector<uint8_t> encodeSetParcelPolicy(const SetParcelPolicyMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.planetKey(m.planet);
+    w.u64(m.parcelId);
+    w.u8(m.accessPolicy);
+    return w.take();
+}
+
+bool decodeSetParcelPolicy(const uint8_t* data, size_t len, SetParcelPolicyMsg& out) {
+    ByteReader r(data, len);
+    out = SetParcelPolicyMsg{};
+    out.requestId = r.u32();
+    out.planet = r.planetKey();
+    out.parcelId = r.u64();
+    out.accessPolicy = r.u8();
+    if (!r.ok() || !isValidParcelAccessPolicy(out.accessPolicy)) return false;
+    return r.done();
+}
+
+std::vector<uint8_t> encodeCollectOutpostYield(const CollectOutpostYieldMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.planetKey(m.planet);
+    w.u64(m.parcelId);
+    return w.take();
+}
+
+bool decodeCollectOutpostYield(const uint8_t* data, size_t len, CollectOutpostYieldMsg& out) {
+    ByteReader r(data, len);
+    out = CollectOutpostYieldMsg{};
+    out.requestId = r.u32();
+    out.planet = r.planetKey();
+    out.parcelId = r.u64();
+    return r.done();
+}
+
+std::vector<uint8_t> encodeOutpostYieldResult(const OutpostYieldResultMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.bool8(m.ok);
+    w.u64(m.parcelId);
+    w.i64(m.creditsAwarded);
+    w.f64(m.materialsAwarded);
+    w.str(m.reason, kMaxStringBytes);
+    return w.take();
+}
+
+bool decodeOutpostYieldResult(const uint8_t* data, size_t len, OutpostYieldResultMsg& out) {
+    ByteReader r(data, len);
+    out = OutpostYieldResultMsg{};
+    out.requestId = r.u32();
+    out.ok = r.bool8();
+    out.parcelId = r.u64();
+    out.creditsAwarded = r.i64();
+    out.materialsAwarded = r.f64();
+    out.reason = r.str(kMaxStringBytes);
+    if (!r.ok() || out.creditsAwarded < 0 || !std::isfinite(out.materialsAwarded) || out.materialsAwarded < 0.0) {
+        return false;
+    }
     return r.done();
 }
 

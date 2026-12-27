@@ -59,10 +59,16 @@ public:
 
     ActionError claimParcel(const PlanetKey& planet, uint64_t ownerId, const std::string& ownerName, const std::string& title,
                             const dvec3& anchorDir, double anchorHeightKm, float radiusM, uint32_t flags, uint64_t nowMs,
-                            ParcelRecord& outRecord, std::string& outMsg, uint8_t style = 0);
+                            ParcelRecord& outRecord, std::string& outMsg, uint8_t style = 0, uint64_t yieldEpochSec = 0);
 
     ActionError setParcelStyle(const PlanetKey& planet, uint64_t requesterId, ParcelId parcelId, uint8_t style,
                                std::string& outMsg);
+
+    ActionError setParcelPolicy(const PlanetKey& planet, uint64_t requesterId, ParcelId parcelId, uint8_t accessPolicy,
+                                std::string& outMsg);
+
+    ActionError collectParcelYield(const PlanetKey& planet, uint64_t requesterId, ParcelId parcelId, uint64_t nowEpochSec,
+                                   net::OutpostYieldResultMsg& outResult);
 
     ActionError placeStructure(const PlanetKey& planet, uint64_t requesterId, const StructureRecord& req,
                                StructureRecord& outRecord, std::string& outMsg);
