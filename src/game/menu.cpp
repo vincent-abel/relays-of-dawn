@@ -11,6 +11,7 @@
 #include "core/format.h"
 #include "core/math.h"
 #include "game/training.h"
+#include "ui/i18n.h"
 
 namespace wx {
 
@@ -171,82 +172,85 @@ std::vector<MenuRow> Menu::rows(const MenuSituation& at) const {
     switch (page_) {
         case MenuPage::Main:
             if (!at.inWorld)
-                return {{"Play", "", Kind::Button, 0}, {"Find Earth (Lost)", "", Kind::Button, 0},
-                        {"Multiplayer", settings_.server, Kind::Button, 0},
-                        {"Load the saved position", "", Kind::Button, 0}, {"New galaxy from a seed", "", Kind::Button, 0},
-                        {"Tutorial", "", Kind::Button, 0}, {"Ship", shipDesignLabel(settings_.ship), Kind::Button, 0},
-                        {"Livery", liveryInfo(settings_.shipLivery).name, Kind::Button, 0}, {"Audio", "", Kind::Button, 0},
-                        {"Key bindings", "", Kind::Button, 0}, {"Quit", "", Kind::Button, 0}};
-            return {{"Resume", "", Kind::Button, 0}, {"Multiplayer", at.serverStatus, Kind::Button, 0},
-                    {"Bookmarks", at.bookmarks.empty() ? std::string() : std::to_string(at.bookmarks.size()), Kind::Button, 0},
-                    {"Tutorial", "", Kind::Button, 0}, {"Ship", shipDesignLabel(settings_.ship), Kind::Button, 0},
-                    {"Livery", liveryInfo(settings_.shipLivery).name, Kind::Button, 0},
-                    {"Audio", "", Kind::Button, 0}, {"Key bindings", "", Kind::Button, 0},
-                    {"Save the position", keyName(settings_.key[int(Action::Save)]), Kind::Button, 0},
-                    {"Load the position", keyName(settings_.key[int(Action::Load)]), Kind::Button, 0},
-                    {"New galaxy from a seed", "", Kind::Button, 0}, {"Quit", "", Kind::Button, 0}};
+                return {{tr("menu.play"), "", Kind::Button, 0}, {tr("menu.find_earth"), "", Kind::Button, 0},
+                        {tr("menu.multiplayer"), settings_.server, Kind::Button, 0},
+                        {tr("menu.load_saved"), "", Kind::Button, 0}, {tr("menu.new_galaxy"), "", Kind::Button, 0},
+                        {tr("menu.tutorial"), "", Kind::Button, 0}, {tr("menu.ship"), shipDesignLabel(settings_.ship), Kind::Button, 0},
+                        {tr("menu.livery"), liveryInfo(settings_.shipLivery).name, Kind::Button, 0},
+                        {tr("menu.language"), languageName(currentLanguage()), Kind::Button, 0},
+                        {tr("menu.audio"), "", Kind::Button, 0},
+                        {tr("menu.key_bindings"), "", Kind::Button, 0}, {tr("menu.quit"), "", Kind::Button, 0}};
+            return {{tr("menu.resume"), "", Kind::Button, 0}, {tr("menu.multiplayer"), at.serverStatus, Kind::Button, 0},
+                    {tr("menu.bookmarks"), at.bookmarks.empty() ? std::string() : std::to_string(at.bookmarks.size()), Kind::Button, 0},
+                    {tr("menu.tutorial"), "", Kind::Button, 0}, {tr("menu.ship"), shipDesignLabel(settings_.ship), Kind::Button, 0},
+                    {tr("menu.livery"), liveryInfo(settings_.shipLivery).name, Kind::Button, 0},
+                    {tr("menu.language"), languageName(currentLanguage()), Kind::Button, 0},
+                    {tr("menu.audio"), "", Kind::Button, 0}, {tr("menu.key_bindings"), "", Kind::Button, 0},
+                    {tr("menu.save_position"), keyName(settings_.key[int(Action::Save)]), Kind::Button, 0},
+                    {tr("menu.load_position"), keyName(settings_.key[int(Action::Load)]), Kind::Button, 0},
+                    {tr("menu.new_galaxy"), "", Kind::Button, 0}, {tr("menu.quit"), "", Kind::Button, 0}};
         case MenuPage::Multiplayer: {
             const bool blink = std::fmod(at.time, 1.0) < 0.5;
             auto field = [&](const std::string& text, int row) { return text + (item_ == row && blink ? "_" : " "); };
             std::vector<MenuRow> rows = {
-                {"Server (address:port)", field(serverText_, 0), Kind::Text, 0},
-                {"Your name", field(nameText_, 1), Kind::Text, 0},
-                {at.online ? "Reconnect" : "Connect", at.inWorld ? at.serverStatus : "", Kind::Button, 0},
-                {"Disconnect", "", Kind::Button, 0},
+                {tr("menu.server_addr"), field(serverText_, 0), Kind::Text, 0},
+                {tr("menu.your_name"), field(nameText_, 1), Kind::Text, 0},
+                {at.online ? tr("menu.reconnect") : tr("menu.connect"), at.inWorld ? at.serverStatus : "", Kind::Button, 0},
+                {tr("menu.disconnect"), "", Kind::Button, 0},
             };
             for (const net::LanServerEntry& s : at.lanServers) {
                 rows.push_back({"[LAN] " + s.serverName,
                                 fmt("%s:%u (%u/%u online)", s.host.c_str(), s.tcpPort, s.onlinePlayers, s.maxPlayers),
                                 Kind::Button, 0});
             }
-            rows.push_back({"Back", "", Kind::Button, 0});
+            rows.push_back({tr("menu.back"), "", Kind::Button, 0});
             return rows;
         }
         case MenuPage::Audio: {
             const int choice = radio();
-            std::string station = choice == kRadioOff ? "Off" : musicThemeName(choice);
-            if (choice == kRadioAuto) station = at.nowPlaying < 0 ? "Automatic" : std::string("Automatic: ") + musicThemeName(at.nowPlaying);
-            return {{"Master volume", percent(settings_.master), Kind::Slider, settings_.master},
-                    {"Music", percent(settings_.music), Kind::Slider, settings_.music},
-                    {"Effects", percent(settings_.effects), Kind::Slider, settings_.effects},
-                    {"Onboard radio", station, Kind::Button, 0},
-                    {"Back", "", Kind::Button, 0}};
+            std::string station = choice == kRadioOff ? tr("menu.radio_off") : musicThemeName(choice);
+            if (choice == kRadioAuto) station = at.nowPlaying < 0 ? tr("menu.radio_auto") : std::string(tr("menu.radio_auto")) + ": " + musicThemeName(at.nowPlaying);
+            return {{tr("menu.master_volume"), percent(settings_.master), Kind::Slider, settings_.master},
+                    {tr("menu.music"), percent(settings_.music), Kind::Slider, settings_.music},
+                    {tr("menu.effects"), percent(settings_.effects), Kind::Slider, settings_.effects},
+                    {tr("menu.onboard_radio"), station, Kind::Button, 0},
+                    {tr("menu.back"), "", Kind::Button, 0}};
         }
         case MenuPage::Keys: {
             std::vector<MenuRow> rows;
             for (int i = 0; i < kActionCount; ++i)
-                rows.push_back({actionInfo(Action(i)).label, rebind_ == i ? "press a key..." : keyName(settings_.key[i]), Kind::Key, 0});
-            rows.push_back({"Restore the default keys", "", Kind::Button, 0});
-            rows.push_back({"Back", "", Kind::Button, 0});
+                rows.push_back({actionInfo(Action(i)).label, rebind_ == i ? tr("menu.press_key") : keyName(settings_.key[i]), Kind::Key, 0});
+            rows.push_back({tr("menu.restore_keys"), "", Kind::Button, 0});
+            rows.push_back({tr("menu.back"), "", Kind::Button, 0});
             return rows;
         }
         case MenuPage::Bookmarks: {
             std::vector<MenuRow> rows;
             for (const MenuSituation::Bookmark& b : at.bookmarks) rows.push_back({b.name, b.where, Kind::Button, 0});
-            rows.push_back({"Bookmark this place", keyName(settings_.key[int(Action::Bookmark)]), Kind::Button, 0});
-            rows.push_back({"Back", "", Kind::Button, 0});
+            rows.push_back({tr("menu.bookmark_here"), keyName(settings_.key[int(Action::Bookmark)]), Kind::Button, 0});
+            rows.push_back({tr("menu.back"), "", Kind::Button, 0});
             return rows;
         }
         case MenuPage::Tutorial: {
             std::vector<MenuRow> rows;
             for (int i = 0; i < kLessonCount; ++i)
                 rows.push_back({fmt("%d. %s", i + 1, lessonTitle(Lesson(i))), at.lesson == i ? "start again" : lessonAbout(Lesson(i)), Kind::Button, 0});
-            if (at.lesson >= 0) rows.push_back({"Leave the tutorial", "back to your game", Kind::Button, 0});
-            rows.push_back({"The guide", "to read", Kind::Button, 0});
-            rows.push_back({"Back", "", Kind::Button, 0});
+            if (at.lesson >= 0) rows.push_back({tr("menu.leave_tutorial"), "back to your game", Kind::Button, 0});
+            rows.push_back({tr("menu.the_guide"), "to read", Kind::Button, 0});
+            rows.push_back({tr("menu.back"), "", Kind::Button, 0});
             return rows;
         }
         case MenuPage::Guide: {
             const int pages = int(guidePages(settings_).size());
-            return {{"Next page", fmt("%d / %d", guidePage_ + 1, pages), Kind::Button, 0},
-                    {"Previous page", "", Kind::Button, 0},
-                    {"Back", "", Kind::Button, 0}};
+            return {{tr("menu.next_page"), fmt("%d / %d", guidePage_ + 1, pages), Kind::Button, 0},
+                    {tr("menu.prev_page"), "", Kind::Button, 0},
+                    {tr("menu.back"), "", Kind::Button, 0}};
         }
         case MenuPage::NewGalaxy:
-            return {{"Seed", seedText_ + (std::fmod(at.time, 1.0) < 0.5 ? "_" : " "), Kind::Text, 0},
-                    {"Pick a seed at random", "", Kind::Button, 0},
-                    {"Start in this galaxy", "", Kind::Button, 0},
-                    {"Back", "", Kind::Button, 0}};
+            return {{tr("menu.seed"), seedText_ + (std::fmod(at.time, 1.0) < 0.5 ? "_" : " "), Kind::Text, 0},
+                    {tr("menu.random_seed"), "", Kind::Button, 0},
+                    {tr("menu.start_galaxy"), "", Kind::Button, 0},
+                    {tr("menu.back"), "", Kind::Button, 0}};
         default: return {};
     }
 }
@@ -274,36 +278,42 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
     const std::vector<MenuRow> rows = this->rows(at);
     if (row < 0 || row >= int(rows.size())) return result;
     result.click = true;
-    if (rows[size_t(row)].label == "Back") {
+    if (rows[size_t(row)].label == tr("menu.back")) {
         open(page_ == MenuPage::Guide ? MenuPage::Tutorial : MenuPage::Main, at);
         return result;
     }
     switch (page_) {
         case MenuPage::Main: {
             const std::string& label = rows[size_t(row)].label;
-            if (label == "Play") result.command = MenuCommand::Play;
-            else if (label == "Find Earth (Lost)") result.command = MenuCommand::PlayLostEarth;
-            else if (label == "Load the saved position") result.command = MenuCommand::PlaySaved;
-            else if (label == "Resume") result.command = MenuCommand::Close;
-            else if (label == "Multiplayer") open(MenuPage::Multiplayer, at);
-            else if (label == "Bookmarks") open(MenuPage::Bookmarks, at);
-            else if (label == "Tutorial") open(MenuPage::Tutorial, at);
-            else if (label == "Ship") {
+            if (label == tr("menu.play")) result.command = MenuCommand::Play;
+            else if (label == tr("menu.find_earth")) result.command = MenuCommand::PlayLostEarth;
+            else if (label == tr("menu.load_saved")) result.command = MenuCommand::PlaySaved;
+            else if (label == tr("menu.resume")) result.command = MenuCommand::Close;
+            else if (label == tr("menu.multiplayer")) open(MenuPage::Multiplayer, at);
+            else if (label == tr("menu.bookmarks")) open(MenuPage::Bookmarks, at);
+            else if (label == tr("menu.tutorial")) open(MenuPage::Tutorial, at);
+            else if (label == tr("menu.ship")) {
                 // The next design, kept at once and shown at once.
                 settings_.ship = ShipDesign((int(settings_.ship) + 1) % kShipDesignCount);
                 store(result);
                 result.command = MenuCommand::ShipChanged;
-            } else if (label == "Livery") {
+            } else if (label == tr("menu.livery")) {
                 // The next hull livery & cockpit HUD accent theme, kept and shown at once.
                 settings_.shipLivery = ShipLivery((int(settings_.shipLivery) + 1) % kShipLiveryCount);
                 store(result);
                 result.command = MenuCommand::LiveryChanged;
-            } else if (label == "Audio") open(MenuPage::Audio, at);
-            else if (label == "Key bindings") open(MenuPage::Keys, at);
-            else if (label == "Save the position") result.command = MenuCommand::SavePosition;
-            else if (label == "Load the position") result.command = MenuCommand::LoadPosition;
-            else if (label == "New galaxy from a seed") open(MenuPage::NewGalaxy, at);
-            else if (label == "Quit") result.command = MenuCommand::Quit;
+            } else if (label == tr("menu.language")) {
+                // Toggle EN <-> FR immediately and persist.
+                const Language next = currentLanguage() == Language::English ? Language::French : Language::English;
+                settings_.language = next;
+                setLanguage(next);
+                store(result);
+            } else if (label == tr("menu.audio")) open(MenuPage::Audio, at);
+            else if (label == tr("menu.key_bindings")) open(MenuPage::Keys, at);
+            else if (label == tr("menu.save_position")) result.command = MenuCommand::SavePosition;
+            else if (label == tr("menu.load_position")) result.command = MenuCommand::LoadPosition;
+            else if (label == tr("menu.new_galaxy")) open(MenuPage::NewGalaxy, at);
+            else if (label == tr("menu.quit")) result.command = MenuCommand::Quit;
             break;
         }
         case MenuPage::Audio:
@@ -338,7 +348,7 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
             if (row < kLessonCount) {
                 result.command = MenuCommand::StartLesson;
                 result.lesson = row;
-            } else if (rows[size_t(row)].label == "The guide") {
+            } else if (rows[size_t(row)].label == tr("menu.the_guide")) {
                 open(MenuPage::Guide, at);
             } else {
                 result.command = MenuCommand::LeaveTutorial;

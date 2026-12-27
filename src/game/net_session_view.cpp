@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/format.h"
+#include "ui/i18n.h"
 
 namespace wx {
 
@@ -79,15 +80,15 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
 
 const char* directoryTabName(DirectoryTabFilter tab) {
     switch (tab) {
-        case DirectoryTabFilter::All: return "All";
-        case DirectoryTabFilter::ActiveRelays: return "Active Relays";
-        case DirectoryTabFilter::Dormant: return "Dormant";
-        case DirectoryTabFilter::Outposts: return "Outposts";
-        case DirectoryTabFilter::Discoverers: return "Discoverers";
-        case DirectoryTabFilter::Online: return "Online";
-        case DirectoryTabFilter::Codex: return "Codex";
+        case DirectoryTabFilter::All: return tr("dir.tab.all");
+        case DirectoryTabFilter::ActiveRelays: return tr("dir.tab.active_relays");
+        case DirectoryTabFilter::Dormant: return tr("dir.tab.dormant");
+        case DirectoryTabFilter::Outposts: return tr("dir.tab.outposts");
+        case DirectoryTabFilter::Discoverers: return tr("dir.tab.discoverers");
+        case DirectoryTabFilter::Online: return tr("dir.tab.online");
+        case DirectoryTabFilter::Codex: return tr("dir.tab.codex");
     }
-    return "All";
+    return tr("dir.tab.all");
 }
 
 bool directoryTabHit(ui::Canvas& ui, float width, float height, double cursorX, double cursorY,
@@ -229,7 +230,7 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
     {
         const CommunityEventState& ev = view.communityEvent;
         float ey = L.eventY;
-        const std::string evTag = "GALACTIC EVENT";
+        const std::string evTag = tr("hud.galactic_event");
         const std::string evRight = fmt("%u / %u  (+%lld cr / +%d XP)",
                                         ev.progress, ev.target,
                                         static_cast<long long>(ev.rewardCredits), ev.rewardXp);
@@ -261,7 +262,7 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
         const int total = cx.totalEntries();
         const int pct = cx.completionPct();
         const float frac = total > 0 ? float(done) / float(total) : 0.0f;
-        ui.text(x + pad, ry, "EXPLORER'S CODEX", Type::Label, ui.tone(Tone::Accent));
+        ui.text(x + pad, ry, tr("dir.codex_header"), Type::Label, ui.tone(Tone::Accent));
         ui.text(x + w - pad, ry, fmt("%d / %d entries  -  %d%%", done, total, pct), Type::Label, ui.tone(Tone::Text), Align::Right);
         ry += lhLabel + ui.px(6);
         ui.progress({x + pad, ry, w - 2 * pad, ui.px(4)}, frac, Tone::Accent);
@@ -298,16 +299,16 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
         float rry = ry;
         drawCategory(rightX, rry, CodexEntryKind::StarClass);
 
-        ui.text(rightX, rry, "PERSONAL GALACTIC RECORDS", Type::Label, ui.tone(Tone::Accent));
+        ui.text(rightX, rry, tr("dir.personal_records"), Type::Label, ui.tone(Tone::Accent));
         rry += codexLineH + ui.px(2);
         auto drawRecord = [&](const char* label, const std::string& val) {
             ui.text(rightX + ui.px(4), rry, label, Type::Small, ui.tone(Tone::Dim));
             ui.text(rightX + colW, rry, val, Type::Small, ui.tone(Tone::Text), Align::Right);
             rry += codexLineH;
         };
-        drawRecord("Systems Visited", std::to_string(cx.systemsVisited));
-        drawRecord("Planets Landed", std::to_string(cx.planetsLanded));
-        drawRecord("Total Distance", fmt("%.1f ly", cx.totalLightYears));
+        drawRecord(tr("dir.systems_visited"), std::to_string(cx.systemsVisited));
+        drawRecord(tr("dir.planets_landed"), std::to_string(cx.planetsLanded));
+        drawRecord(tr("dir.total_distance"), fmt("%.1f ly", cx.totalLightYears));
         drawRecord("Farthest Jump", fmt("%.1f ly", cx.farthestJumpLy));
         drawRecord("Largest Trade Profit", fmt("%lld cr", static_cast<long long>(cx.largestTradeProfit)));
 

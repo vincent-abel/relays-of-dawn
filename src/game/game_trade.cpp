@@ -1,5 +1,6 @@
 // In-game commodities trade market UI, player outpost depot detection, and buy/sell loop.
 #include "game/game.h"
+#include "ui/i18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -320,7 +321,7 @@ void Game::drawTradeUi() {
     const float h = ui.px(online ? 560 : 520);
     const ui::Rect inside = ui.window(
         {std::round(cx - w / 2), std::round(std::max(ui.px(50), (H - h) / 2)), w, h},
-        online ? "Galactic Commodities Market   [ONLINE SHARED MARKET]" : "Galactic Commodities Market",
+        online ? tr("market.header.trade_online") : tr("market.header.trade"),
         "Tab: Crafting -> Contracts   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     MarketState* market = currentMarket();

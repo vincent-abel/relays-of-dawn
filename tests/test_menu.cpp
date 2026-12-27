@@ -52,7 +52,7 @@ void testTitle() {
     CHECK(!menu.isOpen());
     menu.open(MenuPage::Main, title);
     CHECK(menu.isOpen() && menu.page() == MenuPage::Main && menu.item() == 0);
-    CHECK(menu.rows(title).size() == 11 && menu.rows(title)[0].label == "Play" && menu.rows(title)[1].label == "Find Earth (Lost)");
+    CHECK(menu.rows(title).size() == 12 && menu.rows(title)[0].label == "Play" && menu.rows(title)[1].label == "Find Earth (Lost)");
     // Esc does not leave the title menu by itself: it asks the game, which keeps it open.
     CHECK(menu.key(kEscape, title).command == MenuCommand::Close);
     MenuResult r = menu.key(kEnter, title);

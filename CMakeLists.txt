@@ -100,6 +100,7 @@ add_library(wx_core STATIC
   src/game/black_hole_fall.cpp
   src/game/menu.cpp
   src/game/hyperdrive.cpp
+  src/ui/i18n.cpp
   src/core/paths.cpp
   src/core/thread_priority.cpp
   src/core/disk_cache.cpp
@@ -482,6 +483,9 @@ add_test(NAME wormholes COMMAND test_wormholes)
 add_executable(test_lan_discovery tests/test_lan_discovery.cpp)
 target_link_libraries(test_lan_discovery PRIVATE wx_net)
 add_test(NAME lan_discovery COMMAND test_lan_discovery)
+add_executable(test_i18n tests/test_i18n.cpp)
+target_link_libraries(test_i18n PRIVATE wx_core)
+add_test(NAME i18n COMMAND test_i18n)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)
