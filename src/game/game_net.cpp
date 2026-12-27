@@ -569,7 +569,7 @@ bool Game::directoryHudClick(double x, double y) {
                 b.planet = peer.planet.planet;
                 b.name = formatRankedName(peer.name, peer.explorerRank);
                 targetPlace(b);
-                notify("Course set to " + b.name + " (" + peer.location + ")");
+                if (!hasActiveRoute()) notify("Course set to " + b.name + " (" + peer.location + ")");
                 if (synth_) synth_->trigger(Sound::Click);
             } else if (!peer.isSelf) {
                 notify(peer.name + " is in deep interstellar space");

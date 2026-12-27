@@ -622,6 +622,7 @@ void Game::drawHud() {
     const JumpPlan plan = hyperdrive_.phase() == Drive::Normal ? planJump() : JumpPlan{};
 
     // Bottom: the hyperdrive and the target, in a panel flanked by the ship's lamps.
+    float drivePanelTop = H - ui.px(16);
     if (!cockpit) {
         std::string state, detail, hint;
         double progress = -1;
@@ -666,6 +667,7 @@ void Game::drawHud() {
         const float w = std::round(std::max({ui.px(600), need1, need2})), rowH = lh + ui.px(8);
         const float h = ui.px(10) + rowH + ui.px(6) + rowH + ui.px(8);
         const ui::Rect box{std::round(cx - w / 2), H - h - ui.px(16), w, h};
+        drivePanelTop = box.y;
         ui.panel(box, 0.70f);
         const float valueX = box.x + textX + labelW + ui.px(18);
         // The drive: its state, and what the jump key does or where it goes.
@@ -709,6 +711,33 @@ void Game::drawHud() {
         ui.pill(leftX, box.y + 2 * pgap + ph, pillW, rest_.afloat ? "AFLOAT" : "LANDED", Tone::Accent, flight.landed);
         ui.pill(rightX, box.y + pgap, pillW, "DRIVE", hole_.falling() ? Tone::Danger : Tone::Warn, flight.driveBusy);
         ui.pill(rightX, box.y + 2 * pgap + ph, pillW, "WARN", Tone::Danger, flight.warning);
+    }
+
+    // Compact multi-hop navigation route strip above the drive panel.
+    if (hasActiveRoute()) {
+        const RouteHop& hop = activeRoute_.hops.front();
+        const int hopNum = activeRoute_.completedHops + 1;
+        const int totalHops = activeRoute_.completedHops + int(activeRoute_.hops.size());
+        const bool refuel = rulesHold() && (activeRoute_.needsRefuel || activeRoute_.totalFuel > hold().fuel + 1e-9);
+        const std::string tag = "NAV ROUTE";
+        const std::string line = fmt("ROUTE: Hop %d/%d -> %s (%.0f Ly) | Total %.0f Ly%s",
+                                     hopNum, totalHops, hop.star.name.c_str(), hop.legLy,
+                                     activeRoute_.totalLy, refuel ? " [Refuel needed]" : "");
+        const std::string clearHint = "Backspace: clear";
+        const float pad = ui.px(14), gap = ui.px(12);
+        const float lhTag = ui.lineHeight(Type::Label);
+        const float tagW = ui.textWidth(tag, Type::Label);
+        const float lineW = ui.textWidth(line, Type::Small);
+        const float hintW = ui.textWidth(clearHint, Type::Small);
+        const float rw = std::round(pad + tagW + gap + lineW + gap + hintW + pad);
+        const float rh = std::round(std::max(lhTag, lhSmall) + ui.px(14));
+        const ui::Rect rbox{std::round(cx - rw * 0.5f), std::round(drivePanelTop - rh - ui.px(8)), rw, rh};
+        ui.panel(rbox, 0.68f);
+        const float ty = rbox.y + std::round((rh - lhSmall) * 0.5f);
+        const float ly = rbox.y + std::round((rh - lhTag) * 0.5f);
+        ui.text(rbox.x + pad, ly, tag, Type::Label, ui.tone(refuel ? Tone::Warn : Tone::Accent));
+        ui.text(rbox.x + pad + tagW + gap, ty, line, Type::Small, ui.tone(refuel ? Tone::Warn : Tone::Text, 0.95f));
+        ui.text(rbox.x + rbox.w - pad, ty, clearHint, Type::Small, ui.tone(Tone::Dim), Align::Right);
     }
 
     // Top left: the game and the view.

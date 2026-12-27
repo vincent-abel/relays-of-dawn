@@ -55,6 +55,7 @@ BookmarkSituation Game::bookmarkSituation() const {
 // ---- What the bookmarks ask of the game --------------------------------------------------------
 
 void Game::BookmarkLink::targetGalaxy(const GalaxyDesc& galaxy, const std::string& name) {
+    game_.clearActiveRoute(false);
     Target t;
     t.kind = Target::Kind::Galaxy;
     t.galaxy = galaxy;
@@ -63,14 +64,11 @@ void Game::BookmarkLink::targetGalaxy(const GalaxyDesc& galaxy, const std::strin
 }
 
 void Game::BookmarkLink::targetStar(const StarId& id, const Star& star, const dvec3& posLy, double distanceLy, const std::string& name) {
-    Target t;
-    t.kind = Target::Kind::Star;
-    t.star = {id, star, posLy, distanceLy, 0.0};
-    t.name = name;
-    game_.target_ = t;
+    game_.suppressNextBookmarkNotify_ = game_.targetStarWithRoute(id, star, posLy, distanceLy, name);
 }
 
 void Game::BookmarkLink::targetPlanet(int planetIndex, const std::string& name) {
+    game_.clearActiveRoute(false);
     Target t;
     t.kind = Target::Kind::Planet;
     t.planetIndex = planetIndex;
@@ -90,7 +88,13 @@ void Game::BookmarkLink::listOpened() {
 
 std::string Game::BookmarkLink::keyName(Action action) const { return wx::keyName(game_.settings_.key[int(action)]); }
 
-void Game::BookmarkLink::notify(const std::string& text) { game_.notify(text); }
+void Game::BookmarkLink::notify(const std::string& text) {
+    if (game_.suppressNextBookmarkNotify_) {
+        game_.suppressNextBookmarkNotify_ = false;
+        return;
+    }
+    game_.notify(text);
+}
 
 void Game::BookmarkLink::sound(Sound sound) { game_.synth_->trigger(sound); }
 

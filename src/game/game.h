@@ -38,6 +38,7 @@
 #include "galaxy/galaxy.h"
 #include "galaxy/path_stars.h"
 #include "galaxy/real_stars.h"
+#include "galaxy/route_planner.h"
 #include "galaxy/spin.h"
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
@@ -140,6 +141,8 @@ inline constexpr double kEyeM = 1.7, kWalkMS = 5.0, kRunMS = 11.0;
 inline constexpr double kBoardRangeM = 14.0, kConsoleRangeM = 4.5;
 // How long "You have arrived" stays at the bottom once out of the gate.
 inline constexpr double kArrivedNoticeSeconds = 4.0;
+// Base single-jump range for multi-hop route planning (scaled by hyperdriveRangeMultiplier).
+inline constexpr double kBaseSingleJumpLy = 100.0;
 
 
 inline std::string formatDistanceKm(double km) {
@@ -369,6 +372,14 @@ private:
     Hyperdrive hyperdrive_{driveLink_};
     DriveSituation driveSituation(bool steering) const;     // the ship, for the hyperdrive
     JumpAim jumpAim(const Target& t) const;                  // where a jump to the target goes
+    JumpRoute activeRoute_;
+    bool suppressNextBookmarkNotify_ = false;
+    double shipMaxJumpLy() const;
+    double shipFuelPerLy() const;
+    bool targetStarWithRoute(const StarId& id, const Star& star, const dvec3& posLy, double distanceLy, const std::string& name);
+    void advanceActiveRoute();
+    void clearActiveRoute(bool showToast = false);
+    bool hasActiveRoute() const { return activeRoute_.reachable && !activeRoute_.hops.empty(); }
     // The bookmarks (game/bookmarks.h) and what they ask of the game (game_bookmarks.cpp).
     class BookmarkLink final : public BookmarkHost {
     public:

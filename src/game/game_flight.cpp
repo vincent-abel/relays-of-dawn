@@ -458,21 +458,22 @@ void Game::updateHover() {
     if (clickPending_) {
         Target t;
         if (hoverPlanet_ >= 0) {
+            clearActiveRoute(false);
             t.kind = Target::Kind::Planet;
             t.planetIndex = hoverPlanet_;
             t.name = planetDisplayName(system_.planets[size_t(hoverPlanet_)]);
             target_ = t;
         } else if (hoverStar_) {
-            t.kind = Target::Kind::Star;
-            t.star = *hoverStar_;
-            t.name = galaxy_->starName(hoverStar_->id);
-            target_ = t;
+            targetStarWithRoute(hoverStar_->id, hoverStar_->star, hoverStar_->pos,
+                                length(hoverStar_->pos - gal_), galaxy_->starName(hoverStar_->id));
         } else if (hoverNebula_) {
+            clearActiveRoute(false);
             t.kind = Target::Kind::Nebula;
             t.nebula = hoverNebula_->index;
             t.name = stars_->nebulae()[hoverNebula_->index].name;
             target_ = t;
         } else if (hoverGalaxy_) {
+            clearActiveRoute(false);
             t.kind = Target::Kind::Galaxy;
             t.galaxy = hoverGalaxy_->desc;
             t.name = hoverGalaxy_->desc.name + " galaxy";

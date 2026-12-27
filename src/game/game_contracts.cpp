@@ -162,16 +162,12 @@ void Game::targetActiveContract() {
     const StarId sid = activeContract()->to.star;
     const std::vector<Star> stars = galaxy_->generateCell(sid.cell);
     if (sid.index >= stars.size()) return;
-    Target t;
-    t.kind = Target::Kind::Star;
-    t.star.id = sid;
-    t.star.star = stars[sid.index];
-    t.star.pos = Galaxy::starPosition(sid.cell, t.star.star);
-    t.star.distance = length(t.star.pos - gal_);
-    t.name = galaxy_->starName(sid);
-    target_ = t;
+    const Star& star = stars[sid.index];
+    const dvec3 pos = Galaxy::starPosition(sid.cell, star);
+    const std::string name = galaxy_->starName(sid);
+    const bool routed = targetStarWithRoute(sid, star, pos, length(pos - gal_), name);
     synth_->trigger(Sound::Click);
-    notify("Targeted contract destination: " + t.name);
+    if (!routed) notify("Targeted contract destination: " + name);
 }
 
 bool Game::contractUiKey(int key) {

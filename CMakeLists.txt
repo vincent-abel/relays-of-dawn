@@ -40,6 +40,7 @@ add_library(wx_core STATIC
   src/galaxy/real_stars.cpp
   src/galaxy/rings.cpp
   src/galaxy/path_stars.cpp
+  src/galaxy/route_planner.cpp
   src/planet/terrain.cpp
   src/planet/drawn_ground.cpp
   src/planet/rivers.cpp
@@ -365,6 +366,9 @@ add_test(NAME real_stars COMMAND test_real_stars)
 add_executable(test_path_stars tests/test_path_stars.cpp)
 target_link_libraries(test_path_stars PRIVATE wx_core)
 add_test(NAME path_stars COMMAND test_path_stars)
+add_executable(test_route_planner tests/test_route_planner.cpp)
+target_link_libraries(test_route_planner PRIVATE wx_core)
+add_test(NAME route_planner COMMAND test_route_planner)
 
 add_executable(test_spin tests/test_spin.cpp)
 target_link_libraries(test_spin PRIVATE wx_core)

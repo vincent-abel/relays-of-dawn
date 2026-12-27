@@ -213,6 +213,7 @@ void Game::targetBody(int number) {
         t.planetIndex = number - 1;
         t.name = planetDisplayName(system_.planets[size_t(number - 1)]);
     }
+    clearActiveRoute(false);
     target_ = t;
     synth_->trigger(Sound::Target);
     notify("Target: " + t.name + "  -  " + keyName(settings_.key[int(Action::Jump)]) + " to jump");
@@ -227,14 +228,10 @@ void Game::targetGalacticCentre() {
         notify("This galaxy has no black hole at its centre");
         return;
     }
-    Target t;
-    t.kind = Target::Kind::Star;
     const dvec3 pos = Galaxy::starPosition(id.cell, hole);
-    t.star = {id, hole, pos, length(pos - gal_), 0.0};
-    t.name = galaxy_->starName(id);
-    target_ = t;
+    const bool routed = targetStarWithRoute(id, hole, pos, length(pos - gal_), galaxy_->starName(id));
     synth_->trigger(Sound::Target);
-    notify("Target: the black hole at the centre of the galaxy  -  " + keyName(settings_.key[int(Action::Jump)]) + " to jump");
+    if (!routed) notify("Target: the black hole at the centre of the galaxy  -  " + keyName(settings_.key[int(Action::Jump)]) + " to jump");
 }
 
 // What the star of the current system sends to the ship, 1 being the Sun seen from the Earth; 0
