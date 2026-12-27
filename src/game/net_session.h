@@ -64,6 +64,9 @@ public:
                                      bool accepted, int64_t unitPrice, const std::string& why) = 0;
     // Co-op waypoint beacon broadcast from a peer (or echoed by the server).
     virtual void coopBeacon(const net::CoopBeaconMsg& beacon) = 0;
+    // Multiplayer co-op relay reignition bonus & visitor outpost LandingPad tip.
+    virtual void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) = 0;
+    virtual void visitorTip(const net::VisitorTipMsg& tip) = 0;
 
 protected:
     ~NetHost() = default;
@@ -126,6 +129,8 @@ public:
     bool marketTrade(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy);
     // Broadcast a co-op waypoint beacon to connected peers.
     bool sendCoopBeacon(const net::CoopBeaconMsg& beacon);
+    // Notify the server when refueling at another player's outpost LandingPad.
+    void sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
 
     // The names of the worlds, the first given to each staying. nameOf(): what the server has said of
     // it so far (the worlds flown near, locked by a probe or in the directory); null when it has none.

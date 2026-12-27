@@ -75,6 +75,8 @@ struct FakeGame final : NetHost {
         tradeAnswers.push_back({p, c, qty, isBuy, accepted, unitPrice, why});
     }
     void coopBeacon(const net::CoopBeaconMsg& b) override { coopBeacons.push_back(b); }
+    void relayCoopBonus(const net::RelayCoopBonusMsg&) override {}
+    void visitorTip(const net::VisitorTipMsg&) override {}
 
     bool noticed(const std::string& start) const {
         for (const std::string& n : notices)

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <utility>
 
+#include "build/outpost_ops.h"
 #include "build/prefabs.h"
 #include "galaxy/galaxy.h"
 #include "galaxy/real_stars.h"
@@ -1367,6 +1368,78 @@ ActionError WorldStore::executeMarketTrade(const PlanetKey& planet, uint8_t comm
     outUpdate.updatedAt = nowSec;
     outUpdate.traderName = traderName.substr(0, kMaxPlayerNameLen);
     outMsg = isBuy ? "Purchase completed" : "Sale completed";
+    return ActionError::Ok;
+}
+
+std::string WorldStore::systemNameOf(const PlanetKey& planet) {
+    StarSystem sys;
+    if (systemOf(planet, sys) && !sys.name.empty()) return sys.name;
+    return "Unknown System";
+}
+
+ActionError WorldStore::validateVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId expectedOwnerId,
+                                              std::string& outMsg) {
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (parcelId == 0 || expectedOwnerId == 0) {
+        outMsg = "invalid parcel or owner";
+        return ActionError::InvalidArgument;
+    }
+
+    std::string sqlErr;
+    {
+        Stmt q;
+        if (!q.prepare(db_,
+                       "SELECT owner_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
+                       "FROM parcels WHERE id=?;",
+                       sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(parcelId));
+        const int rc = sqlite3_step(q.get());
+        if (rc == SQLITE_DONE) {
+            outMsg = "parcel not found";
+            return ActionError::NotFound;
+        }
+        if (rc != SQLITE_ROW) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        const PlayerId actualOwner = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        const PlanetKey actualPlanet = colPlanet(q.get(), 1);
+        if (actualPlanet != planet) {
+            outMsg = "parcel belongs to another planet";
+            return ActionError::NotFound;
+        }
+        if (actualOwner != expectedOwnerId) {
+            outMsg = "parcel owner mismatch";
+            return ActionError::InvalidArgument;
+        }
+    }
+
+    {
+        Stmt q;
+        if (!q.prepare(db_, "SELECT COUNT(*) FROM structures WHERE parcel_id=? AND prefab_id=?;", sqlErr)) {
+            outMsg = sqlErr;
+            return ActionError::InternalError;
+        }
+        sqlite3_bind_int64(q.get(), 1, toSigned64(parcelId));
+        sqlite3_bind_int(q.get(), 2, int(build::kPrefabLandingPad));
+        const int rc = sqlite3_step(q.get());
+        if (rc != SQLITE_ROW) {
+            outMsg = sqlite3_errmsg(db_);
+            return ActionError::InternalError;
+        }
+        if (sqlite3_column_int(q.get(), 0) <= 0) {
+            outMsg = "outpost has no landing pad";
+            return ActionError::InvalidArgument;
+        }
+    }
+
+    outMsg = "ok";
     return ActionError::Ok;
 }
 

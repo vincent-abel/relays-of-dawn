@@ -21,7 +21,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 6: and how far each of its legs stretches, so that its feet stand on a slope there too.
 // Version 7: each parcel carries its architectural outpost style, which its owner can change live.
 // Version 8: shared planet/outpost commodity markets, with live trade updates across peers.
-// Version 9: Explorer Rank sync, Co-op Waypoint Beacons, and Online Players Roster.
+// Version 9: Explorer Rank sync, Co-op Waypoint Beacons, Online Players Roster,
+// co-op relay reignition bonuses, and visitor-open outpost landing pads.
 constexpr uint16_t kProtoVersion = 9;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
@@ -61,6 +62,9 @@ enum class MsgType : uint16_t {
     CoopBeacon = 80,           // bidirectional: client -> server -> all clients co-op waypoint beacon
     OnlineRosterRequest = 81,  // client -> server: fetch list of currently connected pilots
     OnlineRosterResponse = 82, // server -> client: list of currently connected pilots
+    RelayCoopBonus = 85,       // server -> system peers: co-op bonus when a Dawn Relay is reignited with 2+ players
+    VisitorRefuel = 86,        // client -> server: player refueled at another player's outpost LandingPad
+    VisitorTip = 87,           // server -> outpost owner: tip earned when a visitor refuels at their LandingPad
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -294,6 +298,28 @@ struct OnlineRosterResponseMsg {
     std::vector<OnlinePlayerEntry> players;
 };
 
+struct RelayCoopBonusMsg {
+    PlanetKey planet;
+    PlayerId activatorId = 0;
+    std::string activatorName;
+    uint8_t participants = 0;
+    int64_t bonusCredits = 0;
+    int32_t bonusXp = 0;
+};
+
+struct VisitorRefuelMsg {
+    PlanetKey planet;
+    uint64_t parcelId = 0;
+    PlayerId ownerId = 0;
+};
+
+struct VisitorTipMsg {
+    PlanetKey planet;
+    uint64_t parcelId = 0;
+    std::string visitorName;
+    int64_t tipCredits = 0;
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -393,5 +419,14 @@ bool decodeOnlineRosterRequest(const uint8_t* data, size_t len, OnlineRosterRequ
 
 std::vector<uint8_t> encodeOnlineRosterResponse(const OnlineRosterResponseMsg& m);
 bool decodeOnlineRosterResponse(const uint8_t* data, size_t len, OnlineRosterResponseMsg& out);
+
+std::vector<uint8_t> encodeRelayCoopBonus(const RelayCoopBonusMsg& m);
+bool decodeRelayCoopBonus(const uint8_t* data, size_t len, RelayCoopBonusMsg& out);
+
+std::vector<uint8_t> encodeVisitorRefuel(const VisitorRefuelMsg& m);
+bool decodeVisitorRefuel(const uint8_t* data, size_t len, VisitorRefuelMsg& out);
+
+std::vector<uint8_t> encodeVisitorTip(const VisitorTipMsg& m);
+bool decodeVisitorTip(const uint8_t* data, size_t len, VisitorTipMsg& out);
 
 }  // namespace wx::net

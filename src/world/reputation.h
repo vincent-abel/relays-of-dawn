@@ -2,6 +2,7 @@
 // Pure gameplay logic with no graphics or I/O dependencies.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace wx {
@@ -23,6 +24,11 @@ constexpr int kRelayReigniteBaseXp = 180;
 constexpr int kRelayReigniteFirstBonusXp = 120;
 constexpr int64_t kRelayReigniteBaseCredits = 450;
 constexpr int64_t kRelayReigniteFirstBonusCredits = 300;
+
+// Multiplayer co-op relay reignition bonus (per participant when 2+ players are in the system).
+constexpr uint8_t kRelayCoopMinParticipants = 2;
+constexpr int64_t kRelayCoopBonusCredits = 250;
+constexpr int32_t kRelayCoopBonusXp = 100;
 
 constexpr int kDiscoveryBaseXp = 75;
 constexpr int kDiscoveryPinpointBonusXp = 35;
@@ -81,5 +87,17 @@ ReputationAward awardDiscovery(ExplorerStats& stats, bool pinpointBonus = false)
 ReputationAward awardContractComplete(ExplorerStats& stats);
 ReputationAward awardOutpostFounded(ExplorerStats& stats);
 ReputationAward awardTradeSale(ExplorerStats& stats, int64_t profitCredits);
+ReputationAward awardRelayCoopBonus(ExplorerStats& stats, int32_t bonusXp, int64_t bonusCredits);
+
+struct RelayCoopReward {
+    bool eligible = false;
+    uint8_t participants = 0;
+    int64_t bonusCredits = 0;
+    int32_t bonusXp = 0;
+};
+
+// Computes the per-participant co-op relay reignition bonus when `participantCount` players
+// are present in the star system.
+RelayCoopReward computeRelayCoopBonus(size_t participantCount);
 
 }  // namespace wx

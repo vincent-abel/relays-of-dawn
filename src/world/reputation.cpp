@@ -130,4 +130,19 @@ ReputationAward awardTradeSale(ExplorerStats& stats, int64_t profitCredits) {
     return applyXp(stats, kTradeSaleLossXp, 0);
 }
 
+ReputationAward awardRelayCoopBonus(ExplorerStats& stats, int32_t bonusXp, int64_t bonusCredits) {
+    return applyXp(stats, int(std::max<int32_t>(0, bonusXp)), std::max<int64_t>(0, bonusCredits));
+}
+
+RelayCoopReward computeRelayCoopBonus(size_t participantCount) {
+    RelayCoopReward r;
+    r.participants = uint8_t(std::min<size_t>(participantCount, 255));
+    if (r.participants >= kRelayCoopMinParticipants) {
+        r.eligible = true;
+        r.bonusCredits = kRelayCoopBonusCredits;
+        r.bonusXp = kRelayCoopBonusXp;
+    }
+    return r;
+}
+
 }  // namespace wx

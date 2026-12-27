@@ -181,6 +181,7 @@ bool Game::collectOutpostYield() {
     const ActiveParcel* parcel = nullptr;
     const build::OutpostCapabilities caps = currentOutpostCapabilities(&parcel);
     if (!parcel || caps.habitatCount <= 0) return false;
+    if (build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online())) return false;
 
     const uint64_t now = unixNow();
     auto& epochs = progress_.here().outpostCollectEpoch;
@@ -235,19 +236,24 @@ float Game::drawOutpostOpsHud(float x, float y) {
     const float lhSmall = ui.lineHeight(Type::Small);
     const float width = ui.px(250);
 
-    const build::OutpostYieldSnapshot yield = parcel ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
-    const bool showYield = caps.habitatCount > 0;
+    const bool isVisitor = parcel && build::isVisitorOutpost(parcel->record, localOwnerId(), net_.online());
+    const build::OutpostYieldSnapshot yield = (!isVisitor && parcel) ? previewOutpostYield(*parcel, caps) : build::OutpostYieldSnapshot{};
+    const bool showYield = !isVisitor && caps.habitatCount > 0;
     const bool canCollect = rulesHold() && showYield && (yield.credits > 0 || yield.materials >= 0.05);
 
     std::string bonusLine;
-    if (caps.hasLandingPad) bonusLine += "Pad: Free Refuel";
-    if (caps.watchtowerCount > 0) {
-        if (!bonusLine.empty()) bonusLine += "  ";
-        bonusLine += fmt("Scan +%d%%", int(std::llround(caps.watchtowerScanBonus * 100.0)));
-    }
-    if (caps.beaconPylonCount > 0) {
-        if (!bonusLine.empty()) bonusLine += "  ";
-        bonusLine += fmt("Trade +%d%%", int(std::llround(caps.beaconTradeBonus * 100.0)));
+    if (isVisitor && caps.hasLandingPad) {
+        bonusLine = "VISITOR OUTPOST (Free Pad Refuel)";
+    } else {
+        if (caps.hasLandingPad) bonusLine += "Pad: Free Refuel";
+        if (caps.watchtowerCount > 0) {
+            if (!bonusLine.empty()) bonusLine += "  ";
+            bonusLine += fmt("Scan +%d%%", int(std::llround(caps.watchtowerScanBonus * 100.0)));
+        }
+        if (caps.beaconPylonCount > 0) {
+            if (!bonusLine.empty()) bonusLine += "  ";
+            bonusLine += fmt("Trade +%d%%", int(std::llround(caps.beaconTradeBonus * 100.0)));
+        }
     }
 
     float height = ui.px(9) + lhLabel + ui.px(6) + lhSmall;
@@ -260,8 +266,13 @@ float Game::drawOutpostOpsHud(float x, float y) {
     ui.panel(box, 0.55f);
 
     float at = box.y + ui.px(9);
-    const std::string title = (parcel && !parcel->record.title.empty()) ? parcel->record.title : "Outpost";
-    ui.text(box.x + pad, at, "OUTPOST OPS", Type::Label, ui.tone(Tone::Accent));
+    const char* heading = isVisitor ? "VISITOR OUTPOST" : "OUTPOST OPS";
+    const std::string title = isVisitor
+                                  ? (!parcel->record.ownerName.empty()
+                                         ? parcel->record.ownerName
+                                         : (!parcel->record.title.empty() ? parcel->record.title : std::string("Outpost")))
+                                  : ((parcel && !parcel->record.title.empty()) ? parcel->record.title : std::string("Outpost"));
+    ui.text(box.x + pad, at, heading, Type::Label, ui.tone(Tone::Accent));
     ui.text(box.x + box.w - pad, at, ui.fit(title, width * 0.48f, Type::Label), Type::Label, ui.tone(Tone::Dim), Align::Right);
     at += lhLabel + ui.px(6);
 

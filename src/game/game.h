@@ -287,6 +287,7 @@ private:
     double solarScoopRate_ = 0.0;          // live solar fuel scooping rate (fuel units/s)
     double solarScoopProximity_ = 0.0;     // 0..1 corona proximity for solar scoop HUD bar
     double lastPadRefuelTime_ = -1e9;      // last free LandingPad refuel timestamp
+    const ActiveParcel* refuelOutpostParcel() const;
     Refuel refuelSource() const;
     void updateFuel(double dt);
     float drawHold(float x, float y);      // the gauges of the hold; returns the bottom of the panel
@@ -1131,6 +1132,8 @@ private:
         void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
                                  bool accepted, int64_t unitPrice, const std::string& why) override;
         void coopBeacon(const net::CoopBeaconMsg& beacon) override;
+        void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) override;
+        void visitorTip(const net::VisitorTipMsg& tip) override;
 
     private:
         Game& game_;
@@ -1147,6 +1150,8 @@ private:
     void dropCoopBeacon();
     void onCoopBeacon(const net::CoopBeaconMsg& beacon);
     void updateCoopBeacons(double dt);
+    void onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus);
+    void onVisitorTip(const net::VisitorTipMsg& tip);
     DirectoryTabFilter directoryTab_ = DirectoryTabFilter::All;
     void setDirectoryTab(DirectoryTabFilter tab);
     void cycleDirectoryTab(bool allowClose);

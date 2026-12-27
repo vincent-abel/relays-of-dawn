@@ -211,6 +211,50 @@ void Game::NetLink::coopBeacon(const net::CoopBeaconMsg& beacon) {
     game_.onCoopBeacon(beacon);
 }
 
+void Game::NetLink::relayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
+    game_.onRelayCoopBonus(bonus);
+}
+
+void Game::NetLink::visitorTip(const net::VisitorTipMsg& tip) {
+    game_.onVisitorTip(tip);
+}
+
+void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
+    if (!rulesHold()) return;
+    if (bonus.bonusCredits <= 0 && bonus.bonusXp <= 0) return;
+
+    const ReputationAward award = awardRelayCoopBonus(reputation(), bonus.bonusXp, bonus.bonusCredits);
+    const std::string toast = fmt("CO-OP RELAY BONUS: +%lld cr / +%d XP (%u explorers)",
+                                  static_cast<long long>(bonus.bonusCredits), bonus.bonusXp,
+                                  static_cast<unsigned>(bonus.participants));
+    if (award.rankedUp) {
+        applyReputationAward(award, "Co-op Relay Reignition", false);
+        notify(toast);
+        return;
+    }
+    if (award.creditBounty > 0) {
+        progress_.here().credits += award.creditBounty;
+    }
+    keepProgress();
+    reputationBannerHeading_ = "CO-OP RELAY BONUS";
+    reputationBannerSub_ = fmt("+%lld cr / +%d XP (%u explorers)",
+                               static_cast<long long>(bonus.bonusCredits), bonus.bonusXp,
+                               static_cast<unsigned>(bonus.participants));
+    reputationBannerIsRankUp_ = false;
+    reputationBannerTime_ = time_;
+    if (synth_) synth_->trigger(Sound::GateOpen);
+    notify(toast);
+}
+
+void Game::onVisitorTip(const net::VisitorTipMsg& tip) {
+    if (!rulesHold() || tip.tipCredits <= 0) return;
+    progress_.here().credits += tip.tipCredits;
+    keepProgress();
+    if (synth_) synth_->trigger(Sound::Ping);
+    const std::string visitor = tip.visitorName.empty() ? std::string("A visitor") : tip.visitorName;
+    notify(fmt("%s refueled at your outpost (+%lld cr)", visitor.c_str(), static_cast<long long>(tip.tipCredits)));
+}
+
 std::vector<Game::OtherPlayer> Game::otherPlayers() const {
     std::vector<OtherPlayer> out;
     if (!net_.online() || !inSystem_) return out;

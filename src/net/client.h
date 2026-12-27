@@ -57,6 +57,8 @@ public:
     // Co-op waypoint beacon broadcast and online players roster query.
     bool sendCoopBeacon(const CoopBeaconMsg& beacon);
     bool requestOnlineRoster(uint32_t maxEntries = 64);
+    // Notify server that this player refueled at another player's outpost LandingPad.
+    bool sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
 
     std::vector<ChatMessage> drainChat();
     std::vector<PlanetSnapshotMsg> drainSnapshots();
@@ -70,6 +72,8 @@ public:
     std::vector<MarketUpdateMsg> drainMarketUpdates();
     std::vector<CoopBeaconMsg> drainCoopBeacons();
     std::vector<OnlineRosterResponseMsg> drainOnlineRoster();
+    std::vector<RelayCoopBonusMsg> drainRelayCoopBonuses();
+    std::vector<VisitorTipMsg> drainVisitorTips();
 
 private:
     bool sendHello();
@@ -103,6 +107,8 @@ private:
     std::vector<MarketUpdateMsg> marketUpdates_;
     std::vector<CoopBeaconMsg> coopBeacons_;
     std::vector<OnlineRosterResponseMsg> onlineRosters_;
+    std::vector<RelayCoopBonusMsg> relayCoopBonuses_;
+    std::vector<VisitorTipMsg> visitorTips_;
 };
 
 }  // namespace wx::net

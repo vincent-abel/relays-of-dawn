@@ -73,6 +73,20 @@ bool canLandingPadRefuel(const OutpostCapabilities& caps, double currentFuel, do
     return true;
 }
 
+bool isVisitorOutpost(const ParcelRecord& parcel, PlayerId localPlayerId, bool online) {
+    if (!online) return false;
+    if (parcel.ownerId == 0 || localPlayerId == 0) return false;
+    return parcel.ownerId != localPlayerId;
+}
+
+bool canVisitorLandingPadRefuel(const ParcelRecord& parcel, const OutpostCapabilities& caps,
+                                PlayerId localPlayerId, bool online,
+                                double currentFuel, double maxFuel,
+                                double nowSec, double lastRefuelSec, double cooldownSec) {
+    if (!isVisitorOutpost(parcel, localPlayerId, online)) return false;
+    return canLandingPadRefuel(caps, currentFuel, maxFuel, nowSec, lastRefuelSec, cooldownSec);
+}
+
 int64_t applyBeaconBuyDiscount(int64_t baseBuyPrice, double beaconTradeBonus) {
     if (baseBuyPrice <= 1) return std::max<int64_t>(1, baseBuyPrice);
     const double bonus = std::clamp(beaconTradeBonus, 0.0, kBeaconTradeBonusCap);

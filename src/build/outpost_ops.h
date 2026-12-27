@@ -31,6 +31,10 @@ inline constexpr double kWatchtowerScanBonusCap = 0.60;
 inline constexpr double kLandingPadRefuelThreshold = 0.99;
 inline constexpr double kLandingPadRefuelCooldownSec = 5.0;
 
+// Visitor-open outpost LandingPad tip & anti-abuse server cooldown.
+inline constexpr int64_t kVisitorRefuelTipCredits = 25;
+inline constexpr uint64_t kVisitorRefuelCooldownSec = 60;
+
 // BeaconPylon trade margin bonus (+4% sell / -4% buy per pylon, capped at +16%).
 inline constexpr double kBeaconTradeBonusPer = 0.04;
 inline constexpr double kBeaconTradeBonusCap = 0.16;
@@ -78,6 +82,16 @@ OutpostCapabilities combineOutpostCapabilities(const OutpostCapabilities& a, con
 bool canLandingPadRefuel(const OutpostCapabilities& caps, double currentFuel, double maxFuel,
                          double nowSec, double lastRefuelSec,
                          double cooldownSec = kLandingPadRefuelCooldownSec);
+
+// True when `parcel` belongs to another player in multiplayer.
+bool isVisitorOutpost(const ParcelRecord& parcel, PlayerId localPlayerId, bool online);
+
+// True when a ship is eligible for free visitor refuel at another player's outpost LandingPad.
+bool canVisitorLandingPadRefuel(const ParcelRecord& parcel, const OutpostCapabilities& caps,
+                                PlayerId localPlayerId, bool online,
+                                double currentFuel, double maxFuel,
+                                double nowSec, double lastRefuelSec,
+                                double cooldownSec = kLandingPadRefuelCooldownSec);
 
 // Applies BeaconPylon trade margin bonus (-bonus on buy, +bonus on sell), clamped to valid bounds.
 int64_t applyBeaconBuyDiscount(int64_t baseBuyPrice, double beaconTradeBonus);
