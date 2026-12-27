@@ -331,9 +331,10 @@ void Game::updateAudio(double dt) {
     a.charge = hyperdrive_.phase() == Drive::Charging ? float(hyperdrive_.progress()) : 0.0f;
     a.tunnel = hyperdrive_.phase() == Drive::Hyper ? 1.0f : 0.0f;
     if (inSystem_ && nearPlanet_ >= 0 && system_.planets[size_t(nearPlanet_)].atmosphere) {
-        // Air: louder with speed, fading out with height; a breeze on the ground.
+        // Air: louder with speed and active weather wind, fading out with height; a breeze on the ground.
         const double thickness = std::exp(-std::max(altitudeKm_, 0.0) / 25.0);
-        a.wind = float(saturate((0.08 + speedKmS_ / 1.5) * thickness));
+        const double weatherWind = double(currentWeather_.intensity) * 0.35 + double(currentWeather_.windSpeedMs) / 90.0;
+        a.wind = float(saturate((0.08 + speedKmS_ / 1.5 + weatherWind) * thickness));
     }
     if (inSystem_ && system_.star.cls == StarClass::BlackHole)
         a.danger = float(saturate((blackHole().dangerRs - length(sysKm_) / blackHoleRadiusKm()) / (blackHole().dangerRs - kCaptureRadius)));
