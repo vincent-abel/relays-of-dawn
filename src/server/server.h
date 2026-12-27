@@ -90,6 +90,7 @@ private:
     void sendCommunityEvent(Peer& peer, bool justCompleted = false);
     void broadcastCommunityEvent(bool justCompleted);
     void advanceCommunityEvent(CommunityGoalKind actionKind, uint32_t amount);
+    void sendWalletSync(Peer& peer, const WalletState& wallet);
 
     struct VisitorCooldownKey {
         PlayerId visitorId = 0;

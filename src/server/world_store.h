@@ -1,6 +1,7 @@
 // SQLite-backed persistence and server-side anti-grief validation for discoveries, parcels, structures, beacons,
 // and for the gates lit and the resources taken, whose rules are those of a WorldLedger (world/gate_state.h).
 #pragma once
+#include <array>
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -38,6 +39,17 @@ struct SquadInfo {
     PlayerId leaderId = 0;
     uint64_t createdAt = 0;
     std::vector<std::string> members;
+};
+
+constexpr int64_t kDefaultWalletCredits = 1000;
+constexpr double kDefaultWalletMaterials = 100.0;
+constexpr int32_t kMaxAuthoritativeTradeQty = 10000;
+
+struct WalletState {
+    PlayerId playerId = 0;
+    int64_t credits = kDefaultWalletCredits;
+    double materials = kDefaultWalletMaterials;
+    std::array<int32_t, 8> cargo{};
 };
 
 class WorldStore {
@@ -84,7 +96,7 @@ public:
                                StructureRecord& outRecord, std::string& outMsg);
 
     ActionError removeStructure(const PlanetKey& planet, uint64_t requesterId, StructureId structureId,
-                                ParcelId& outParcelId, std::string& outMsg);
+                                ParcelId& outParcelId, std::string& outMsg, uint16_t* outPrefabId = nullptr);
 
     std::vector<BeaconRecord> listBeacons(uint32_t maxEntries);
     // Lists a world found with the probes as a beacon of the directory, named after what it is. The
@@ -110,6 +122,8 @@ public:
     // Applies time-based mean reversion on read and persists bounded supply/demand shifts on trade.
     ActionError loadMarketSnapshot(const PlanetKey& planet, uint64_t nowSec, net::MarketSnapshotMsg& out,
                                    std::string& outMsg);
+    ActionError previewMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
+                                   uint64_t nowSec, int64_t& outUnitPrice, std::string& outMsg);
     ActionError executeMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
                                    const std::string& traderName, uint64_t nowSec, net::MarketUpdateMsg& outUpdate,
                                    int64_t& outUnitPrice, std::string& outMsg);
@@ -132,6 +146,16 @@ public:
     // Galactic Community Event singleton persistence.
     bool loadCommunityEvent(CommunityEventState& out, std::string& error);
     bool saveCommunityEvent(const CommunityEventState& ev, std::string& error);
+
+    // Server-authoritative player wallets & economy validation (Protocol v13).
+    WalletState getOrCreateWallet(PlayerId playerId);
+    bool adjustWallet(PlayerId playerId, int64_t deltaCredits, double deltaMaterials,
+                      WalletState* outWallet = nullptr);
+    bool executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& planet, uint8_t commodity, int32_t quantity,
+                                   bool isBuy, double pricePerUnit, WalletState* outWallet = nullptr,
+                                   std::string* outReason = nullptr);
+    bool spendStructureMaterials(PlayerId playerId, double cost, WalletState* outWallet = nullptr);
+    bool refundStructureMaterials(PlayerId playerId, double refund, WalletState* outWallet = nullptr);
 
 private:
     bool initSchema(std::string& error);

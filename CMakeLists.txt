@@ -536,6 +536,9 @@ if(WX_BUILD_SERVER)
   add_executable(test_community_events tests/test_community_events.cpp)
   target_link_libraries(test_community_events PRIVATE wx_server)
   add_test(NAME community_events COMMAND test_community_events)
+  add_executable(test_server_economy tests/test_server_economy.cpp)
+  target_link_libraries(test_server_economy PRIVATE wx_server)
+  add_test(NAME server_economy COMMAND test_server_economy)
 endif()
 
 # The game itself, run hidden and muted for a moment from the title menu and in a few scenes, quitting

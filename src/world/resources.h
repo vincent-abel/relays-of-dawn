@@ -45,6 +45,7 @@ double jumpFuel(double distanceLy, bool insideSystem);
 // Materials for a module (build/prefabs.h), and what removing it gives back.
 double moduleCost(uint16_t prefab);
 double moduleRefund(uint16_t prefab);
+inline double prefabMaterialCost(uint16_t prefab) { return moduleCost(prefab); }
 
 // What the ship carries.
 struct Hold {

@@ -1473,6 +1473,7 @@ void testLiveMultiplayerMarketSync() {
     CHECK(bSnaps.back().items[size_t(Commodity::Electronics)].stock == stockAfterAlice);
 
     // Bob sells 3 Electronics -> Alice receives live MarketUpdate
+    CHECK(server.store().executeAuthoritativeTrade(bob.localPlayerId(), hub, uint8_t(Commodity::Electronics), 3, true, 0.0));
     aUpd.clear();
     bRes.clear();
     const uint32_t sellReqId = bob.marketTrade(hub, uint8_t(Commodity::Electronics), 3, false);

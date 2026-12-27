@@ -71,6 +71,7 @@ void NetClient::disconnect() {
     outpostYieldResults_.clear();
     squadUpdates_.clear();
     communityEvents_.clear();
+    walletSyncs_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -272,6 +273,11 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeCommunityEventSync(p, n, m)) communityEvents_.push_back(std::move(m));
             break;
         }
+        case MsgType::WalletSync: {
+            WalletSyncMsg m;
+            if (decodeWalletSync(p, n, m)) walletSyncs_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -435,5 +441,6 @@ std::vector<VisitorTipMsg> NetClient::drainVisitorTips() { return takeQueue(visi
 std::vector<OutpostYieldResultMsg> NetClient::drainOutpostYieldResults() { return takeQueue(outpostYieldResults_); }
 std::vector<SquadUpdateMsg> NetClient::drainSquadUpdates() { return takeQueue(squadUpdates_); }
 std::vector<CommunityEventSyncMsg> NetClient::drainCommunityEvents() { return takeQueue(communityEvents_); }
+std::vector<WalletSyncMsg> NetClient::drainWalletSync() { return takeQueue(walletSyncs_); }
 
 }  // namespace wx::net

@@ -186,6 +186,7 @@ void NetSession::receive(const NetSituation& at) {
         }
     }
     for (const net::CommunityEventSyncMsg& ev : client_->drainCommunityEvents()) host_.communityEventSync(ev);
+    for (const net::WalletSyncMsg& w : client_->drainWalletSync()) host_.walletSync(w);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {

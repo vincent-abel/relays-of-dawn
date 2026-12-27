@@ -1168,6 +1168,7 @@ private:
         void visitorTip(const net::VisitorTipMsg& tip) override;
         void outpostYieldResult(const net::OutpostYieldResultMsg& result) override;
         void communityEventSync(const net::CommunityEventSyncMsg& ev) override;
+        void walletSync(const net::WalletSyncMsg& wallet) override;
 
     private:
         Game& game_;
@@ -1188,6 +1189,7 @@ private:
     void onVisitorTip(const net::VisitorTipMsg& tip);
     void onOutpostYieldResult(const net::OutpostYieldResultMsg& result);
     void onCommunityEventSync(const net::CommunityEventSyncMsg& ev);
+    void onWalletSync(const net::WalletSyncMsg& wallet);
     void contributeOfflineCommunityEvent(CommunityGoalKind actionKind, uint32_t amount);
     void awardCommunityEventCompletion(int64_t rewardCredits, int32_t rewardXp);
     CommunityEventState communityEvent_ = makeCommunityEvent(1);

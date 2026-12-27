@@ -71,6 +71,8 @@ public:
     virtual void outpostYieldResult(const net::OutpostYieldResultMsg& result) = 0;
     // Galactic Community Event state sync & completion broadcast.
     virtual void communityEventSync(const net::CommunityEventSyncMsg& ev) = 0;
+    // Server-authoritative player wallet sync (Protocol v13).
+    virtual void walletSync(const net::WalletSyncMsg& wallet) = 0;
 
 protected:
     ~NetHost() = default;

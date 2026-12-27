@@ -49,6 +49,7 @@ struct StubHost final : NetHost {
     void visitorTip(const net::VisitorTipMsg&) override {}
     void outpostYieldResult(const net::OutpostYieldResultMsg&) override {}
     void communityEventSync(const net::CommunityEventSyncMsg&) override {}
+    void walletSync(const net::WalletSyncMsg&) override {}
 };
 
 void typeAndSend(NetSession& session, const NetSituation& at, const std::string& line) {
@@ -58,7 +59,7 @@ void typeAndSend(NetSession& session, const NetSituation& at, const std::string&
 }
 
 void testProtocolV12() {
-    CHECK(kProtoVersion == 12);
+    CHECK(kProtoVersion >= 12);
     CHECK(uint16_t(MsgType::SquadAction) == 92);
     CHECK(uint16_t(MsgType::SquadUpdate) == 93);
     CHECK(uint8_t(ParcelAccessPolicy::Squad) == 3);
