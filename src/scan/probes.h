@@ -108,7 +108,7 @@ Signature resourceSignature(const Planet& planet, const PlanetKey& key, Signatur
 Signature wormholeSignature(const StarSystem& system, const GalaxyCell& galaxyCell);
 
 // The beacon signature of a player outpost on a planet inside a system.
-Signature outpostSignature(const Planet& planet, const PlanetKey& key);
+Signature outpostSignature(const Planet& planet, const PlanetKey& key, bool highVisibilityBeacon = false);
 
 // Deterministic rich ore / debris field anomaly signatures inside a system.
 std::vector<Signature> richAnomalySignatures(const StarSystem& system, const GalaxyCell& galaxyCell);
@@ -136,7 +136,7 @@ struct ScanResult {
 };
 
 // The lock one scan gives on a signature, 0..100, and how many probes reach it.
-int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits = nullptr, double signalBonus = 1.0);
+int scanLock(const ProbeFormation& f, ScanScale scale, const Signature& sig, int* hits = nullptr, double signalMult = 1.0);
 // Where a scan at this lock places a signature, and how sure it is: a point at most `uncertainty`
 // from the truth, the same for the same signature and lock.
 void scanEstimate(const Signature& sig, ScanScale scale, int lockPct, double formationRadius, dvec3& estimate, double& uncertainty);
@@ -167,7 +167,7 @@ public:
     // Runs one scan of the formation over the signatures and returns the results of those it reached
     // or reached before, best lock first.
     std::vector<ScanResult> scan(const ProbeFormation& f, ScanScale scale, const std::vector<Signature>& sigs,
-                                 double signalBonus = 1.0);
+                                 double signalMult = 1.0);
     int best(const PlanetKey& key, SignatureCategory category = SignatureCategory::World) const;    // 0 when never reached
     // The best lock of a signature and where that scan placed it; false when never reached.
     bool bestOf(const PlanetKey& key, int& lock, dvec3& estimate, double& uncertainty,

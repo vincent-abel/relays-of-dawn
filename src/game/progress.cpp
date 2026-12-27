@@ -223,6 +223,14 @@ bool Progress::save(std::string& error, uint64_t now) {
                         << ' ' << unsigned(s.material) << ' ' << s.colorRgba << ' ' << s.ownerId << "\n";
                 }
             }
+            std::vector<ParcelId> yieldIds;
+            yieldIds.reserve(u.outpostCollectEpoch.size());
+            for (const auto& [pid, epoch] : u.outpostCollectEpoch)
+                if (pid != 0 && epoch > 0) yieldIds.push_back(pid);
+            std::sort(yieldIds.begin(), yieldIds.end());
+            for (ParcelId pid : yieldIds) {
+                out << "outpost_yield " << pid << ' ' << u.outpostCollectEpoch.at(pid) << "\n";
+            }
         }
         out.flush();
         if (!out) {
@@ -382,6 +390,10 @@ void Progress::read() {
             if (!(f >> ci >> units >> basis) || ci < 0 || ci >= kCommodityCount || units <= 0 || basis < 0) continue;
             u->trade.cargo.units[size_t(ci)] = units;
             u->trade.cargo.costBasis[size_t(ci)] = basis;
+        } else if (word == "outpost_yield") {
+            ParcelId pid = 0;
+            uint64_t epoch = 0;
+            if ((f >> pid >> epoch) && pid != 0 && epoch > 0) u->outpostCollectEpoch[pid] = epoch;
         } else if (word == "trade_market") {
             MarketState m;
             int prof = 0;

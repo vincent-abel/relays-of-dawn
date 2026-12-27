@@ -47,6 +47,7 @@ ScanSituation Game::scanSituation() const {
     at.system = inSystem_ ? &system_ : nullptr;
     at.resources = inSystem_ ? &gathering_.left() : nullptr;
     at.outpostPlanets = systemOutpostPlanets();
+    at.beaconOutpostPlanets = systemBeaconOutpostPlanets();
     at.galLy = gal_;
     at.sysKm = sysKm_;
     at.hub = hubPlanetKey();
@@ -57,6 +58,7 @@ ScanSituation Game::scanSituation() const {
     at.frame = frameCount_;
     at.scanCooldownMult = scanCooldownMultiplier(upgrades());
     at.probeSignalMult = probeSignalBonus(explorerRank().index);
+    at.watchtowerScanMult = inSystem_ ? systemOutpostCapabilities().watchtowerScanMultiplier : 1.0;
     return at;
 }
 

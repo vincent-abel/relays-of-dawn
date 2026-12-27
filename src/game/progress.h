@@ -46,6 +46,7 @@ struct UniverseProgress {
     FindEarthQuest findEarth;                // "Find Earth" long-term quest state
     TradeState trade;                        // trade cargo hold & visited market states
     ExplorerStats reputation;                // explorer reputation, rank XP, and network counters
+    std::unordered_map<ParcelId, uint64_t> outpostCollectEpoch;  // last passive-yield collection epoch per parcel
 };
 
 class Progress {

@@ -23,6 +23,29 @@ std::vector<int> Game::systemOutpostPlanets() const {
     return out;
 }
 
+std::vector<int> Game::systemBeaconOutpostPlanets() const {
+    std::vector<int> out;
+    if (!inSystem_) return out;
+    const PlanetKey currentKey = nearPlanet_ >= 0 ? currentPlanetKey() : PlanetKey{};
+    for (const auto& [key, base] : progress_.here().bases) {
+        if (base.parcels.empty()) continue;
+        if (!(key.galaxy == frame_.cell) || !(key.star == system_.id)) continue;
+        if (key.planet < 0 || key.planet >= int(system_.planets.size())) continue;
+        const auto& structs = (nearPlanet_ >= 0 && key == currentKey) ? builder_.built() : base.structures;
+        if (build::computeOutpostCapabilities(structs).isNavBeacon &&
+            std::find(out.begin(), out.end(), key.planet) == out.end()) {
+            out.push_back(key.planet);
+        }
+    }
+    if (nearPlanet_ >= 0 && nearPlanet_ < int(system_.planets.size()) &&
+        build::computeOutpostCapabilities(builder_.built()).isNavBeacon &&
+        std::find(out.begin(), out.end(), nearPlanet_) == out.end()) {
+        out.push_back(nearPlanet_);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 void Game::ScanLink::discoveredPinpoint(const PlanetKey& place, int probeHits) {
     game_.net_.publishScan(place);
     game_.naming_.propose(place);

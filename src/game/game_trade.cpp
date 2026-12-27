@@ -175,6 +175,7 @@ void Game::tradeBuy(int qty) {
         notify("Land at a living settlement or player outpost to trade");
         return;
     }
+    const double beaconBonus = currentBeaconTradeBonus();
     const Commodity c = Commodity(std::clamp(tradeSelected_, 0, kCommodityCount - 1));
     if (net_.online()) {
         if (qty <= 0) {
@@ -191,7 +192,7 @@ void Game::tradeBuy(int qty) {
             notify(tradeStatusMessage(TradeStatus::InsufficientCargoSpace));
             return;
         }
-        const int64_t estCost = marketBuyPrice(*m, universe_.seed(), c) * int64_t(qty);
+        const int64_t estCost = marketBuyPrice(*m, universe_.seed(), c, beaconBonus) * int64_t(qty);
         if (progress_.here().credits < estCost) {
             notify(tradeStatusMessage(TradeStatus::InsufficientFunds));
             return;
@@ -200,7 +201,7 @@ void Game::tradeBuy(int qty) {
         return;
     }
     const TradeResult res = buyCommodity(*m, universe_.seed(), c, qty, progress_.here().credits,
-                                         trade().cargo, upgrades(), unixNow());
+                                         trade().cargo, upgrades(), unixNow(), beaconBonus);
     if (res.status != TradeStatus::Ok) {
         notify(tradeStatusMessage(res.status));
         return;
@@ -230,8 +231,9 @@ void Game::tradeSell(int qty) {
         net_.marketTrade(m->key, c, qty, false);
         return;
     }
+    const double beaconBonus = currentBeaconTradeBonus();
     const TradeResult res = sellCommodity(*m, universe_.seed(), c, qty, progress_.here().credits,
-                                          trade().cargo, unixNow());
+                                          trade().cargo, unixNow(), beaconBonus);
     if (res.status != TradeStatus::Ok) {
         notify(tradeStatusMessage(res.status));
         return;
@@ -312,6 +314,7 @@ void Game::drawTradeUi() {
         "Tab: Contracts   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
     MarketState* market = currentMarket();
+    const double beaconBonus = currentBeaconTradeBonus();
     const TradeCargo& cargo = trade().cargo;
     const double maxVol = maxTradeCargoVolume(upgrades());
     const double usedVol = cargo.usedVolume();
@@ -325,6 +328,9 @@ void Game::drawTradeUi() {
         std::string info = market->name + " (" + marketProfileName(market->profile);
         if (market->profile == MarketProfile::PlayerOutpost) {
             info += fmt(", %d mod", market->outpostModules);
+        }
+        if (beaconBonus > 0.0) {
+            info += fmt(", +%d%% Beacon", int(std::llround(beaconBonus * 100.0)));
         }
         info += ")";
         ui.text(inside.x + inside.w, y, info, Type::Small, ui.tone(Tone::Text), ui::Align::Right);
@@ -373,8 +379,8 @@ void Game::drawTradeUi() {
 
         if (market) {
             const int stock = market->items[size_t(i)].stock;
-            const int64_t buyP = marketBuyPrice(*market, seed, c);
-            const int64_t sellP = marketSellPrice(*market, seed, c);
+            const int64_t buyP = marketBuyPrice(*market, seed, c, beaconBonus);
+            const int64_t sellP = marketSellPrice(*market, seed, c, beaconBonus);
             const double ratio = marketPriceRatio(*market, seed, c);
             const Tone buyTone = ratio <= 0.80 ? Tone::Accent : (ratio >= 1.25 ? Tone::Warn : Tone::Text);
 
