@@ -56,6 +56,113 @@ const char* creatureName(Creature c) {
     return names[std::clamp(int(c), 0, kCreatureCount - 1)];
 }
 
+const char* faunaBehaviorName(FaunaBehavior b) {
+    switch (b) {
+        case FaunaBehavior::Grazing: return "grazing";
+        case FaunaBehavior::Herding: return "herding";
+        case FaunaBehavior::Fleeing: return "fleeing";
+        case FaunaBehavior::Curious: return "curious";
+    }
+    return "grazing";
+}
+
+FaunaBehaviorOutput stepFaunaBehavior(const FaunaBehaviorInput& in, double dt) {
+    FaunaBehaviorOutput out;
+    const double stepDt = std::max(0.0, dt);
+
+    auto flatUnit = [](const dvec3& v, const dvec3& fallback) {
+        const dvec3 f(v.x, 0.0, v.z);
+        const double l = length(f);
+        if (l > 1e-6) return f / l;
+        const dvec3 fb(fallback.x, 0.0, fallback.z);
+        const double fl = length(fb);
+        return fl > 1e-6 ? fb / fl : dvec3(1.0, 0.0, 0.0);
+    };
+
+    const dvec3 curFwd = flatUnit(in.forward, dvec3(1.0, 0.0, 0.0));
+    out.desiredDir = curFwd;
+
+    const double playerDist = in.hasPlayer ? std::hypot(in.playerPosM.x - in.posM.x, in.playerPosM.z - in.posM.z) : 1e9;
+    const double shipDist = in.hasShip ? std::hypot(in.shipPosM.x - in.posM.x, in.shipPosM.z - in.posM.z) : 1e9;
+
+    // 1. Fleeing: triggers when player sprints (> 5.5 m/s) nearby, walks right onto the creature,
+    //    or when a ship lands / hovers within 28 m (or actively flies nearby).
+    const bool playerStartle = in.hasPlayer && ((in.playerSpeedMs > 5.5 && playerDist < 34.0) || playerDist < 8.0);
+    const bool shipStartle = in.hasShip && (shipDist < 28.0 || (in.shipActive && shipDist < 65.0));
+    const bool fleeTriggered = playerStartle || shipStartle;
+    const double remainingFlee = in.current == FaunaBehavior::Fleeing ? std::max(0.0, in.stateTimerSec - stepDt) : 0.0;
+
+    if (fleeTriggered || remainingFlee > 0.0) {
+        out.next = FaunaBehavior::Fleeing;
+        out.nextTimerSec = fleeTriggered ? kFrightS : remainingFlee;
+        dvec3 threatPos = in.posM - curFwd;
+        if (shipStartle && (!playerStartle || shipDist <= playerDist)) threatPos = in.shipPosM;
+        else if (playerStartle) threatPos = in.playerPosM;
+        else if (in.hasShip && shipDist < playerDist) threatPos = in.shipPosM;
+        else if (in.hasPlayer) threatPos = in.playerPosM;
+        out.desiredDir = flatUnit(in.posM - threatPos, curFwd);
+        out.desiredSpeedMs = 9.0;
+        out.alarm = 1.0;
+        out.graze = 0.0;
+        return out;
+    }
+
+    // 2. Curious: calm walker (speed < 3.0 m/s) at 10..24 m draws gentle attention/approach.
+    if (in.hasPlayer && in.playerSpeedMs < 3.0 && playerDist >= 10.0 && playerDist <= 24.0) {
+        out.next = FaunaBehavior::Curious;
+        out.nextTimerSec = 0.0;
+        out.desiredDir = flatUnit(in.playerPosM - in.posM, curFwd);
+        // Approach gently while outside 13 m, then pause attentively.
+        out.desiredSpeedMs = playerDist > 13.0 ? 1.4 : 0.0;
+        out.alarm = 0.0;
+        out.graze = 0.0;
+        return out;
+    }
+
+    // 3. Herding: align & maintain loose cohesion (6..18 m spacing) with nearby group members.
+    if (in.herdCount > 0) {
+        const dvec3 toCenter(in.herdCenterM.x - in.posM.x, 0.0, in.herdCenterM.z - in.posM.z);
+        const double centerDist = length(toCenter);
+        const dvec3 alignDir = flatUnit(in.herdHeading, curFwd);
+        if (centerDist > 18.0) {
+            out.next = FaunaBehavior::Herding;
+            out.nextTimerSec = 0.0;
+            out.desiredDir = flatUnit(normalize(toCenter) * 0.75 + alignDir * 0.25, curFwd);
+            out.desiredSpeedMs = std::min(1.4 + (centerDist - 18.0) * 0.12, 3.6);
+            out.alarm = 0.0;
+            out.graze = 0.0;
+            return out;
+        }
+        if (in.nearestMateDistM < 6.0) {
+            const dvec3 awayMate(in.posM.x - in.nearestMatePosM.x, 0.0, in.posM.z - in.nearestMatePosM.z);
+            out.next = FaunaBehavior::Herding;
+            out.nextTimerSec = 0.0;
+            out.desiredDir = flatUnit(flatUnit(awayMate, curFwd) * 0.70 + alignDir * 0.30, curFwd);
+            out.desiredSpeedMs = 1.4;
+            out.alarm = 0.0;
+            out.graze = 0.0;
+            return out;
+        }
+        // Within comfortable 6..18 m spacing: graze while gently aligning with herd heading.
+        out.next = FaunaBehavior::Grazing;
+        out.nextTimerSec = 0.0;
+        out.desiredDir = flatUnit(curFwd * 0.75 + alignDir * 0.25, curFwd);
+        out.desiredSpeedMs = 0.0;
+        out.alarm = 0.0;
+        out.graze = 1.0;
+        return out;
+    }
+
+    // 4. Grazing: default calm state.
+    out.next = FaunaBehavior::Grazing;
+    out.nextTimerSec = 0.0;
+    out.desiredDir = curFwd;
+    out.desiredSpeedMs = 0.0;
+    out.alarm = 0.0;
+    out.graze = 1.0;
+    return out;
+}
+
 Creature herdKind(const FaunaPlace& place, double roll) {
     if (!place.atmosphere || place.waterDepthM > 0.0 || place.bare > 0.6) return Creature::Count;
     switch (place.type) {
@@ -212,11 +319,47 @@ bool Fauna::makeGroup(int layer, int64_t i, int64_t j, int64_t k, Group& g) cons
 void Fauna::moveHerd(Group& g, double time, double dt, const std::vector<FaunaThreat>& threats, const dvec3& cameraKm) {
     const double radiusKm = terrain_.radiusKm();
     const dvec3 homeUp = normalize(g.homeKm);
-    // Frightened by whatever comes too close to any of them.
+    dvec3 homeEast, homeNorth;
+    tangents(homeUp, homeEast, homeNorth);
+
+    auto toLocalM = [&](const dvec3& posKm) {
+        const dvec3 relM = (posKm - g.homeKm) * 1000.0;
+        return dvec3(dot(relM, homeEast), 0.0, dot(relM, homeNorth));
+    };
+    auto dirToLocal = [&](const dvec3& dir3) {
+        return dvec3(dot(dir3, homeEast), 0.0, dot(dir3, homeNorth));
+    };
+
+    // Identify nearest player walker and nearest ship among threats.
+    bool hasPlayer = false, hasShip = false, shipActive = false;
+    dvec3 playerLocalM, shipLocalM;
+    double playerSpeedMs = 0.0;
+    double bestPlayerDist = 1e9, bestShipDist = 1e9;
     for (const FaunaThreat& t : threats) {
+        const double d = length(g.homeKm - t.posKm) * 1000.0;
+        if (t.isShip) {
+            if (d < bestShipDist) {
+                bestShipDist = d;
+                hasShip = true;
+                shipLocalM = toLocalM(t.posKm);
+                shipActive = t.speedMs > 2.0 || t.reachM > 45.0;
+            }
+        } else {
+            if (d < bestPlayerDist) {
+                bestPlayerDist = d;
+                hasPlayer = true;
+                playerLocalM = toLocalM(t.posKm);
+                playerSpeedMs = t.speedMs;
+            }
+        }
+    }
+
+    // Group-wide fright when startled by a sprinting player or nearby/landing ship.
+    for (const FaunaThreat& t : threats) {
+        const bool startles = t.isShip || t.speedMs > 5.5;
         for (const Member& m : g.members) {
             const double away = length(m.posKm - t.posKm) * 1000.0;
-            if (away < t.reachM) {
+            if ((startles && away < t.reachM) || (!t.isShip && away < 8.0)) {
                 if (time - g.fleeSince > 1.0 || length(g.fleeDir) < 0.5) {
                     dvec3 dir = flatten(g.homeKm - t.posKm, homeUp);
                     if (length(dir) < 0.5) dir = anyTangent(homeUp);
@@ -240,22 +383,82 @@ void Fauna::moveHerd(Group& g, double time, double dt, const std::vector<FaunaTh
         g.homeKm = moved * (radiusKm + g.homeGroundKm);
         g.fleeDir = flatten(g.fleeDir, normalize(g.homeKm));
     }
-    for (size_t n = 0; n < g.members.size(); ++n) {
+
+    // Precompute local positions & headings for herding cohesion/alignment.
+    const size_t count = g.members.size();
+    std::vector<dvec3> localPos(count), localFwd(count);
+    for (size_t n = 0; n < count; ++n) {
+        localPos[n] = toLocalM(g.members[n].posKm);
+        localFwd[n] = dirToLocal(g.members[n].forward);
+    }
+
+    for (size_t n = 0; n < count; ++n) {
         Member& m = g.members[n];
         const dvec3 up = normalize(m.posKm);
         dvec3 east, north;
         tangents(normalize(g.homeKm), east, north);
-        const double tighten = fleeing ? 0.55 : 1.0;
+
+        // Compute herd centroid, average heading, and nearest mate for this member.
+        FaunaBehaviorInput bin;
+        bin.current = fleeing ? FaunaBehavior::Fleeing : m.behavior;
+        bin.stateTimerSec = fleeing ? std::max(m.behaviorTimer, kFrightS - (time - g.fleeSince)) : m.behaviorTimer;
+        bin.posM = localPos[n];
+        bin.forward = localFwd[n];
+        bin.hasPlayer = hasPlayer;
+        bin.playerPosM = playerLocalM;
+        bin.playerSpeedMs = playerSpeedMs;
+        bin.hasShip = hasShip;
+        bin.shipPosM = shipLocalM;
+        bin.shipActive = shipActive;
+
+        if (count > 1) {
+            dvec3 sumPos, sumFwd;
+            double nearestD = 1e9;
+            dvec3 nearestPos;
+            for (size_t k = 0; k < count; ++k) {
+                if (k == n) continue;
+                sumPos += localPos[k];
+                sumFwd += localFwd[k];
+                const double d = std::hypot(localPos[k].x - localPos[n].x, localPos[k].z - localPos[n].z);
+                if (d < nearestD) {
+                    nearestD = d;
+                    nearestPos = localPos[k];
+                }
+            }
+            bin.herdCount = int(count - 1);
+            bin.herdCenterM = sumPos / double(count - 1);
+            bin.herdHeading = sumFwd;
+            bin.nearestMateDistM = nearestD;
+            bin.nearestMatePosM = nearestPos;
+        }
+
+        const FaunaBehaviorOutput bout = stepFaunaBehavior(bin, dt);
+        m.behavior = bout.next;
+        m.behaviorTimer = bout.nextTimerSec;
+
+        const double tighten = (fleeing || m.behavior == FaunaBehavior::Fleeing) ? 0.55 : 1.0;
         const dvec3 targetKm = g.homeKm + (east * m.offsetM.x + north * m.offsetM.z) * (tighten / 1000.0);
         dvec3 toTarget = flatten(targetKm - m.posKm, up);
         const double far = length(targetKm - m.posKm) * 1000.0;
+        const dvec3 desiredWorld = flatten(homeEast * bout.desiredDir.x + homeNorth * bout.desiredDir.z, up);
         double speed = 0;
-        if (fleeing) {
+
+        if (fleeing || m.behavior == FaunaBehavior::Fleeing) {
             m.alarm = std::min(m.alarm + dt * 3.0, 1.0);
             m.graze = std::max(m.graze - dt * 4.0, 0.0);
             speed = run * (0.85 + 0.25 * std::clamp(far / 8.0, 0.0, 1.0));
-            if (far < 2.0) toTarget = g.fleeDir;
+            if (far < 2.0) toTarget = length(g.fleeDir) > 0.5 ? g.fleeDir : desiredWorld;
             m.wait = 2.0 + 4.0 * m.seed;
+        } else if (m.behavior == FaunaBehavior::Curious) {
+            m.alarm = std::max(m.alarm - dt * 0.6, 0.0);
+            m.graze = std::max(m.graze - dt * 2.5, 0.0);
+            if (length(desiredWorld) > 0.5) toTarget = desiredWorld;
+            speed = std::min(bout.desiredSpeedMs, run * 0.35);
+        } else if (m.behavior == FaunaBehavior::Herding) {
+            m.alarm = std::max(m.alarm - dt * 0.4, 0.0);
+            m.graze = std::max(m.graze - dt * 1.5, 0.0);
+            if (length(desiredWorld) > 0.5) toTarget = desiredWorld;
+            speed = std::min(bout.desiredSpeedMs, 4.0);
         } else {
             m.alarm = std::max(m.alarm - dt * 0.4, 0.0);
             m.wait -= dt;
@@ -271,11 +474,12 @@ void Fauna::moveHerd(Group& g, double time, double dt, const std::vector<FaunaTh
                 m.graze = std::max(m.graze - dt * 1.5, 0.0);
             } else {
                 m.graze = std::min(m.graze + dt * 0.6, 1.0);
+                if (length(desiredWorld) > 0.5) toTarget = desiredWorld;
             }
         }
         if (length(toTarget) > 0.5) {
             // It turns towards where it goes, at the rate a body that size can.
-            const double turn = std::min(dt * (fleeing ? 4.0 : 1.6), 1.0);
+            const double turn = std::min(dt * ((fleeing || m.behavior == FaunaBehavior::Fleeing) ? 4.0 : 1.6), 1.0);
             m.forward = flatten(m.forward * (1.0 - turn) + toTarget * turn, up);
             if (length(m.forward) < 0.5) m.forward = toTarget;
         }
@@ -556,6 +760,7 @@ void Fauna::update(const dvec3& cameraKm, double time, double dt, const std::vec
             Animal a;
             if (n < before.size()) a.movedKm = m.posKm - before[n];
             a.kind = g.kind;
+            a.behavior = m.behavior;
             a.posKm = m.posKm;
             a.up = normalize(m.posKm);
             a.forward = m.forward;

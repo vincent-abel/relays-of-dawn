@@ -1,4 +1,5 @@
 #include "planet/terrain.h"
+#include "planet/landmarks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1008,6 +1009,9 @@ void Terrain::groundRelief(const dvec3& dir, const Regions& r, const int* octave
             break;
         }
     }
+    // Geological landmarks (canyons, impact craters, thermal geyser vents, crystal hollows):
+    // applied at fine octaves, tapered out of river valleys, and superseded by settlement/gate flattening.
+    term(0.45, [&] { return evaluateLandmarkFieldKm(seed_, type_, radius_ * 1000.0, dir); });
 }
 
 double Terrain::surfaceHeight(const dvec3& dir, int octaves) const {

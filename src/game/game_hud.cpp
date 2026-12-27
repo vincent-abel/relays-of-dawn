@@ -653,6 +653,7 @@ void Game::drawHud() {
         };
         stackBadge([&](float x, float y) { return drawWeatherBadge(x, y); });
         stackBadge([&](float x, float y) { return drawSuitShieldHud(x, y); });
+        stackBadge([&](float x, float y) { return drawLandmarkBadge(x, y); });
         stackBadge([&](float x, float y) { return drawTradeBadge(x, y); });
         stackBadge([&](float x, float y) { return drawOutpostOpsHud(x, y); });
         const float msTop = leftBottom + (leftBottom > ui.px(14) ? ui.px(10) : 0.0f);
@@ -661,6 +662,7 @@ void Game::drawHud() {
         drawReputationBanner();
         drawResourceMarkers();
         drawLoreMonolithMarker();
+        drawLandmarkMarkers();
         // A marker over the parked ship.
         float x, y;
         if (shipIsHere() && gate_.transit() <= 0 && project(parked_.posKm - sysKm_, x, y) && x > 0 && x < W && y > 0 && y < H) {
@@ -1404,6 +1406,75 @@ float Game::drawSuitShieldHud(float x, float y) {
     ui.progress({box.x + pad, at + lhLabel + ui.px(6), box.w - 2 * pad, barH},
                 static_cast<float>(clampd(suitShieldPct_ / 100.0, 0.0, 1.0)), tone);
     return box.y + box.h;
+}
+
+float Game::drawLandmarkBadge(float x, float y) {
+    if (!onFoot_ || !inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) return y;
+    if (nearbyLandmarks_.empty() || landmarkPlanet_ != nearPlanet_) return y;
+
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const dvec3 bodyDir = normalize(spin(nearPlanet_).conjugate().rotate(sysKm_ - p.posKm));
+    const double radiusM = p.radiusKm * 1000.0;
+
+    const SurfaceLandmark* nearest = nullptr;
+    double bestDistM = 450.0;
+    for (const SurfaceLandmark& lm : nearbyLandmarks_) {
+        const double d = std::acos(clampd(dot(lm.unitDir, bodyDir), -1.0, 1.0)) * radiusM;
+        if (d <= bestDistM) {
+            bestDistM = d;
+            nearest = &lm;
+        }
+    }
+    if (!nearest) return y;
+
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+    const float pad = ui.px(14), lh = ui.lineHeight(Type::Label);
+    const std::string heading = fmt("LANDMARK: %s (%.0fm)", nearest->label(), bestDistM);
+    const bool erupting = nearest->kind == LandmarkKind::ThermalGeyser && evaluateGeyserEruption(*nearest, time_) > 0.1f;
+    const bool crystal = nearest->kind == LandmarkKind::CrystalCavern;
+    const Tone tone = erupting ? Tone::Warn : crystal ? Tone::Accent : Tone::Text;
+
+    const float w = std::round(std::max(ui.px(250), 2 * pad + ui.textWidth(heading, Type::Label)));
+    const ui::Rect box{x, y, w, 2 * ui.px(8) + lh};
+    ui.panel(box, 0.55f);
+    ui.text(box.x + pad, box.y + ui.px(8), heading, Type::Label, ui.tone(tone));
+    return box.y + box.h;
+}
+
+void Game::drawLandmarkMarkers() {
+    if (!onFoot_ || !inSystem_ || nearPlanet_ < 0 || gate_.transit() > 0 || hyperdrive_.phase() == Drive::Hyper) return;
+    if (nearbyLandmarks_.empty() || landmarkPlanet_ != nearPlanet_ || !planets_) return;
+    const Terrain* terrain = planets_->terrain(nearPlanet_);
+    if (!terrain || !terrain->solid()) return;
+
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    const Quat turned = spin(nearPlanet_);
+    const dvec3 camKm = sysKm_ + cameraOffsetKm_;
+    ui::Canvas& ui = *ui_;
+
+    for (const SurfaceLandmark& lm : nearbyLandmarks_) {
+        if (lm.kind != LandmarkKind::ThermalGeyser && lm.kind != LandmarkKind::CrystalCavern) continue;
+        const double surfKm = terrain->radiusKm() + terrain->surfaceHeight(lm.unitDir);
+        const dvec3 baseKm = p.posKm + turned.rotate(lm.unitDir * surfKm);
+        const double distM = length(baseKm - camKm) * 1000.0;
+        if (distM < 12.0 || distM > 450.0) continue;
+
+        const bool erupting = lm.kind == LandmarkKind::ThermalGeyser && evaluateGeyserEruption(lm, time_) > 0.1f;
+        const dvec3 up = turned.rotate(lm.unitDir);
+        const dvec3 tipKm = baseKm + up * ((erupting ? 6.0 : 3.2) / 1000.0);
+        float tx = 0.0f, ty = 0.0f;
+        if (!project(tipKm - camKm, tx, ty)) continue;
+        if (tx < 0.0f || ty < 0.0f || tx > float(fbW_) || ty > float(fbH_)) continue;
+
+        const ui::Tone tone = erupting ? ui::Tone::Warn : ui::Tone::Accent;
+        const float dotR = std::max(2.0f, 3.0f * ui.scale());
+        text_->disc(tx + 1.0f, ty + 1.0f, dotR, {0.0f, 0.012f, 0.03f, 0.5f});
+        text_->disc(tx, ty, dotR, ui.tone(tone));
+        const std::string distTxt = fmt("%.0fm", distM);
+        ui.tag(tx, ty - ui.lineHeight() - ui.px(6), lm.label(), distTxt, tone, ui::Align::Centre);
+    }
 }
 
 }  // namespace wx
