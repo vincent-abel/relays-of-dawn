@@ -1,7 +1,7 @@
 # Relays of Dawn — Roadmap
 
 > Living development roadmap and gap review for **Relays of Dawn**.
-> Baseline verified at `main` (`bcdae5d`): Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **63/63** unit tests green (`ctest`).
+> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **64/64** unit tests green (`ctest`).
 
 ---
 
@@ -12,7 +12,7 @@
 - [x] True-scale planets, ringed gas giants, nebulae, and Kerr black holes with gravitational lensing
 - [x] Immutable Crockford Base32 addressing (`XXXX-XXXX`, galactic prefixes, planet suffixes) (`src/world/address.{h,cpp}`)
 - [x] EVE-style 3D triangulation probe scanning (`Y` / `U` / `I`) across system & galactic scales (`src/scan/probes.{h,cpp}`)
-- [x] Multi-hop Galactic Route Planner (`src/galaxy/route_planner.{h,cpp}`) with corridor A*, HUD `NAV ROUTE` strip, and auto-advance on jump arrival
+- [x] Multi-hop Galactic Route Planner (`src/galaxy/route_planner.{h,cpp}`) with corridor A*, HUD `NAV ROUTE` strip, auto-advance on jump arrival, and **3D Galaxy Route Line Rendering** (cyan/gold/teal/amber segments, near-plane + screen clipping, numbered hop diamonds)
 - [x] Persistent 31-entry Explorer's Codex & Galactic Records (`src/world/codex.{h,cpp}`) with discovery bounties and `Codex` tab in `L`
 - [x] Optional **Find Earth (Lost)** triangulation quest (`--lost-earth`)
 
@@ -21,7 +21,7 @@
 - [x] Dormant vs active relays (`1%` initially lit), Energy Core harvesting & installation to reignite the network
 - [x] 4 Civilization Eras (**Prehistoric**, **Medieval**, **Industrial**, **Sci-Fi Metropolis**) with 24 PBR city GLBs & realistic night light pollution
 - [x] Living planet visuals: volumetric polar auroras, 5-octave animated oceans & Beer-Lambert absorption, smooth beaches/riverbanks, coastal cliffs, dense conifers/flora
-- [x] Deterministic Dynamic Planetary Weather (`src/planet/weather.{h,cpp}`): `Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`, subtle flight turbulence, wind audio modulation, 2D precipitation overlay & HUD badge
+- [x] Deterministic Dynamic Planetary Weather & **Volumetric Weather Atmosphere** (`src/planet/weather.{h,cpp}`): `Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`, subtle flight turbulence, wind audio modulation, volumetric terrain/sky fog coupling (`uWeatherFogBoost`/`uWeatherFogTint`/`uWeatherHaze`), 3D world-space camera-anchored precipitation, 2D overlay & HUD badge
 
 ### Outposts, Economy & Progression
 - [x] Modular parcel claiming (`P`) and building (`K`) with 12 prefabs across 3 AAA architectural styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y` live switcher)
@@ -35,11 +35,12 @@
 - [x] Explorer Reputation & 6 Ranks (*Drifter → Dawn Architect*) with rank perks and "Reignite the Network" bounties (`src/world/reputation.{h,cpp}`)
 - [x] 5-Stage Guided Core-Loop Milestone Tracker (`src/world/milestones.{h,cpp}`)
 
-### Ships, Audio & Multiplayer (Protocol v9)
+### Ships, Audio & Multiplayer (Protocol v10)
 - [x] 3 AAA PBR ship designs (`modern`, `classic`, `runic`) + full 3D interior cockpits (`V`)
+- [x] **Ship Livery & Cockpit HUD Themes** (`src/world/livery.{h,cpp}`): 6 selectable hull liveries (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent themes, persisted in `settings.txt`, selectable via menu / `--livery`, and synced to peers in Protocol v10
 - [x] Procedural 12-theme contextual soundtrack + onboard radio (`Esc > Audio`), per-surface Foley footsteps, and occluded sun lens glare
-- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v9:
-  - Real-time ships/avatars, chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
+- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v10:
+  - Real-time ships/avatars (including hull livery sync), chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
   - Explorer Rank sync on nameplates & chat, `Shift+B` Co-op Waypoint Beacons with 3D diamonds, and `Online` roster tab in `L`
   - Co-op Relay Reignition announcements & system-wide bonuses, plus Visitor-Open `LandingPad` free refuel & owner hospitality tips
 - [x] Automated Windows x64 CI artifact (`relays-of-dawn-windows`) via GitHub Actions
@@ -49,9 +50,9 @@
 ## Missing & Next Milestones (Gap Review)
 
 ### Priority 1 — Polish, Immersion & Visual Feedback
-- [ ] **3D Galaxy Route Line Rendering**: Draw the plotted multi-hop `activeRoute_` hops as glowing cyan/gold segments directly in the 3D galaxy view (currently HUD strip + next-hop targeting).
-- [ ] **Ship Livery & Cockpit HUD Themes**: Selectable hull paint schemes (*Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent colors, persisted in `settings.txt` and synced to peers in Protocol v10.
-- [ ] **Volumetric Weather Atmosphere**: Couple `WeatherState::visibilityFactor` directly into the planet terrain/sky fog shader and add 3D world-space rain/snow/dust particles in addition to the 2D overlay.
+- [x] **3D Galaxy Route Line Rendering**: Draw the plotted multi-hop `activeRoute_` hops as glowing cyan/gold segments directly in the 3D galaxy view.
+- [x] **Ship Livery & Cockpit HUD Themes**: Selectable hull paint schemes (*Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent colors, persisted in `settings.txt` and synced to peers in Protocol v10.
+- [x] **Volumetric Weather Atmosphere**: Couple `WeatherState::visibilityFactor` directly into the planet terrain/sky fog shader and add 3D world-space rain/snow/dust particles in addition to the 2D overlay.
 - [ ] **Full End-to-End Live Playtest Pass**: Hands-on verification of manual flight, atmospheric entry, landing, on-foot traversal, probe triangulation, outpost building, and 2-client LAN multiplayer (currently verified via unit tests and headless renders).
 
 ### Priority 2 — Deep Colonization, Economy & Crafting
