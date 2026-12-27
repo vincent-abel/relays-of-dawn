@@ -115,7 +115,7 @@ void testRotationAndContribution() {
 }
 
 void testProtocolV12Codec() {
-    CHECK(kProtoVersion == 12);
+    CHECK(kProtoVersion >= 12);
     CHECK(uint16_t(MsgType::CommunityEventSync) == 95);
 
     CommunityEventSyncMsg in;

@@ -231,6 +231,29 @@ void Game::NetLink::communityEventSync(const net::CommunityEventSyncMsg& ev) {
     game_.onCommunityEventSync(ev);
 }
 
+void Game::NetLink::walletSync(const net::WalletSyncMsg& wallet) {
+    game_.onWalletSync(wallet);
+}
+
+void Game::onWalletSync(const net::WalletSyncMsg& wallet) {
+    progress_.here().credits = std::max<int64_t>(0, wallet.credits);
+    if (std::isfinite(wallet.materials)) {
+        hold().materials = std::max(0.0, wallet.materials);
+    }
+    TradeCargo& cargo = trade().cargo;
+    for (size_t i = 0; i < cargo.units.size() && i < wallet.cargo.size(); ++i) {
+        const int prevUnits = cargo.units[i];
+        const int nextUnits = std::max<int32_t>(0, wallet.cargo[i]);
+        cargo.units[i] = nextUnits;
+        if (nextUnits == 0) {
+            cargo.costBasis[i] = 0;
+        } else if (prevUnits > 0 && nextUnits < prevUnits) {
+            cargo.costBasis[i] = (cargo.costBasis[i] * int64_t(nextUnits)) / int64_t(prevUnits);
+        }
+    }
+    keepProgress();
+}
+
 void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
     if (!rulesHold()) return;
     if (bonus.bonusCredits <= 0 && bonus.bonusXp <= 0) return;

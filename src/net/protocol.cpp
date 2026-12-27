@@ -1288,4 +1288,29 @@ bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyn
     return r.done();
 }
 
+std::vector<uint8_t> encodeWalletSync(const WalletSyncMsg& m) {
+    ByteWriter w;
+    w.i64(m.credits);
+    w.f64(m.materials);
+    for (int32_t qty : m.cargo) w.i32(qty);
+    return w.take();
+}
+
+bool decodeWalletSync(const uint8_t* data, size_t len, WalletSyncMsg& out) {
+    ByteReader r(data, len);
+    out = WalletSyncMsg{};
+    out.credits = r.i64();
+    out.materials = r.f64();
+    for (size_t i = 0; i < out.cargo.size(); ++i) {
+        out.cargo[i] = r.i32();
+    }
+    if (!r.ok() || out.credits < 0 || !std::isfinite(out.materials) || out.materials < 0.0) {
+        return false;
+    }
+    for (int32_t qty : out.cargo) {
+        if (qty < 0) return false;
+    }
+    return r.done();
+}
+
 }  // namespace wx::net

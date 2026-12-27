@@ -1,6 +1,7 @@
 // Binary network framing and message serialization for the persistent universe.
 // Pure C++20 codec with no OS socket or graphics dependency (lives in wx_core).
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -26,7 +27,8 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 10: ship hull livery sync in PlayerState so peers see each other's chosen livery live.
 // Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
 // Version 12: Squads/Guilds (SquadAction/SquadUpdate, Squad parcel policy, squad tags) & Galactic Community Events (CommunityEventSync).
-constexpr uint16_t kProtoVersion = 12;
+// Version 13: Server-authoritative player wallets & economy validation (WalletSync).
+constexpr uint16_t kProtoVersion = 13;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -74,6 +76,7 @@ enum class MsgType : uint16_t {
     SquadAction = 92,          // client -> server: create/join/leave/query explorer squad
     SquadUpdate = 93,          // server -> client: squad membership state & action response
     CommunityEventSync = 95,   // server -> clients: current Galactic Community Event state & completion sync
+    WalletSync = 96,           // server -> client: authoritative player wallet (credits, materials, cargo)
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -391,6 +394,12 @@ struct CommunityEventSyncMsg {
     std::string title;
 };
 
+struct WalletSyncMsg {
+    int64_t credits = 0;
+    double materials = 0.0;
+    std::array<int32_t, 8> cargo{};
+};
+
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
 std::vector<uint8_t> encodeFrame(MsgType type, const std::vector<uint8_t>& payload);
 void encodeFrameInto(MsgType type, const uint8_t* payload, size_t payloadLen, std::vector<uint8_t>& out);
@@ -517,5 +526,8 @@ bool decodeSquadUpdate(const uint8_t* data, size_t len, SquadUpdateMsg& out);
 
 std::vector<uint8_t> encodeCommunityEventSync(const CommunityEventSyncMsg& m);
 bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyncMsg& out);
+
+std::vector<uint8_t> encodeWalletSync(const WalletSyncMsg& m);
+bool decodeWalletSync(const uint8_t* data, size_t len, WalletSyncMsg& out);
 
 }  // namespace wx::net

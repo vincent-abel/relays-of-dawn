@@ -81,6 +81,7 @@ public:
     std::vector<OutpostYieldResultMsg> drainOutpostYieldResults();
     std::vector<SquadUpdateMsg> drainSquadUpdates();
     std::vector<CommunityEventSyncMsg> drainCommunityEvents();
+    std::vector<WalletSyncMsg> drainWalletSync();
 
 private:
     bool sendHello();
@@ -119,6 +120,7 @@ private:
     std::vector<OutpostYieldResultMsg> outpostYieldResults_;
     std::vector<SquadUpdateMsg> squadUpdates_;
     std::vector<CommunityEventSyncMsg> communityEvents_;
+    std::vector<WalletSyncMsg> walletSyncs_;
 };
 
 }  // namespace wx::net

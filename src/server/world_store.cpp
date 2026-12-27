@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
 #include <utility>
 
 #include "build/outpost_ops.h"
@@ -300,6 +302,12 @@ bool WorldStore::initSchema(std::string& error) {
             reward_credits INTEGER NOT NULL,
             reward_xp INTEGER NOT NULL,
             title TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS player_wallets (
+            player_id INTEGER PRIMARY KEY,
+            credits INTEGER NOT NULL DEFAULT 1000,
+            materials REAL NOT NULL DEFAULT 100.0,
+            cargo_blob TEXT NOT NULL DEFAULT '0,0,0,0,0,0,0,0'
         );
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
@@ -1071,7 +1079,7 @@ ActionError WorldStore::placeStructure(const PlanetKey& planet, uint64_t request
 }
 
 ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t requesterId, StructureId structureId,
-                                        ParcelId& outParcelId, std::string& outMsg) {
+                                        ParcelId& outParcelId, std::string& outMsg, uint16_t* outPrefabId) {
     if (!db_) {
         outMsg = "database unavailable";
         return ActionError::InternalError;
@@ -1080,11 +1088,12 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
     std::string sqlErr;
     uint64_t structOwner = 0;
     uint64_t parcelOwner = 0;
+    uint16_t prefabId = 0;
     uint8_t accessPolicy = uint8_t(ParcelAccessPolicy::Visitors);
     {
         Stmt q;
         if (!q.prepare(db_,
-                       "SELECT s.parcel_id, s.owner_id, p.owner_id, p.access_policy, "
+                       "SELECT s.parcel_id, s.owner_id, s.prefab_id, p.owner_id, p.access_policy, "
                        "p.galaxy_x, p.galaxy_y, p.galaxy_z, p.cell_level, p.cell_x, p.cell_y, p.cell_z, p.star_idx, p.planet_idx "
                        "FROM structures s JOIN parcels p ON s.parcel_id = p.id WHERE s.id=?;",
                        sqlErr)) {
@@ -1101,15 +1110,17 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
             outMsg = sqlite3_errmsg(db_);
             return ActionError::InternalError;
         }
-        const PlanetKey foundPlanet = colPlanet(q.get(), 4);
+        const PlanetKey foundPlanet = colPlanet(q.get(), 5);
         if (foundPlanet != planet) {
             outMsg = "structure belongs to another planet";
             return ActionError::NotFound;
         }
         outParcelId = toUnsigned64(sqlite3_column_int64(q.get(), 0));
         structOwner = toUnsigned64(sqlite3_column_int64(q.get(), 1));
-        parcelOwner = toUnsigned64(sqlite3_column_int64(q.get(), 2));
-        const int rawPolicy = sqlite3_column_int(q.get(), 3);
+        const int rawPrefab = sqlite3_column_int(q.get(), 2);
+        prefabId = rawPrefab >= 0 ? uint16_t(rawPrefab) : 0;
+        parcelOwner = toUnsigned64(sqlite3_column_int64(q.get(), 3));
+        const int rawPolicy = sqlite3_column_int(q.get(), 4);
         accessPolicy = (rawPolicy >= 0 && isValidParcelAccessPolicy(uint8_t(rawPolicy)))
                            ? uint8_t(rawPolicy)
                            : uint8_t(ParcelAccessPolicy::Visitors);
@@ -1134,6 +1145,7 @@ ActionError WorldStore::removeStructure(const PlanetKey& planet, uint64_t reques
         return ActionError::InternalError;
     }
 
+    if (outPrefabId) *outPrefabId = prefabId;
     outMsg = "structure removed";
     return ActionError::Ok;
 }
@@ -1542,6 +1554,41 @@ ActionError WorldStore::loadMarketSnapshot(const PlanetKey& planet, uint64_t now
         const MarketCommodityState& item = market.items[size_t(i)];
         out.items.push_back({uint8_t(i), item.stock, item.targetStock, item.priceFactor});
     }
+    return ActionError::Ok;
+}
+
+ActionError WorldStore::previewMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
+                                           uint64_t nowSec, int64_t& outUnitPrice, std::string& outMsg) {
+    outUnitPrice = 0;
+    if (!db_) {
+        outMsg = "database unavailable";
+        return ActionError::InternalError;
+    }
+    if (!isValidCommodityId(commodityId)) {
+        outMsg = "Invalid commodity";
+        return ActionError::InvalidArgument;
+    }
+    if (quantity <= 0 || quantity > kMaxTradeQuantityPerTx) {
+        outMsg = "Invalid trade quantity";
+        return ActionError::InvalidArgument;
+    }
+
+    MarketState market;
+    const ActionError loadErr = loadMarketState(planet, nowSec, market, outMsg);
+    if (loadErr != ActionError::Ok) return loadErr;
+
+    const Commodity com = Commodity(commodityId);
+    const MarketCommodityState& item = market.items[size_t(commodityId)];
+    if (isBuy) {
+        if (quantity > item.stock) {
+            outMsg = "Insufficient market stock";
+            return ActionError::OutOfBounds;
+        }
+        outUnitPrice = marketBuyPrice(market, seed_, com);
+    } else {
+        outUnitPrice = marketSellPrice(market, seed_, com);
+    }
+    outMsg.clear();
     return ActionError::Ok;
 }
 
@@ -2071,4 +2118,218 @@ bool WorldStore::saveCommunityEvent(const CommunityEventState& ev, std::string& 
     }
     return true;
 }
+
+namespace {
+
+std::string serializeCargoBlob(const std::array<int32_t, 8>& cargo) {
+    std::string out;
+    out.reserve(32);
+    for (size_t i = 0; i < cargo.size(); ++i) {
+        if (i > 0) out.push_back(',');
+        out += std::to_string(std::max<int32_t>(0, cargo[i]));
+    }
+    return out;
+}
+
+std::array<int32_t, 8> parseCargoBlob(const std::string& blob) {
+    std::array<int32_t, 8> out{};
+    size_t idx = 0;
+    size_t pos = 0;
+    while (idx < out.size() && pos <= blob.size()) {
+        const size_t comma = blob.find(',', pos);
+        const std::string token = (comma == std::string::npos) ? blob.substr(pos) : blob.substr(pos, comma - pos);
+        if (!token.empty()) {
+            char* endPtr = nullptr;
+            const long long val = std::strtoll(token.c_str(), &endPtr, 10);
+            if (endPtr != token.c_str() && val > 0) {
+                out[idx] = val > std::numeric_limits<int32_t>::max()
+                               ? std::numeric_limits<int32_t>::max()
+                               : int32_t(val);
+            }
+        }
+        ++idx;
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return out;
+}
+
+class WalletSavepoint {
+public:
+    explicit WalletSavepoint(sqlite3* db) : db_(db) {
+        if (db_) {
+            active_ = (sqlite3_exec(db_, "SAVEPOINT wallet_op;", nullptr, nullptr, nullptr) == SQLITE_OK);
+        }
+    }
+    ~WalletSavepoint() { rollback(); }
+    WalletSavepoint(const WalletSavepoint&) = delete;
+    WalletSavepoint& operator=(const WalletSavepoint&) = delete;
+
+    bool active() const { return active_; }
+
+    bool commit() {
+        if (!active_) return false;
+        active_ = false;
+        return sqlite3_exec(db_, "RELEASE SAVEPOINT wallet_op;", nullptr, nullptr, nullptr) == SQLITE_OK;
+    }
+
+    void rollback() {
+        if (!active_) return;
+        active_ = false;
+        sqlite3_exec(db_, "ROLLBACK TO SAVEPOINT wallet_op; RELEASE SAVEPOINT wallet_op;", nullptr, nullptr, nullptr);
+    }
+
+private:
+    sqlite3* db_ = nullptr;
+    bool active_ = false;
+};
+
+}  // namespace
+
+WalletState WorldStore::getOrCreateWallet(PlayerId playerId) {
+    WalletState out;
+    out.playerId = playerId;
+    if (!db_ || playerId == 0) return out;
+
+    std::string sqlErr;
+    {
+        Stmt ins;
+        if (ins.prepare(db_,
+                        "INSERT OR IGNORE INTO player_wallets (player_id, credits, materials, cargo_blob) "
+                        "VALUES (?, 1000, 100.0, '0,0,0,0,0,0,0,0');",
+                        sqlErr)) {
+            sqlite3_bind_int64(ins.get(), 1, toSigned64(playerId));
+            sqlite3_step(ins.get());
+        }
+    }
+
+    Stmt q;
+    if (!q.prepare(db_, "SELECT credits, materials, cargo_blob FROM player_wallets WHERE player_id=?;", sqlErr)) {
+        return out;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    if (sqlite3_step(q.get()) == SQLITE_ROW) {
+        out.credits = std::max<int64_t>(0, sqlite3_column_int64(q.get(), 0));
+        const double mat = sqlite3_column_double(q.get(), 1);
+        out.materials = (std::isfinite(mat) && mat >= 0.0) ? mat : 0.0;
+        out.cargo = parseCargoBlob(colText(q.get(), 2));
+    }
+    return out;
+}
+
+bool WorldStore::adjustWallet(PlayerId playerId, int64_t deltaCredits, double deltaMaterials, WalletState* outWallet) {
+    if (!db_ || playerId == 0 || !std::isfinite(deltaMaterials)) return false;
+
+    WalletSavepoint sp(db_);
+    if (!sp.active()) return false;
+
+    WalletState w = getOrCreateWallet(playerId);
+    if (deltaCredits < 0) {
+        if (deltaCredits == std::numeric_limits<int64_t>::min() || w.credits < -deltaCredits) {
+            return false;
+        }
+    } else if (deltaCredits > 0) {
+        if (w.credits > std::numeric_limits<int64_t>::max() - deltaCredits) {
+            return false;
+        }
+    }
+    const int64_t nextCredits = w.credits + deltaCredits;
+    const double nextMaterials = w.materials + deltaMaterials;
+    if (nextCredits < 0 || !std::isfinite(nextMaterials) || nextMaterials < -1e-9) {
+        return false;
+    }
+    w.credits = nextCredits;
+    w.materials = nextMaterials < 0.0 ? 0.0 : nextMaterials;
+
+    std::string sqlErr;
+    Stmt upd;
+    if (!upd.prepare(db_, "UPDATE player_wallets SET credits=?, materials=? WHERE player_id=?;", sqlErr)) {
+        return false;
+    }
+    sqlite3_bind_int64(upd.get(), 1, w.credits);
+    sqlite3_bind_double(upd.get(), 2, w.materials);
+    sqlite3_bind_int64(upd.get(), 3, toSigned64(playerId));
+    if (sqlite3_step(upd.get()) != SQLITE_DONE) return false;
+
+    if (!sp.commit()) return false;
+    if (outWallet) *outWallet = w;
+    return true;
+}
+
+bool WorldStore::executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& planet, uint8_t commodity,
+                                           int32_t quantity, bool isBuy, double pricePerUnit, WalletState* outWallet,
+                                           std::string* outReason) {
+    (void)planet;
+    auto fail = [&](const char* reason) -> bool {
+        if (outReason) *outReason = reason;
+        return false;
+    };
+
+    if (!db_) return fail("database unavailable");
+    if (playerId == 0) return fail("invalid player");
+    if (!isValidCommodityId(commodity)) return fail("Invalid commodity");
+    if (quantity <= 0 || quantity > kMaxAuthoritativeTradeQty) return fail("Invalid trade quantity");
+    if (!std::isfinite(pricePerUnit) || pricePerUnit < 0.0) return fail("Invalid trade price");
+
+    const double rawTotal = pricePerUnit * double(quantity);
+    if (!std::isfinite(rawTotal) || rawTotal > double(std::numeric_limits<int64_t>::max() / 2)) {
+        return fail("Trade value overflow");
+    }
+    const int64_t totalCredits = int64_t(std::llround(rawTotal));
+
+    WalletSavepoint sp(db_);
+    if (!sp.active()) return fail("database transaction error");
+
+    WalletState w = getOrCreateWallet(playerId);
+    const size_t idx = size_t(commodity);
+    if (isBuy) {
+        if (w.credits < totalCredits) return fail("Insufficient credits");
+        if (w.cargo[idx] > std::numeric_limits<int32_t>::max() - quantity) return fail("Cargo overflow");
+        w.credits -= totalCredits;
+        w.cargo[idx] += quantity;
+    } else {
+        if (w.cargo[idx] < quantity) return fail("Insufficient cargo");
+        if (w.credits > std::numeric_limits<int64_t>::max() - totalCredits) return fail("Credits overflow");
+        w.cargo[idx] -= quantity;
+        w.credits += totalCredits;
+    }
+
+    std::string sqlErr;
+    Stmt upd;
+    if (!upd.prepare(db_, "UPDATE player_wallets SET credits=?, cargo_blob=? WHERE player_id=?;", sqlErr)) {
+        return fail("database update failed");
+    }
+    sqlite3_bind_int64(upd.get(), 1, w.credits);
+    bindText(upd.get(), 2, serializeCargoBlob(w.cargo));
+    sqlite3_bind_int64(upd.get(), 3, toSigned64(playerId));
+    if (sqlite3_step(upd.get()) != SQLITE_DONE) return fail("database write failed");
+
+    if (!sp.commit()) return fail("database commit failed");
+    if (outWallet) *outWallet = w;
+    if (outReason) outReason->clear();
+    return true;
+}
+
+bool WorldStore::spendStructureMaterials(PlayerId playerId, double cost, WalletState* outWallet) {
+    if (!std::isfinite(cost) || cost < 0.0) return false;
+    if (cost == 0.0) {
+        if (!db_ || playerId == 0) return false;
+        const WalletState w = getOrCreateWallet(playerId);
+        if (outWallet) *outWallet = w;
+        return true;
+    }
+    return adjustWallet(playerId, 0, -cost, outWallet);
+}
+
+bool WorldStore::refundStructureMaterials(PlayerId playerId, double refund, WalletState* outWallet) {
+    if (!std::isfinite(refund) || refund < 0.0) return false;
+    if (refund == 0.0) {
+        if (!db_ || playerId == 0) return false;
+        const WalletState w = getOrCreateWallet(playerId);
+        if (outWallet) *outWallet = w;
+        return true;
+    }
+    return adjustWallet(playerId, 0, refund, outWallet);
+}
+
 }  // namespace wx::server
