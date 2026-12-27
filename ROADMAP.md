@@ -1,0 +1,79 @@
+# Relays of Dawn — Roadmap
+
+> Living development roadmap and gap review for **Relays of Dawn**.
+> Baseline verified at `main` (`bcdae5d`): Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **63/63** unit tests green (`ctest`).
+
+---
+
+## Completed
+
+### Universe, Navigation & Exploration
+- [x] Infinite deterministic galaxies, Milky Way + Yale BSC5 real stars + Sol starting system (`src/galaxy/`)
+- [x] True-scale planets, ringed gas giants, nebulae, and Kerr black holes with gravitational lensing
+- [x] Immutable Crockford Base32 addressing (`XXXX-XXXX`, galactic prefixes, planet suffixes) (`src/world/address.{h,cpp}`)
+- [x] EVE-style 3D triangulation probe scanning (`Y` / `U` / `I`) across system & galactic scales (`src/scan/probes.{h,cpp}`)
+- [x] Multi-hop Galactic Route Planner (`src/galaxy/route_planner.{h,cpp}`) with corridor A*, HUD `NAV ROUTE` strip, and auto-advance on jump arrival
+- [x] Persistent 31-entry Explorer's Codex & Galactic Records (`src/world/codex.{h,cpp}`) with discovery bounties and `Codex` tab in `L`
+- [x] Optional **Find Earth (Lost)** triangulation quest (`--lost-earth`)
+
+### Relays, Planets & Living Worlds
+- [x] Cathedral Basalt **Dawn Relays** (`prismatic_arch.glb`), Sci-Fi Wormhole Relays, and Orbital Wormholes
+- [x] Dormant vs active relays (`1%` initially lit), Energy Core harvesting & installation to reignite the network
+- [x] 4 Civilization Eras (**Prehistoric**, **Medieval**, **Industrial**, **Sci-Fi Metropolis**) with 24 PBR city GLBs & realistic night light pollution
+- [x] Living planet visuals: volumetric polar auroras, 5-octave animated oceans & Beer-Lambert absorption, smooth beaches/riverbanks, coastal cliffs, dense conifers/flora
+- [x] Deterministic Dynamic Planetary Weather (`src/planet/weather.{h,cpp}`): `Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`, subtle flight turbulence, wind audio modulation, 2D precipitation overlay & HUD badge
+
+### Outposts, Economy & Progression
+- [x] Modular parcel claiming (`P`) and building (`K`) with 12 prefabs across 3 AAA architectural styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y` live switcher)
+- [x] Functional Outpost Modules (`src/build/outpost_ops.{h,cpp}`):
+  - `HabitatPod` passive credit/material yield + collectable storage
+  - `LandingPad` free instant refuel + `-15%` ship upgrade workshop discount
+  - `WatchTower` system-wide probe scan strength & D-Scan boost
+  - `BeaconPylon` trade margin bonus & high-visibility nav beacon
+- [x] Dynamic 8-commodity trade economy (`src/world/trade.{h,cpp}`) + courier contracts (`src/world/contracts.{h,cpp}`)
+- [x] **8 × 5-Tier Ship Upgrades**: `fuelEfficiency`, `cargoCapacity`, `scannerSpeed`, `hyperdriveRange`, `probeStrength`, `thrusterOverdrive`, `fuelScoop` (Solar Corona Fuel Scooping), `extractorRig`, with live `SHIP TELEMETRY` in `M`
+- [x] Explorer Reputation & 6 Ranks (*Drifter → Dawn Architect*) with rank perks and "Reignite the Network" bounties (`src/world/reputation.{h,cpp}`)
+- [x] 5-Stage Guided Core-Loop Milestone Tracker (`src/world/milestones.{h,cpp}`)
+
+### Ships, Audio & Multiplayer (Protocol v9)
+- [x] 3 AAA PBR ship designs (`modern`, `classic`, `runic`) + full 3D interior cockpits (`V`)
+- [x] Procedural 12-theme contextual soundtrack + onboard radio (`Esc > Audio`), per-surface Foley footsteps, and occluded sun lens glare
+- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v9:
+  - Real-time ships/avatars, chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
+  - Explorer Rank sync on nameplates & chat, `Shift+B` Co-op Waypoint Beacons with 3D diamonds, and `Online` roster tab in `L`
+  - Co-op Relay Reignition announcements & system-wide bonuses, plus Visitor-Open `LandingPad` free refuel & owner hospitality tips
+- [x] Automated Windows x64 CI artifact (`relays-of-dawn-windows`) via GitHub Actions
+
+---
+
+## Missing & Next Milestones (Gap Review)
+
+### Priority 1 — Polish, Immersion & Visual Feedback
+- [ ] **3D Galaxy Route Line Rendering**: Draw the plotted multi-hop `activeRoute_` hops as glowing cyan/gold segments directly in the 3D galaxy view (currently HUD strip + next-hop targeting).
+- [ ] **Ship Livery & Cockpit HUD Themes**: Selectable hull paint schemes (*Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent colors, persisted in `settings.txt` and synced to peers in Protocol v10.
+- [ ] **Volumetric Weather Atmosphere**: Couple `WeatherState::visibilityFactor` directly into the planet terrain/sky fog shader and add 3D world-space rain/snow/dust particles in addition to the 2D overlay.
+- [ ] **Full End-to-End Live Playtest Pass**: Hands-on verification of manual flight, atmospheric entry, landing, on-foot traversal, probe triangulation, outpost building, and 2-client LAN multiplayer (currently verified via unit tests and headless renders).
+
+### Priority 2 — Deep Colonization, Economy & Crafting
+- [ ] **Multi-Resource Gathering & Blueprint Crafting**: Expand beyond single `"Materials"` into distinct mined resources (e.g. *Silicates*, *Rare Metals*, *Cryo-Ice*, *Exotic Shards*) used to craft high-tier ship modules and advanced outpost prefabs.
+- [ ] **Outpost Power & Storage Grid**: Add a `SolarArray` / `FusionGenerator` power budget so high-tier outpost facilities (`WatchTower`, `BeaconPylon`, `HabitatPod`) require balanced power + storage modules.
+- [ ] **Persistent Server-Side Outpost Yield & Parcel Permissions**: Move outpost yield accrual onto `WorldStore` in multiplayer and let owners toggle parcel permissions (*Private*, *Squad*, *Public Visitors*).
+- [ ] **NPC / Automated Trade Traffic**: Visible ambient freighters landing at Sci-Fi Metropolises and bustling relays, plus optional player-funded automated trade links between owned outposts.
+
+### Priority 3 — World Variety, Mysteries & Exploration Depth
+- [ ] **True Traversable Space Wormholes**: Free-floating spatial anomalies with stable bidirectional destinations, detectable via gravitic probe signatures and shareable via immutable codes (from `specs/task-breakdown.md`).
+- [ ] **Ancient Ruins Lore & Glyph Decoding**: Interactable monoliths and data terminals in ruined civilizations that reveal procedural/authored lore entries in the Codex and grant hints toward rare relays or the Lost Earth quest.
+- [ ] **Suit Survival & Planetary Hazards**: Thermal/radiation/storm pressure on extreme worlds (Lava, Ice Blizzard, High-G) with craftable suit upgrades and shelter inside `HabitatPod`s.
+- [ ] **Dynamic Moons & Orbital Motion**: True orbiting moons around gas giants/terrestrial planets, eclipses, and time-varying planetary alignments.
+- [ ] **Richer Surface Ecosystems**: Distinct fauna behaviors (herding, fleeing, ambient calls) and biome-specific geological landmarks (canyons, craters, geysers, crystal caves).
+
+### Priority 4 — Social Multiplayer & Endgame
+- [ ] **Squads / Explorer Guilds**: Form persistent squads/factions with shared outpost building rights, squad-only chat/beacons, and guild tags in the Galactic Directory.
+- [ ] **Server-Authoritative Economy & Anti-Cheat**: Validate player credits, cargo, materials, and upgrade purchases server-side in `WorldStore` (currently client-trusted for early alpha).
+- [ ] **Galactic Community Events**: Periodic server-driven goals (e.g. *"Reignite 10 Dormant Relays in Sector Orion"* or *"Deliver 5,000 Alloys to Frontier Hub"*) with shared progress bars and exclusive cosmetics/titles.
+- [ ] **Public Server Browser & Discovery**: Lightweight server list / LAN UDP auto-discovery in the Title Menu so players can join local or public universes without typing IP:port.
+
+### Priority 5 — Release, UX & Distribution
+- [ ] **Gamepad / HOTAS & Steam Deck Support**: Full controller mapping for flight, on-foot movement, radial quick-menus, and UI navigation.
+- [ ] **Localization (EN / FR)**: Externalize UI strings so players can switch cleanly between English and French in `Esc > Settings`.
+- [ ] **Packaging & Releases**: Automated tagged GitHub Releases with Windows zip/installer, Linux AppImage/Flatpak, and optional bundled Poly Haven CC0 material pack.
