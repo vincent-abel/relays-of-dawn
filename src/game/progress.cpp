@@ -114,6 +114,13 @@ bool Progress::save(std::string& error, uint64_t now) {
                 out << "milestones " << saneMilestonesMask(u.milestones.completedMask) << "\n";
             }
             {
+                const ResourcePouch rp = saneResourcePouch(u.rareResources);
+                if (!rp.empty()) {
+                    out << "rare_resources " << rp.counts[0] << ' ' << rp.counts[1] << ' '
+                        << rp.counts[2] << ' ' << rp.counts[3] << "\n";
+                }
+            }
+            {
                 const CodexState cx = saneCodexState(u.codex);
                 if (cx.biomesMask != 0u || cx.erasMask != 0u || cx.starClassesMask != 0u || cx.phenomenaMask != 0u) {
                     out << "codex_masks " << cx.biomesMask << ' ' << cx.erasMask << ' '
@@ -309,6 +316,11 @@ void Progress::read() {
         } else if (word == "milestones") {
             uint32_t mask = 0;
             if (f >> mask) u->milestones.completedMask = saneMilestonesMask(mask);
+        } else if (word == "rare_resources") {
+            ResourcePouch rp;
+            if (f >> rp.counts[0] >> rp.counts[1] >> rp.counts[2] >> rp.counts[3]) {
+                u->rareResources = saneResourcePouch(rp);
+            }
         } else if (word == "codex_masks") {
             uint32_t biomes = 0, eras = 0, stars = 0, phenomena = 0;
             if (f >> biomes >> eras >> stars >> phenomena) {

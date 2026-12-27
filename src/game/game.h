@@ -332,6 +332,7 @@ private:
         void holdChanged() override;
         double maxMaterials() const override;
         double extractorMultiplier() const override;
+        std::optional<std::pair<RareResource, int>> awardRareResource(const ResourceNode& node, double extractorMult) override;
         std::string keyName(Action action) const override;
         void notify(const std::string& text) override;
         void sound(Sound sound) override;
@@ -1195,17 +1196,22 @@ private:
     bool swallowNextChar_ = false;
 
     // Courier contracts, credits economy, and settlement market (game_contracts.cpp).
+    enum class MarketTab : uint8_t { Contracts = 0, Trade = 1, Crafting = 2 };
     struct ContractUiHit {
         ui::Rect rect;
-        enum class Kind { Contract, Materials, Core, Upgrade } kind = Kind::Upgrade;
+        enum class Kind { Contract, Materials, Core, Upgrade, Tab, Craft } kind = Kind::Upgrade;
         int index = 0;
     };
     bool contractUi_ = false;
+    MarketTab marketTab_ = MarketTab::Contracts;
+    double probeBoostSec_ = 0.0;
     std::vector<ContractUiHit> contractUiHits_;
     std::vector<Contract> availableContracts_;
     PlanetKey contractsOrigin_;
     int64_t credits() const { return progress_.here().credits; }
     const ShipUpgrades& upgrades() const { return progress_.here().upgrades; }
+    ResourcePouch& rareResources() { return progress_.here().rareResources; }
+    const ResourcePouch& rareResources() const { return progress_.here().rareResources; }
     const std::optional<Contract>& activeContract() const { return progress_.here().activeContract; }
     bool atLivingSettlement() const;
     bool atOwnedOutpostPad() const;
@@ -1213,12 +1219,15 @@ private:
     void checkContractDelivery();
     void toggleContractUi();
     void drawContractUi();
+    void drawCraftingUi();
     bool contractUiKey(int key);
+    bool craftingUiKey(int key);
     bool contractUiClick(double x, double y);
     void acceptContract(int index);
     void buyMaterials();
     void buyCore();
     void buyUpgrade(int which);
+    void craftBlueprint(BlueprintId id);
     void targetActiveContract();
 
     // Functional outpost operations (build/outpost_ops.h, game_build.cpp).
@@ -1231,7 +1240,6 @@ private:
     float drawOutpostOpsHud(float x, float y);
 
     // Inter-outpost trade & era-based dynamic economy (game_trade.cpp).
-    bool tradeTab_ = false;
     int tradeSelected_ = 0;
     TradeState& trade() { return progress_.here().trade; }
     const TradeState& trade() const { return progress_.here().trade; }

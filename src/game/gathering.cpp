@@ -199,7 +199,16 @@ void Gathering::mine(double dt, const GatherSituation& at) {
         host_.notes()[worldOf(n)][n.node.id].left = -1;       // whole again when it comes back
         host_.take(worldOf(n), n.node.id);
         host_.sound(Sound::Target);
-        if (mult > 1.001) {
+        const auto rare = host_.awardRareResource(n.node, mult);
+        if (rare.has_value()) {
+            if (mult > 1.001) {
+                host_.notify(fmt("+%.0f Materials, +%d %s (%.0f%% rig yield)  -  %.0f/%.0f in hold",
+                                 harvested_, rare->second, rareResourceName(rare->first), mult * 100.0, hold.materials, cap));
+            } else {
+                host_.notify(fmt("+%.0f Materials, +%d %s  -  %.0f/%.0f in hold",
+                                 harvested_, rare->second, rareResourceName(rare->first), hold.materials, cap));
+            }
+        } else if (mult > 1.001) {
             host_.notify(fmt("Deposit extracted (+%.0f mat, %.0f%% rig yield)  -  %.0f/%.0f in hold",
                              harvested_, mult * 100.0, hold.materials, cap));
         } else {

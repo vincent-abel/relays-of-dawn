@@ -131,6 +131,9 @@ Game::Refuel Game::refuelSource() const {
 }
 
 void Game::updateFuel(double dt) {
+    if (probeBoostSec_ > 0.0) {
+        probeBoostSec_ = std::max(0.0, probeBoostSec_ - std::max(0.0, dt));
+    }
     refuel_ = Refuel::None;
     solarScoopRate_ = 0.0;
     solarScoopProximity_ = 0.0;

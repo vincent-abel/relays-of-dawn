@@ -8,7 +8,9 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "audio/synth.h"
@@ -16,6 +18,7 @@
 #include "galaxy/system.h"
 #include "game/scanner.h"
 #include "game/settings.h"
+#include "world/crafting.h"
 #include "world/gameplay.h"
 #include "world/resources.h"
 #include "world/types.h"
@@ -78,6 +81,9 @@ public:
     virtual void holdChanged() = 0;               // or the notes
     virtual double maxMaterials() const { return play::kMaterialsHeld; }
     virtual double extractorMultiplier() const { return 1.0; }
+    virtual std::optional<std::pair<RareResource, int>> awardRareResource(const ResourceNode& /*node*/, double /*extractorMult*/) {
+        return std::nullopt;
+    }
     virtual std::string keyName(Action action) const = 0;
     virtual void notify(const std::string& text) = 0;
     virtual void sound(Sound sound) = 0;
