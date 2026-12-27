@@ -9,7 +9,7 @@ namespace wx {
 
 namespace {
 
-constexpr int kDust = 0, kPlasma = 1;
+constexpr int kDust = 0, kPlasma = 1, kGeyserSteam = 2, kCrystalShimmer = 3;
 
 // Every patch is two triangles made from the vertex number alone; where a patch is and how it looks
 // follow from its number, the time, and the kind of effect.
@@ -53,7 +53,7 @@ void main() {
                 vFade = uAmount * smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.6, 0.78, age));
             }
         }
-    } else {
+    } else if (uKind == 1) {
         // Plasma: streaks that start on the shock ahead of the bow and stream back past the hull.
         float life = 0.35 + 0.25 * hash1(k * 1.9);
         age = fract(uTime / life + hash1(k * 3.7));
@@ -64,6 +64,26 @@ void main() {
         stretch = vec3(0.0, 0.0, 4.0 + 5.0 * hash1(k * 8.3));
         size = 0.28 + 0.45 * hash1(k * 9.1);
         vFade = uAmount * smoothstep(0.0, 0.1, age) * pow(1.0 - age, 1.4);
+    } else if (uKind == 2) {
+        // Thermal Geyser steam plume: rising billowing translucent mist column.
+        float life = 2.2 + 1.6 * hash1(k * 2.3);
+        age = fract(uTime / life + hash1(k * 4.1));
+        float a = hash1(k * 5.7) * 6.2832 + age * 1.1 * (hash1(k * 6.9) - 0.5);
+        float spread = (0.7 + 4.8 * pow(age, 1.35)) * (0.55 + 0.45 * hash1(k * 8.1));
+        float rise = 0.4 + uExtent * (0.45 + 0.55 * uAmount) * pow(age, 0.85) * (0.8 + 0.35 * hash1(k * 9.7));
+        p = vec3(cos(a) * spread, rise, sin(a) * spread);
+        size = 1.1 + 3.8 * age + 1.0 * hash1(k * 11.3);
+        vFade = uAmount * smoothstep(0.0, 0.14, age) * pow(1.0 - age, 1.3) * 0.52;
+    } else {
+        // Crystal Cavern shimmer: glowing crystalline cluster sparks & prismatic motes.
+        float life = 3.0 + 2.4 * hash1(k * 2.9);
+        age = fract(uTime / life + hash1(k * 4.7));
+        float a = hash1(k * 6.1) * 6.2832 + 0.25 * sin(uTime * 0.6 + k);
+        float r = uExtent * sqrt(hash1(k * 7.3));
+        float y = 0.4 + (2.5 + 6.5 * hash1(k * 9.1)) * age + 0.5 * sin(uTime * 1.4 + k * 1.7);
+        p = vec3(cos(a) * r, y, sin(a) * r);
+        size = 0.22 + 0.52 * hash1(k * 10.7) * (0.7 + 0.3 * sin(uTime * 2.5 + k));
+        vFade = uAmount * smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.70, 1.0, age)) * 0.68;
     }
     vec3 centre = uOrigin + uAxes * (p * 0.001);
     vec3 across = uCamRight, along = uCamUp;
@@ -97,11 +117,17 @@ void main() {
     float soft = exp(-r2 * 2.2) * (1.0 - r2);
     if (vDrop > 0.5) {
         oCol = vec4(uColor * 1.25, vFade * (1.0 - r2 * r2));
-    } else if (uKind == 0) {
-        // Dust is torn into wisps, not a round puff.
-        float wisp = texture(uNoise, vec3(vCorner * 0.35 + vSeed * 7.0, vSeed * 3.0 + uTime * 0.07)).r;
-        float a = soft * vFade * smoothstep(0.25, 0.75, wisp + 0.25 * (1.0 - r2));
-        oCol = vec4(uColor * (0.8 + 0.4 * wisp), a);
+    } else if (uKind == 0 || uKind == 2) {
+        // Dust & thermal geyser steam wisps, sculpted by 3D noise.
+        float wisp = texture(uNoise, vec3(vCorner * 0.35 + vSeed * 7.0, vSeed * 3.0 + uTime * 0.09)).r;
+        float a = soft * vFade * smoothstep(0.22, 0.78, wisp + 0.28 * (1.0 - r2));
+        oCol = vec4(uColor * (0.82 + 0.36 * wisp), a);
+    } else if (uKind == 3) {
+        // Glowing crystalline shimmer: bright prismatic core with soft aura.
+        float core = exp(-r2 * 7.5);
+        float twinkle = 0.72 + 0.28 * sin(uTime * 3.2 + vSeed * 25.13);
+        vec3 col = mix(uColor, vec3(0.95, 0.98, 1.0), core * 0.6);
+        oCol = vec4(col * (soft * 0.75 + core * 0.9) * vFade * twinkle, 1.0);
     } else {
         // Plasma: white-yellow where it is born, orange then deep red as it cools.
         vec3 col = mix(vec3(1.0, 0.95, 0.75), vec3(1.0, 0.42, 0.10), smoothstep(0.0, 0.3, vAge));
@@ -525,7 +551,8 @@ void EffectsRenderer::draw(const EffectsView& view) {
     const double burn = view.hyperspace ? 1.0 : view.thrust;
     const bool hasMotes = view.motes != EffectsView::MoteKind::None && view.moteAmount > 0.01;
     const bool hasPrecip = view.precip != EffectsView::PrecipKind::None && view.precipDensity > 0.01;
-    if (burn < 0.01 && view.dust < 0.01 && view.heat < 0.01 && !hasMotes && !hasPrecip) return;
+    const bool hasLandmarks = view.landmarkEmitterCount > 0;
+    if (burn < 0.01 && view.dust < 0.01 && view.heat < 0.01 && !hasMotes && !hasPrecip && !hasLandmarks) return;
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_GREATER);
     glDepthMask(GL_FALSE);
@@ -538,6 +565,22 @@ void EffectsRenderer::draw(const EffectsView& view) {
 
     // 3D world-space volumetric precipitation driven by dynamic planetary weather.
     if (hasPrecip) drawPrecipitation(view);
+
+    // Geological landmark emitters: thermal geyser steam plumes & crystal cavern shimmer clusters.
+    for (int i = 0; i < std::min(view.landmarkEmitterCount, EffectsView::kMaxLandmarkEmitters); ++i) {
+        const EffectsView::LandmarkEmitter& em = view.landmarkEmitters[i];
+        if (em.intensity <= 0.01) continue;
+        const dvec3 up = normalize(em.up);
+        const dvec3 east = normalize(cross(up, std::fabs(up.y) < 0.9 ? dvec3(0, 1, 0) : dvec3(1, 0, 0)));
+        const dvec3 axes[3] = {east, up, cross(east, up)};
+        if (em.kind == EffectsView::LandmarkEmitter::Kind::GeyserSteam) {
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            particles(view, kGeyserSteam, 96, em.originKm, axes, em.color, em.intensity, em.extentM);
+        } else {
+            glBlendFunc(GL_ONE, GL_ONE);
+            particles(view, kCrystalShimmer, 72, em.originKm, axes, em.color, em.intensity, em.extentM);
+        }
+    }
 
     // Dust, under everything else.
     if (view.dust > 0.01) {

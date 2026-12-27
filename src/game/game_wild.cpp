@@ -100,6 +100,8 @@ void Game::updateWild() {
         fauna_.reset();
         wildTerrain_ = nullptr;
         wildClock_ = -1;
+        nearbyLandmarks_.clear();
+        landmarkPlanet_ = -1;
         return;
     }
     const Planet& p = system_.planets[size_t(nearPlanet_)];
@@ -122,15 +124,60 @@ void Game::updateWild() {
     wildFar_->update(normalize(camera), kFarTreeBudget);
     if (altitudeKm_ < kSwardAltitudeKm) sward_->update(normalize(camera), wildClock_ < 0 ? kSwardSettleBudget : kSwardBudget);
 
-    // What frightens the animals: the walker, the parked ship, the ship in flight (the more, the lower
-    // it goes).
+    // What animals react to: the walker (speed-aware for curious/fleeing), the parked/landing ship,
+    // and the ship in flight (the more, the lower it goes).
     std::vector<FaunaThreat> threats;
-    if (onFoot_) threats.push_back({back.rotate(sysKm_ - p.posKm), kWalkerReachM});
-    else threats.push_back({back.rotate(sysKm_ - p.posKm), kShipReachM * (1.0 + 0.5 * smoothstep(0.3, 0.02, altitudeKm_))});
-    if (onFoot_ && parked_.valid && parked_.planet == nearPlanet_) threats.push_back({back.rotate(parked_.posKm - p.posKm), kShipReachM * 0.4});
+    if (onFoot_) {
+        const double walkerSpeedMs = length(footVelKmS_) * 1000.0;
+        threats.push_back({back.rotate(sysKm_ - p.posKm), kWalkerReachM, walkerSpeedMs, false});
+    } else {
+        threats.push_back({back.rotate(sysKm_ - p.posKm), kShipReachM * (1.0 + 0.5 * smoothstep(0.3, 0.02, altitudeKm_)), speedKmS_ * 1000.0, true});
+    }
+    if (onFoot_ && parked_.valid && parked_.planet == nearPlanet_) {
+        const bool landing = shipArriving_ > 0.0;
+        threats.push_back({back.rotate(parked_.posKm - p.posKm), landing ? 60.0 : 28.0, landing ? 15.0 : 0.0, true});
+    }
     const double dt = wildClock_ < 0 ? 0.0 : std::clamp(time_ - wildClock_, 0.0, 0.25);
     wildClock_ = time_;
     fauna_->update(camera, time_, dt, threats);
+    updateLandmarks();
+}
+
+void Game::updateLandmarks() {
+    if (!inSystem_ || nearPlanet_ < 0 || size_t(nearPlanet_) >= system_.planets.size()) {
+        nearbyLandmarks_.clear();
+        landmarkPlanet_ = -1;
+        return;
+    }
+    const Planet& p = system_.planets[size_t(nearPlanet_)];
+    if (!isLandable(p.type)) {
+        nearbyLandmarks_.clear();
+        landmarkPlanet_ = -1;
+        return;
+    }
+    const dvec3 bodyPos = spin(nearPlanet_).conjugate().rotate(sysKm_ - p.posKm);
+    const dvec3 bodyDir = normalize(bodyPos);
+    const double radiusM = p.radiusKm * 1000.0;
+    const double movedM = landmarkPlanet_ == nearPlanet_ ? length(bodyDir - landmarkFocusDir_) * radiusM : 1e9;
+    if (landmarkPlanet_ != nearPlanet_ || movedM > 60.0) {
+        nearbyLandmarks_ = generatePlanetLandmarks(p.seed, p.type, radiusM, bodyDir, 700.0);
+        landmarkPlanet_ = nearPlanet_;
+        landmarkFocusDir_ = bodyDir;
+    }
+}
+
+bool Game::inCrystalCavern(int planet, const dvec3& bodyDir) const {
+    if (!inSystem_ || planet < 0 || size_t(planet) >= system_.planets.size()) return false;
+    const Planet& p = system_.planets[size_t(planet)];
+    if (!isLandable(p.type)) return false;
+    const double radiusM = p.radiusKm * 1000.0;
+    const std::vector<SurfaceLandmark> nearby = generatePlanetLandmarks(p.seed, p.type, radiusM, bodyDir, 60.0);
+    for (const SurfaceLandmark& lm : nearby) {
+        if (lm.kind != LandmarkKind::CrystalCavern) continue;
+        const double distM = std::acos(clampd(dot(lm.unitDir, normalize(bodyDir)), -1.0, 1.0)) * radiusM;
+        if (distM <= lm.radiusM) return true;
+    }
+    return false;
 }
 
 bool Game::insideClaimedParcel(const dvec3& bodyPosKm, double bufferM) const {

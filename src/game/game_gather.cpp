@@ -114,8 +114,16 @@ std::optional<std::pair<RareResource, int>> Game::GatherLink::awardRareResource(
     const Planet& p = game_.system_.planets[size_t(node.planet)];
     const bool nearRuins = node.kind == ResourceKind::Debris ||
                            game_.planetCivilization(node.planet).state == SettlementState::Ruins;
-    const RareResource res = rareResourceForPlanet(p.type, nearRuins);
-    const int qty = rareYieldForDeposit(extractorMult);
+    RareResource res = rareResourceForPlanet(p.type, nearRuins);
+    int qty = rareYieldForDeposit(extractorMult);
+    // Gathering inside a Crystal Cavern geological landmark grants a +50% rare ExoticShards/Silicates bonus.
+    if (game_.inCrystalCavern(node.planet, node.dir)) {
+        if (res != RareResource::ExoticShards && res != RareResource::Silicates) {
+            res = RareResource::ExoticShards;
+        }
+        qty = std::max(qty + 1, int(std::lround(double(qty) * 1.5)));
+        game_.notify(fmt("Crystal Cavern bonus: +50%% %s (+%d)", rareResourceName(res), qty));
+    }
     game_.rareResources().add(res, qty);
     game_.progress_.touch();
     return std::make_pair(res, qty);

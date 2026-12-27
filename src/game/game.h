@@ -67,6 +67,7 @@
 #include "game/gate_ring.h"
 #include "game/gathering.h"
 #include "planet/sward.h"
+#include "planet/landmarks.h"
 #include "planet/wild_cover.h"
 #include "planet/fauna.h"
 #include "render/wild_life_renderer.h"
@@ -1286,6 +1287,15 @@ private:
     bool nearHabitatShelter() const;
     void updateSuitHazard(double dt);
     float drawSuitShieldHud(float x, float y);
+
+    // Geological surface landmarks (planet/landmarks.h).
+    std::vector<SurfaceLandmark> nearbyLandmarks_;
+    int landmarkPlanet_ = -1;
+    dvec3 landmarkFocusDir_;
+    void updateLandmarks();
+    bool inCrystalCavern(int planet, const dvec3& bodyDir) const;
+    float drawLandmarkBadge(float x, float y);
+    void drawLandmarkMarkers();
 
     // "Find Earth" long-term quest mode (world/quest.h).
     double questCompleteBannerTime_ = -1e9;

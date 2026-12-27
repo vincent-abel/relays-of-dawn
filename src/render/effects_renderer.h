@@ -50,6 +50,20 @@ struct EffectsView {
     dvec3 precipCamWorldKm;       // camera position in planet-centred frame (km), for wrapping volume
     dvec3 precipUp{0, 1, 0};      // local vertical away from the planet
     float precipTint[3] = {1.0f, 1.0f, 1.0f};
+
+    // 3D volumetric emitters for nearby geological landmarks (erupting thermal geysers & crystal caverns).
+    struct LandmarkEmitter {
+        enum class Kind : uint8_t { GeyserSteam = 0, CrystalShimmer = 1 };
+        Kind kind = Kind::GeyserSteam;
+        dvec3 originKm;            // landmark surface origin relative to camera (km)
+        dvec3 up{0, 1, 0};         // planet surface normal at landmark
+        double intensity = 0.0;    // [0, 1] eruption burst or shimmer strength
+        double extentM = 20.0;     // plume height (m) or crystal cluster radius (m)
+        float color[3] = {0.88f, 0.94f, 0.98f};
+    };
+    static constexpr int kMaxLandmarkEmitters = 6;
+    LandmarkEmitter landmarkEmitters[kMaxLandmarkEmitters];
+    int landmarkEmitterCount = 0;
 };
 
 class EffectsRenderer {

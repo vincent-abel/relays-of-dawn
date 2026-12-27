@@ -27,8 +27,48 @@ enum class Creature : uint8_t {
 constexpr int kCreatureCount = int(Creature::Count);
 const char* creatureName(Creature c);
 
+enum class FaunaBehavior : uint8_t {
+    Grazing = 0,
+    Herding = 1,
+    Fleeing = 2,
+    Curious = 3
+};
+const char* faunaBehaviorName(FaunaBehavior b);
+
+// Pure state-machine inputs for a single surface creature in a local tangent frame (metres).
+struct FaunaBehaviorInput {
+    FaunaBehavior current = FaunaBehavior::Grazing;
+    double stateTimerSec = 0.0;        // remaining seconds in transient state (e.g. fleeing)
+    dvec3 posM;                        // creature position in local tangent plane (metres)
+    dvec3 forward{1, 0, 0};            // current unit heading in tangent plane
+    dvec3 playerPosM;                  // walker position (metres)
+    double playerSpeedMs = 0.0;        // walker ground speed (m/s)
+    bool hasPlayer = false;
+    dvec3 shipPosM;                    // ship position (metres)
+    bool hasShip = false;
+    bool shipActive = false;           // ship flying/landing nearby
+    dvec3 herdCenterM;                 // centroid of other group members (metres)
+    dvec3 herdHeading{1, 0, 0};        // average heading of other group members
+    double nearestMateDistM = 1e9;     // distance to nearest herd mate (metres)
+    dvec3 nearestMatePosM;             // position of nearest herd mate (metres)
+    int herdCount = 0;                 // number of other group members
+};
+
+struct FaunaBehaviorOutput {
+    FaunaBehavior next = FaunaBehavior::Grazing;
+    double nextTimerSec = 0.0;
+    dvec3 desiredDir{1, 0, 0};         // unit tangent heading to steer toward
+    double desiredSpeedMs = 0.0;       // desired ground speed (m/s)
+    double alarm = 0.0;                // 0..1
+    double graze = 0.0;                // 0..1
+};
+
+// Pure deterministic behavior transition for surface fauna (Grazing, Herding, Fleeing, Curious).
+FaunaBehaviorOutput stepFaunaBehavior(const FaunaBehaviorInput& in, double dt);
+
 struct Animal {
     Creature kind = Creature::Grazer;
+    FaunaBehavior behavior = FaunaBehavior::Grazing;
     dvec3 posKm;            // planet frame: the feet of a walker, the body of a bird or a fish
     dvec3 up;               // unit, from the planet's centre
     dvec3 forward;          // unit, along the ground: the way it faces
@@ -44,10 +84,12 @@ struct Animal {
     dvec3 movedKm;          // how far it went at the last update (planet frame): its motion on the picture
 };
 
-// What the animals run from: the walker, a ship.
+// What the animals react to: the walker, a ship.
 struct FaunaThreat {
     dvec3 posKm;            // planet frame
     double reachM = 30;     // they run when it is nearer than this
+    double speedMs = 6.0;   // ground speed (m/s); default > 5.5 keeps legacy sprint/threat callers fleeing
+    bool isShip = false;    // true for a landed or flying ship
 };
 
 // The kind of animals a place would hold, from its climate (the same climate as the plants'). Pure.
@@ -84,6 +126,8 @@ private:
         dvec3 measuredAt;
         double wait = 0;      // seconds until it moves again (a grazer)
         double gait = 0, pace = 0, graze = 0, alarm = 0, pitch = 0;
+        FaunaBehavior behavior = FaunaBehavior::Grazing;
+        double behaviorTimer = 0.0;
         bool leveled = false;   // its height and lean were measured where it stands now
         dvec3 leveledFacing;    // facing this way
         double bedKm = -1e9;    // a fish: the height of the bed under it, measured at bedAt

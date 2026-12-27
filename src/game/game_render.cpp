@@ -1306,6 +1306,58 @@ void Game::render() {
                     for (int i = 0; i < 3; ++i) ev.precipTint[i] = float((0.65f + 0.35f * sunRgb[i]) * day);
                 }
             }
+            // Geological landmark emitters: rising steam plumes on erupting Thermal Geysers &
+            // glowing crystalline shimmer on Crystal Caverns.
+            if (!nearbyLandmarks_.empty() && landmarkPlanet_ == nearPlanet_ && planets_) {
+                const Terrain* terrain = planets_->terrain(nearPlanet_);
+                if (terrain && terrain->solid()) {
+                    const Quat turned = spin(nearPlanet_);
+                    const dvec3 camSysKm = sysKm_ + cameraOffsetKm;
+                    float sunRgb[3];
+                    temperatureToRgb(system_.star.temp, sunRgb);
+                    for (const SurfaceLandmark& lm : nearbyLandmarks_) {
+                        if (ev.landmarkEmitterCount >= EffectsView::kMaxLandmarkEmitters) break;
+                        if (lm.kind != LandmarkKind::ThermalGeyser && lm.kind != LandmarkKind::CrystalCavern) continue;
+                        const double surfKm = terrain->radiusKm() + terrain->surfaceHeight(lm.unitDir);
+                        const dvec3 worldKm = p.posKm + turned.rotate(lm.unitDir * surfKm);
+                        const dvec3 relKm = worldKm - camSysKm;
+                        const double distM = length(relKm) * 1000.0;
+                        if (lm.kind == LandmarkKind::ThermalGeyser) {
+                            if (distM > 650.0) continue;
+                            const float erupt = evaluateGeyserEruption(lm, time_);
+                            if (erupt <= 0.1f) continue;
+                            EffectsView::LandmarkEmitter& em = ev.landmarkEmitters[ev.landmarkEmitterCount++];
+                            em.kind = EffectsView::LandmarkEmitter::Kind::GeyserSteam;
+                            em.originKm = relKm;
+                            em.up = turned.rotate(lm.unitDir);
+                            em.intensity = double(erupt) * (1.0 - smoothstep(450.0, 650.0, distM));
+                            em.extentM = lm.depthOrHeightM;
+                            const double day = 0.28 + 0.72 * smoothstep(-0.12, 0.28, dot(em.up, normalize(-p.posKm)));
+                            em.color[0] = float(0.86 * (0.7 + 0.3 * sunRgb[0]) * day);
+                            em.color[1] = float(0.92 * (0.7 + 0.3 * sunRgb[1]) * day);
+                            em.color[2] = float(0.96 * (0.7 + 0.3 * sunRgb[2]) * day);
+                        } else {
+                            if (distM > 550.0) continue;
+                            EffectsView::LandmarkEmitter& em = ev.landmarkEmitters[ev.landmarkEmitterCount++];
+                            em.kind = EffectsView::LandmarkEmitter::Kind::CrystalShimmer;
+                            em.originKm = relKm;
+                            em.up = turned.rotate(lm.unitDir);
+                            em.intensity = 0.85 * (1.0 - smoothstep(380.0, 550.0, distM));
+                            em.extentM = lm.radiusM * 0.65;
+                            // Biome-tinted crystal luminescence (cyan/ice, violet/volcanic, amber/desert, emerald/terran).
+                            if (p.type == PlanetType::Lava) {
+                                em.color[0] = 0.78f; em.color[1] = 0.42f; em.color[2] = 1.00f;
+                            } else if (p.type == PlanetType::Desert) {
+                                em.color[0] = 1.00f; em.color[1] = 0.76f; em.color[2] = 0.36f;
+                            } else if (p.type == PlanetType::Ice) {
+                                em.color[0] = 0.42f; em.color[1] = 0.88f; em.color[2] = 1.00f;
+                            } else {
+                                em.color[0] = 0.38f; em.color[1] = 0.96f; em.color[2] = 0.82f;
+                            }
+                        }
+                    }
+                }
+            }
         }
         WX_TRACE("effects");
         effects_->draw(ev);
