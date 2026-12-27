@@ -228,6 +228,11 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int mods) {
     if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9 && !g->onFoot_ && !g->dialUi_) g->targetBody(key - GLFW_KEY_0);
     if ((key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) && g->dialUi_ && !g->siteLit()) g->installCore();
     if (key == GLFW_KEY_BACKSPACE && g->dialUi_) g->gate_.eraseLastSign();
+    if (key == GLFW_KEY_BACKSPACE && !g->dialUi_ && !g->onFoot_ && !g->builder_.building() && g->hasActiveRoute()) {
+        g->clearActiveRoute(true);
+        g->target_.reset();
+        return;
+    }
     // A key may be bound to several actions, if the player wants it so.
     for (int i = 0; i < kActionCount; ++i)
         if (g->settings_.key[i] == key) g->press(Action(i));
@@ -290,7 +295,10 @@ void Game::press(Action action) {
         case Action::Jump: if (!onFoot_) startJump(); break;
         case Action::Abort:
             if (hyperdrive_.phase() != Drive::Normal) hyperdrive_.abort();   // drop out of hyperspace here
-            else target_.reset();
+            else {
+                clearActiveRoute(true);
+                target_.reset();
+            }
             break;
         case Action::JumpFurther: hyperdrive_.jumpFurther(); break;
         case Action::JumpNearer: hyperdrive_.jumpNearer(); break;

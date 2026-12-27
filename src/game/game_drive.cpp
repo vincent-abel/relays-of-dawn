@@ -39,6 +39,7 @@ void Game::switchGalaxy() {
     galaxy_ = data->galaxy;
     stars_ = std::make_unique<Starfield>(data, *jobs_);
     target_.reset();
+    clearActiveRoute(false);
     hoverStar_.reset();
     hoverGalaxy_.reset();
     hoverNebula_.reset();
@@ -207,6 +208,7 @@ void Game::DriveLink::arrived(int facingCity) {
         ++game_.findEarth().jumpsTaken;
         game_.progress_.touch();
     }
+    game_.advanceActiveRoute();
     if (facingCity < 0 || facingCity != game_.sitePlanet_) return;
     if (const std::optional<dvec3> city = game_.citySiteKm()) {
         game_.rot_ = game_.lastRot_ = quatLookAt(normalize(*city - game_.sysKm_), game_.siteFrame().up);
@@ -215,5 +217,71 @@ void Game::DriveLink::arrived(int facingCity) {
 }
 
 void Game::DriveLink::sound(Sound sound) { game_.synth_->trigger(sound); }
+
+// ---- Multi-hop route planner -------------------------------------------------------------------
+
+double Game::shipMaxJumpLy() const {
+    return kBaseSingleJumpLy * hyperdriveRangeMultiplier(upgrades());
+}
+
+double Game::shipFuelPerLy() const {
+    const double rangeMult = hyperdriveRangeMultiplier(upgrades());
+    const double rankFuelMult = 1.0 - jumpFuelDiscount(explorerRank().index);
+    const double fuelMult = fuelEfficiencyMultiplier(upgrades()) * rankFuelMult;
+    return play::kJumpPerLy * fuelMult / rangeMult;
+}
+
+void Game::clearActiveRoute(bool showToast) {
+    const bool hadRoute = hasActiveRoute();
+    activeRoute_ = JumpRoute{};
+    if (showToast && hadRoute) notify("Route cleared");
+}
+
+bool Game::targetStarWithRoute(const StarId& id, const Star& star, const dvec3& posLy, double distanceLy, const std::string& name) {
+    activeRoute_ = JumpRoute{};
+    const double maxJump = shipMaxJumpLy();
+    if (galaxy_ && distanceLy > maxJump + 1e-6) {
+        const StarRecord dest{id, star, posLy, name};
+        const double fuelAvail = rulesHold() ? hold().fuel : 1e9;
+        JumpRoute route = plotJumpRoute(*galaxy_, gal_, dest, maxJump, shipFuelPerLy(), fuelAvail);
+        if (route.reachable && !route.hops.empty()) {
+            activeRoute_ = std::move(route);
+            const RouteHop& first = activeRoute_.hops.front();
+            Target t;
+            t.kind = Target::Kind::Star;
+            t.star = {first.star.id, first.star.star, first.star.posLy, length(first.star.posLy - gal_), 0.0};
+            t.name = first.star.name;
+            target_ = t;
+            notify(fmt("Route plotted: %zu hops (%.0f Ly)", activeRoute_.hops.size(), activeRoute_.totalLy));
+            return true;
+        }
+    }
+    Target t;
+    t.kind = Target::Kind::Star;
+    t.star = {id, star, posLy, distanceLy, 0.0};
+    t.name = name;
+    target_ = t;
+    return false;
+}
+
+void Game::advanceActiveRoute() {
+    if (!hasActiveRoute()) return;
+    if (!advanceRoute(activeRoute_, gal_)) return;
+    if (activeRoute_.hops.empty()) {
+        activeRoute_ = JumpRoute{};
+        notify("Destination reached");
+        return;
+    }
+    activeRoute_.needsRefuel = rulesHold() && (activeRoute_.totalFuel > hold().fuel + 1e-9);
+    const RouteHop& next = activeRoute_.hops.front();
+    Target t;
+    t.kind = Target::Kind::Star;
+    t.star = {next.star.id, next.star.star, next.star.posLy, length(next.star.posLy - gal_), 0.0};
+    t.name = next.star.name;
+    target_ = t;
+    const int hopNum = activeRoute_.completedHops + 1;
+    const int totalHops = activeRoute_.completedHops + int(activeRoute_.hops.size());
+    notify(fmt("Next hop %d/%d: %s (%.0f Ly)", hopNum, totalHops, next.star.name.c_str(), next.legLy));
+}
 
 }  // namespace wx
