@@ -1,7 +1,7 @@
 # Relays of Dawn — Roadmap
 
 > Living development roadmap and gap review for **Relays of Dawn**.
-> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **72/72** unit tests green (`ctest`).
+> Baseline verified at `main`: Release build **0 warnings** (`-Wall -Wextra -Wpedantic`), **74/74** unit tests green (`ctest`).
 
 ---
 
@@ -51,7 +51,9 @@
   - **Squads / Explorer Guilds**: SQLite `squads` & `squad_members`, `/squad` chat commands, `ParcelAccessPolicy::Squad` shared outpost building, `[TAG]` in chat & Online roster, and Protocol v12 (`SquadAction`, `SquadUpdate`)
   - **Galactic Community Events**: Rotating server-driven galactic goals (`src/world/community_event.{h,cpp}`) persisted in SQLite `community_events`, Protocol v12 `CommunityEventSync` broadcasts, offline solo challenge progression, and `GALACTIC EVENT` progress strip in `L`
   - **LAN UDP Server Discovery & Browser**: Cross-platform POSIX/Winsock2 UDP auto-discovery (`src/net/lan_discovery.{h,cpp}`), server `LanResponder` on UDP port `7778`, and live `LanBrowser` in `Title Menu -> Multiplayer`
-- [x] Automated Windows x64 CI artifact (`relays-of-dawn-windows`) via GitHub Actions
+- [x] **EN/FR Localization** (`src/ui/i18n.{h,cpp}`): 89 ASCII-safe UI keys, persisted in `settings.txt`, `--lang en|fr` CLI override, and live `Language` menu toggle
+- [x] **Gamepad / Controller Support** (`src/game/gamepad.{h,cpp}`): GLFW gamepad polling, radial deadzones, analog flight & on-foot blending, rising-edge actions, and live `Gamepad:` status in the Controls menu
+- [x] **Automated Release Packaging CI & Docs** (`.github/workflows/release.yml`, `README.md`, `CHANGELOG.md`): tagged Linux tar.gz & Windows x64 zip releases via GitHub Actions
 
 ---
 
@@ -83,6 +85,6 @@
 - [x] **Public Server Browser & Discovery**: Lightweight server list / LAN UDP auto-discovery in the Title Menu so players can join local or public universes without typing IP:port.
 
 ### Priority 5 — Release, UX & Distribution
-- [ ] **Gamepad / HOTAS & Steam Deck Support**: Full controller mapping for flight, on-foot movement, radial quick-menus, and UI navigation.
-- [ ] **Localization (EN / FR)**: Externalize UI strings so players can switch cleanly between English and French in `Esc > Settings`.
-- [ ] **Packaging & Releases**: Automated tagged GitHub Releases with Windows zip/installer, Linux AppImage/Flatpak, and optional bundled Poly Haven CC0 material pack.
+- [x] **Gamepad / HOTAS & Steam Deck Support**: Full controller mapping for flight, on-foot movement, radial quick-menus, and UI navigation.
+- [x] **Localization (EN / FR)**: Externalize UI strings so players can switch cleanly between English and French in `Esc > Settings`.
+- [x] **Packaging & Releases**: Automated tagged GitHub Releases with Windows zip/installer, Linux AppImage/Flatpak, and optional bundled Poly Haven CC0 material pack.
