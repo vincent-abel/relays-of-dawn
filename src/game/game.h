@@ -1228,6 +1228,13 @@ private:
     ExplorerRankInfo explorerRank() const { return rankForXp(reputation().xp); }
     void applyReputationAward(const ReputationAward& award, const std::string& reason, bool showToast = true);
     void drawReputationBanner();
+
+    // Guided core-loop milestones (world/milestones.h).
+    bool showMilestones_ = true;
+    MilestoneState& milestones() { return progress_.here().milestones; }
+    const MilestoneState& milestones() const { return progress_.here().milestones; }
+    void triggerMilestone(MilestoneId id);
+    float drawMilestoneTracker(float x, float y);
 };
 
 }  // namespace wx

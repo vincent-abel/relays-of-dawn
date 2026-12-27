@@ -440,8 +440,11 @@ void Game::drawHud() {
         const float tradeTop = holdBottom + ui.px(10);
         const float tradeBottom = drawTradeBadge(ui.px(12), tradeTop);
         const float opsTop = (tradeBottom > tradeTop ? tradeBottom : holdBottom) + ui.px(10);
-        drawOutpostOpsHud(ui.px(12), opsTop);
+        const float opsBottom = drawOutpostOpsHud(ui.px(12), opsTop);
+        const float msTop = (opsBottom > opsTop ? opsBottom : (tradeBottom > tradeTop ? tradeBottom : holdBottom)) + ui.px(10);
+        drawMilestoneTracker(ui.px(12), msTop);
         ui.notice(cx, H * 0.16f, gateMessage_, noticeTone(gateMessage_), noticeVisible(time_ - gateMessageTime_, 4.0));
+        drawReputationBanner();
         drawResourceMarkers();
         // A marker over the parked ship.
         float x, y;
@@ -734,6 +737,9 @@ void Game::drawHud() {
     }
     if (findEarth().active) {
         status.h = drawQuestTracker(status.x, status.y + status.h + ui.px(10)) - status.y;
+    }
+    if (const float msTop = status.y + status.h + ui.px(10), msBot = drawMilestoneTracker(status.x, msTop); msBot > msTop) {
+        status.h = msBot - status.y;
     }
 
     // Details panel (F2), and the scanner's under it.

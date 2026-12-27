@@ -47,15 +47,17 @@ Game::JumpPlan Game::planJump() const {
     const bool inside = target_ && inSystem_ && (target_->kind == Target::Kind::Planet ||
                                                  (target_->kind == Target::Kind::Star && target_->star.id == system_.id));
     const bool galaxy = target_ && target_->kind == Target::Kind::Galaxy;
+    const double rangeMult = hyperdriveRangeMultiplier(upgrades());
     const double rankFuelMult = 1.0 - jumpFuelDiscount(explorerRank().index);
-    plan.fuel = jumpFuel(ly, inside) * fuelEfficiencyMultiplier(upgrades()) * rankFuelMult;
+    const double fuelMult = fuelEfficiencyMultiplier(upgrades()) * rankFuelMult;
+    plan.fuel = jumpFuel(ly / rangeMult, inside) * fuelMult;
     if (plan.fuel <= hold().fuel) return plan;
     // Too far. As long as some star is within reach of the tank the pilot chooses another way; when
     // none is, the emergency coil takes the ship where it was going if that is near, or to the
     // nearest star, so that nobody is ever stranded.
     StarHit nearest;
     const bool found = stars_->nearest(gal_, nearest, inSystem_ ? &system_.id : nullptr);
-    if ((found && jumpFuel(nearest.distance, false) <= hold().fuel) || (!found && galaxy)) {
+    if ((found && jumpFuel(nearest.distance / rangeMult, false) * fuelMult <= hold().fuel) || (!found && galaxy)) {
         plan.possible = false;
         return plan;
     }
@@ -262,6 +264,40 @@ void Game::applyReputationAward(const ReputationAward& award, const std::string&
     if (showToast && award.xpDelta > 0) {
         notify(fmt("%s (+%d XP)", reason.c_str(), award.xpDelta));
     }
+}
+
+void Game::triggerMilestone(MilestoneId id) {
+    if (!rulesHold()) return;
+    const int64_t reward = completeMilestone(milestones(), id);
+    if (reward <= 0) return;
+    progress_.here().credits += reward;
+    keepProgress();
+    if (synth_) synth_->trigger(Sound::Ping);
+    const MilestoneSpec& spec = milestoneSpec(id);
+    notify(fmt("Milestone: %s (+%lld cr)", spec.title, static_cast<long long>(reward)));
+}
+
+float Game::drawMilestoneTracker(float x, float y) {
+    if (!rulesHold() || !showMilestones_) return y;
+    const MilestoneSpec* next = nextUncompletedMilestone(milestones());
+    if (!next) return y;
+    ui::Canvas& ui = *ui_;
+    using ui::Tone;
+    using ui::Type;
+    const int done = completedMilestoneCount(milestones());
+    const std::string tag = fmt("GOAL %d/%d", done + 1, kMilestoneCount);
+    const std::string text = fmt("%s: %s (+%lld cr)", next->title, next->objective,
+                                 static_cast<long long>(next->rewardCredits));
+    const float pad = ui.px(12), gap = ui.px(10);
+    const float lh = ui.lineHeight(Type::Small);
+    const float w = std::round(pad + ui.textWidth(tag, Type::Label) + gap + ui.textWidth(text, Type::Small) + pad);
+    const float h = std::round(lh + ui.px(14));
+    const ui::Rect box{x, y, w, h};
+    ui.panel(box, 0.50f);
+    const float ty = box.y + ui.px(7);
+    ui.text(box.x + pad, ty, tag, Type::Label, ui.tone(Tone::Accent));
+    ui.text(box.x + pad + ui.textWidth(tag, Type::Label) + gap, ty, text, Type::Small, ui.tone(Tone::Text, 0.90f));
+    return box.y + box.h;
 }
 
 }  // namespace wx

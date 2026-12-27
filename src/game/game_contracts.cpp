@@ -35,6 +35,7 @@ void Game::checkContractDelivery() {
         notify(fmt("Delivered %s (+%lld credits, +%d XP)", cargo.c_str(),
                    static_cast<long long>(reward), award.xpDelta));
     }
+    triggerMilestone(MilestoneId::GalacticMerchant);
 }
 
 void Game::toggleContractUi() {
@@ -115,9 +116,17 @@ void Game::buyUpgrade(int which) {
         return;
     }
     ShipUpgrades& up = progress_.here().upgrades;
-    int* lvl = which == 0 ? &up.fuelEfficiency : (which == 1 ? &up.cargoCapacity : &up.scannerSpeed);
-    const int64_t base = which == 0 ? kFuelUpgradeBaseCost : (which == 1 ? kCargoUpgradeBaseCost : kScannerUpgradeBaseCost);
-    const char* name = which == 0 ? "Fuel efficiency" : (which == 1 ? "Cargo capacity" : "Scanner speed");
+    int* lvl = nullptr;
+    int64_t base = 0;
+    const char* name = nullptr;
+    switch (which) {
+        case 0: lvl = &up.fuelEfficiency; base = kFuelUpgradeBaseCost; name = "Fuel efficiency"; break;
+        case 1: lvl = &up.cargoCapacity; base = kCargoUpgradeBaseCost; name = "Cargo capacity"; break;
+        case 2: lvl = &up.scannerSpeed; base = kScannerUpgradeBaseCost; name = "Scanner speed"; break;
+        case 3: lvl = &up.hyperdriveRange; base = kHyperdriveUpgradeBaseCost; name = "Hyperdrive range"; break;
+        case 4: lvl = &up.probeStrength; base = kProbeStrengthUpgradeBaseCost; name = "Probe strength"; break;
+        default: return;
+    }
     const int64_t cost = upgradeCost(*lvl, base);
     if (cost < 0) {
         notify(std::string(name) + " is already at max level");
@@ -131,7 +140,7 @@ void Game::buyUpgrade(int which) {
     ++(*lvl);
     keepProgress();
     synth_->trigger(Sound::Ping);
-    notify(fmt("%s upgraded to Lv %d (-%lld cr)", name, *lvl, static_cast<long long>(cost)));
+    notify(fmt("%s upgraded to Lv %d/%d (-%lld cr)", name, *lvl, ShipUpgrades::kMaxLevel, static_cast<long long>(cost)));
 }
 
 void Game::targetActiveContract() {
@@ -178,8 +187,12 @@ bool Game::contractUiKey(int key) {
         buyCore();
         return true;
     }
-    if (key >= GLFW_KEY_6 && key <= GLFW_KEY_8) {
+    if (key >= GLFW_KEY_6 && key <= GLFW_KEY_9) {
         buyUpgrade(key - GLFW_KEY_6);
+        return true;
+    }
+    if (key == GLFW_KEY_0) {
+        buyUpgrade(4);
         return true;
     }
     if (key == GLFW_KEY_T && activeContract()) {
@@ -201,10 +214,10 @@ void Game::drawContractUi() {
     using ui::Type;
     const float W = float(fbW_), H = float(fbH_), cx = std::round(W / 2.0f);
     const float lh = ui.lineHeight(), lhSmall = ui.lineHeight(Type::Small);
-    const float w = std::min(W - ui.px(40), ui.px(680));
-    const float h = ui.px(470);
+    const float w = std::min(W - ui.px(40), ui.px(740));
+    const float h = ui.px(540);
     const ui::Rect inside = ui.window(
-        {std::round(cx - w / 2), std::round(std::max(ui.px(60), (H - h) / 2)), w, h},
+        {std::round(cx - w / 2), std::round(std::max(ui.px(40), (H - h) / 2)), w, h},
         "Courier Contracts",
         "Tab: Trade Market   " + keyName(settings_.key[int(Action::Contracts)]) + " or Esc closes");
 
@@ -220,7 +233,12 @@ void Game::drawContractUi() {
                 : fmt("Credits: %lld cr   (%s)", static_cast<long long>(credits()), rank.name),
             Type::Body, ui.tone(Tone::Accent));
     ui.text(inside.x + inside.w, y,
-            fmt("Upgrades  Fuel Lv%d  Cargo Lv%d  Scan Lv%d", up.fuelEfficiency, up.cargoCapacity, up.scannerSpeed),
+            fmt("Fuel %d/%d  Cargo %d/%d  Scan %d/%d  Drive %d/%d  Probe %d/%d",
+                up.fuelEfficiency, ShipUpgrades::kMaxLevel,
+                up.cargoCapacity, ShipUpgrades::kMaxLevel,
+                up.scannerSpeed, ShipUpgrades::kMaxLevel,
+                up.hyperdriveRange, ShipUpgrades::kMaxLevel,
+                up.probeStrength, ShipUpgrades::kMaxLevel),
             Type::Small, ui.tone(Tone::Dim), ui::Align::Right);
     y += step + ui.px(4);
 
@@ -280,12 +298,17 @@ void Game::drawContractUi() {
     };
     marketRow(4, fmt("Buy %.0f Materials", kMaterialsPackAmount), kMaterialsPackCost);
     marketRow(5, "Buy 1 Energy Core", kEnergyCoreCost);
-    marketRow(6, fmt("Fuel Efficiency Lv %d (-15%% jump fuel/lv)", up.fuelEfficiency + 1),
-              upgradeCost(up.fuelEfficiency, kFuelUpgradeBaseCost));
-    marketRow(7, fmt("Cargo Capacity Lv %d (+50 max materials/lv)", up.cargoCapacity + 1),
-              upgradeCost(up.cargoCapacity, kCargoUpgradeBaseCost));
-    marketRow(8, fmt("Scanner Speed Lv %d (-15%% scan time/lv)", up.scannerSpeed + 1),
-              upgradeCost(up.scannerSpeed, kScannerUpgradeBaseCost));
+    auto upgradeRow = [&](int keyNum, const char* name, int lvl, const char* bonus, int64_t baseCost) {
+        const std::string lbl = lvl >= ShipUpgrades::kMaxLevel
+            ? fmt("%s Lv %d/%d (%s)", name, lvl, ShipUpgrades::kMaxLevel, bonus)
+            : fmt("%s Lv %d/%d (%s)", name, lvl + 1, ShipUpgrades::kMaxLevel, bonus);
+        marketRow(keyNum, lbl, upgradeCost(lvl, baseCost));
+    };
+    upgradeRow(6, "Fuel Efficiency", up.fuelEfficiency, "-15% jump fuel/lv", kFuelUpgradeBaseCost);
+    upgradeRow(7, "Cargo Capacity", up.cargoCapacity, "+50 materials & +60m3 trade/lv", kCargoUpgradeBaseCost);
+    upgradeRow(8, "Scanner Speed", up.scannerSpeed, "-15% scan time/lv", kScannerUpgradeBaseCost);
+    upgradeRow(9, "Hyperdrive Range", up.hyperdriveRange, "+20% range & -12% spool/lv", kHyperdriveUpgradeBaseCost);
+    upgradeRow(0, "Probe Strength", up.probeStrength, "+18% signal lock/lv", kProbeStrengthUpgradeBaseCost);
 }
 
 }  // namespace wx

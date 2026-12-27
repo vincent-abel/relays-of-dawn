@@ -50,6 +50,7 @@ struct ScanSituation {
     double scanCooldownMult = 1.0;         // ship upgrade multiplier for scan cooldown
     double probeSignalMult = 1.0;          // explorer rank probe signal strength bonus
     double watchtowerScanMult = 1.0;       // system-wide WatchTower probe scan strength multiplier (1.0..1.6)
+    double probeStrengthMult = 1.0;        // ship upgrade multiplier for probe signal strength & lock speed
 
     ScanScale scale() const { return system ? ScanScale::System : ScanScale::Galactic; }
     dvec3 shipPos() const { return system ? sysKm / kAuKm : galLy; }   // in the unit of the scale

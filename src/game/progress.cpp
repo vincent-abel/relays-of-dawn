@@ -103,8 +103,13 @@ bool Progress::save(std::string& error, uint64_t now) {
             out << "universe " << seed << "\n";
             out << "hold " << u.hold.fuel << ' ' << u.hold.cores << ' ' << u.hold.materials << "\n";
             if (u.credits > 0) out << "credits " << u.credits << "\n";
-            if (u.upgrades.fuelEfficiency > 0 || u.upgrades.cargoCapacity > 0 || u.upgrades.scannerSpeed > 0) {
-                out << "upgrades " << u.upgrades.fuelEfficiency << ' ' << u.upgrades.cargoCapacity << ' ' << u.upgrades.scannerSpeed << "\n";
+            if (u.upgrades.fuelEfficiency > 0 || u.upgrades.cargoCapacity > 0 || u.upgrades.scannerSpeed > 0 ||
+                u.upgrades.hyperdriveRange > 0 || u.upgrades.probeStrength > 0) {
+                out << "upgrades " << u.upgrades.fuelEfficiency << ' ' << u.upgrades.cargoCapacity << ' '
+                    << u.upgrades.scannerSpeed << ' ' << u.upgrades.hyperdriveRange << ' ' << u.upgrades.probeStrength << "\n";
+            }
+            if (u.milestones.completedMask != 0u) {
+                out << "milestones " << saneMilestonesMask(u.milestones.completedMask) << "\n";
             }
             if (u.reputation.xp > 0) out << "reputation_xp " << u.reputation.xp << "\n";
             if (u.reputation.relaysReignited > 0) out << "relays_reignited " << u.reputation.relaysReignited << "\n";
@@ -265,13 +270,25 @@ void Progress::read() {
         if (!u) continue;
         if (word == "hold") {
             Hold h;
-            if (f >> h.fuel >> h.cores >> h.materials) u->hold = sane(h, maxMaterialsCapacity(ShipUpgrades{3, 3, 3}));
+            if (f >> h.fuel >> h.cores >> h.materials) {
+                ShipUpgrades maxCap;
+                maxCap.cargoCapacity = ShipUpgrades::kMaxLevel;
+                u->hold = sane(h, maxMaterialsCapacity(maxCap));
+            }
         } else if (word == "credits") {
             int64_t cr = 0;
             if (f >> cr && cr >= 0) u->credits = cr;
         } else if (word == "upgrades") {
             ShipUpgrades up;
-            if (f >> up.fuelEfficiency >> up.cargoCapacity >> up.scannerSpeed) u->upgrades = saneUpgrades(up);
+            if (f >> up.fuelEfficiency >> up.cargoCapacity >> up.scannerSpeed) {
+                if (f >> up.hyperdriveRange) {
+                    f >> up.probeStrength;
+                }
+                u->upgrades = saneUpgrades(up);
+            }
+        } else if (word == "milestones") {
+            uint32_t mask = 0;
+            if (f >> mask) u->milestones.completedMask = saneMilestonesMask(mask);
         } else if (word == "reputation_xp") {
             int val = 0;
             if (f >> val && val >= 0) u->reputation.xp = val;

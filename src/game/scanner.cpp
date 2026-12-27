@@ -248,7 +248,7 @@ void Scanner::finishScan(const ScanSituation& at) {
     for (const Signature& s : sigs)
         if (s.category != SignatureCategory::World && probeScanner().best(s.key, s.category) >= 100) had.push_back(s);
     const double watchtowerMult = probes_.scale == ScanScale::System ? std::max(1.0, at.watchtowerScanMult) : 1.0;
-    const double signalMult = std::max(0.1, at.probeSignalMult) * watchtowerMult;
+    const double signalMult = std::max(0.1, at.probeSignalMult) * watchtowerMult * std::max(0.1, at.probeStrengthMult);
     std::vector<ScanResult> results = probeScanner().scan(probes_.f, probes_.scale, sigs, signalMult);
     host_.keepLocks(probes_.scale, probeScanner().locks());
     int locked = 0;

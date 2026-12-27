@@ -55,6 +55,7 @@ void Game::takeResource(const PlanetKey& planet, uint32_t id) {
     ledger().take(planet, id, unixNow());
     if (net_.online()) net_.takeResource(planet, id);      // refused, it comes back through NetLink::takeRefused
     keepProgress();
+    triggerMilestone(MilestoneId::FrontierHauler);
 }
 
 bool Game::GatherLink::taken(const PlanetKey& planet, uint32_t id, uint64_t now) const { return game_.ledger().taken(planet, id, now); }

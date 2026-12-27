@@ -88,9 +88,12 @@ void Game::BuildLink::changed() {
     if (game_.rulesHold() && claimed.size() > beforeParcels) {
         const ReputationAward award = awardOutpostFounded(game_.reputation());
         game_.applyReputationAward(award, "Outpost Founded", false);
-        return;
+    } else {
+        game_.keepProgress();
     }
-    game_.keepProgress();
+    if (!claimed.empty() && !game_.builder_.built().empty()) {
+        game_.triggerMilestone(MilestoneId::ClaimTheHorizon);
+    }
 }
 
 void Game::BuildLink::sound(Sound sound) { game_.synth_->trigger(sound); }

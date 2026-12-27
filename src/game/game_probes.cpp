@@ -53,6 +53,7 @@ void Game::ScanLink::discoveredPinpoint(const PlanetKey& place, int probeHits) {
         const ReputationAward award = awardDiscovery(game_.reputation(), probeHits >= 4);
         game_.applyReputationAward(award, probeHits >= 4 ? "Pinpoint Discovery" : "World Discovered", false);
     }
+    game_.triggerMilestone(MilestoneId::FirstSignal);
     if (game_.findEarth().active && !game_.findEarth().earthFound &&
         place.galaxy == GalaxyCell{0, 0, 0} && game_.galaxy_) {
         const std::vector<Star> stars = game_.galaxy_->generateCell(place.star.cell);
