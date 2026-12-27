@@ -93,6 +93,7 @@ struct Signature {
     SettlementState state = SettlementState::Wild;
     bool gate = false;
     std::string place;       // the star or planet's name, shown from 75 %
+    std::string code;        // immutable wormhole code ("WH-XXXX-XXXX"), shown at 100 %
     bool same(const Signature& o) const { return key == o.key && category == o.category; }
 };
 

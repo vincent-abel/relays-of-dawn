@@ -210,6 +210,7 @@ Signature wormholeSignature(const StarSystem& system, const GalaxyCell& galaxyCe
     s.signal.signatureRadius = 1.2f;
     if (system.wormhole) {
         s.place = system.wormhole->destName;
+        s.code = system.wormhole->code;
         s.pos = system.wormhole->posKm / kAuKm;
     }
     fillBands(s);
@@ -281,7 +282,7 @@ bool systemSignatureOfCell(const Galaxy& galaxy, const GalaxyCell& galaxyCell, c
     const std::vector<Star> stars = galaxy.generateCell(cell);
     if (stars.empty()) return false;
     const StarId id{cell, 0};
-    const StarSystem sys = generateSystem(galaxy, id, stars[0]);
+    const StarSystem sys = generateSystem(galaxy, id, stars[0], false);
     const std::vector<Signature> sigs = systemSignatures(sys, galaxyCell, hub);
     if (sigs.empty()) return false;
     // The system shows its most notable world, with the strongest of each band of all its worlds.
@@ -382,6 +383,7 @@ std::string scanResultLabel(const ScanResult& r, const GalaxyCell& relativeTo) {
         case LockTier::Green: {
             std::string code;
             if (r.sig.category == SignatureCategory::World) encodePlanetCode(r.sig.key, relativeTo, code);
+            else if (r.sig.category == SignatureCategory::Wormhole) code = r.sig.code;
             return std::string(signatureKindName(r.sig.kind)) + ", " + r.sig.place + (code.empty() ? "" : "  [" + code + "]");
         }
     }

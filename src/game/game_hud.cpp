@@ -693,11 +693,14 @@ void Game::drawHud() {
     // Target marker.
     if (target_) marker(targetOffsetLy(*target_) * kLyKm, target_->name, Tone::Text, 1.0f);
 
-    // Orbital wormhole marker when scanned or close enough to see (in flight).
+    // Orbital / Space wormhole marker when scanned or close enough to see (in flight).
     if (inSystem_ && system_.wormhole && !onFoot_) {
         const dvec3 rel = wormholePosKm() - sysKm_;
         if (scanner_.located({frame_.cell, system_.id, -1}, SignatureCategory::Wormhole) || length(rel) < 0.08 * kAuKm) {
-            marker(rel, "Wormhole -> " + system_.wormhole->destName, Tone::Accent, 0.9f);
+            const std::string label = system_.wormhole->code.empty()
+                ? ("Wormhole -> " + system_.wormhole->destName)
+                : ("[WORMHOLE " + system_.wormhole->code + "]");
+            marker(rel, label, Tone::Accent, 0.95f);
         }
     }
 

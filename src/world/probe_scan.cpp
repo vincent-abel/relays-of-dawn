@@ -316,7 +316,9 @@ std::vector<CosmicSignature> generateSystemCosmicSignatures(
         sig.code = formatCosmicSignatureCode(sig.uid);
         sig.kind = CosmicSignatureKind::OrbitalWormhole;
         sig.posAU = system.wormhole->posKm / kAuKm;
-        sig.name = "Wormhole -> " + system.wormhole->destName;
+        sig.name = system.wormhole->code.empty()
+            ? ("Wormhole -> " + system.wormhole->destName)
+            : ("Wormhole [" + system.wormhole->code + "] -> " + system.wormhole->destName);
         sig.baseRadiusAU = 1.20f;
         sig.signalStrength = 0.95f;
         sig.clueEligible = false;
