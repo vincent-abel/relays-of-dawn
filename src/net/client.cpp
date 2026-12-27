@@ -62,6 +62,8 @@ void NetClient::disconnect() {
     leaderboards_.clear();
     marketSnapshots_.clear();
     marketUpdates_.clear();
+    relayCoopBonuses_.clear();
+    visitorTips_.clear();
 }
 
 double NetClient::worldClock() const {
@@ -227,6 +229,16 @@ void NetClient::handleFrame(const Frame& f) {
             if (decodeMarketUpdate(p, n, m)) marketUpdates_.push_back(std::move(m));
             break;
         }
+        case MsgType::RelayCoopBonus: {
+            RelayCoopBonusMsg m;
+            if (decodeRelayCoopBonus(p, n, m)) relayCoopBonuses_.push_back(std::move(m));
+            break;
+        }
+        case MsgType::VisitorTip: {
+            VisitorTipMsg m;
+            if (decodeVisitorTip(p, n, m)) visitorTips_.push_back(std::move(m));
+            break;
+        }
         default: break;
     }
 }
@@ -333,6 +345,12 @@ uint32_t NetClient::marketTrade(const PlanetKey& planet, uint8_t commodityId, in
     return id;
 }
 
+bool NetClient::sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId) {
+    if (state_ != ConnectionState::Connected || parcelId == 0 || ownerId == 0) return false;
+    VisitorRefuelMsg m{planet, parcelId, ownerId};
+    return socket_.queueFrame(MsgType::VisitorRefuel, encodeVisitorRefuel(m));
+}
+
 std::vector<ChatMessage> NetClient::drainChat() { return takeQueue(chat_); }
 std::vector<GateEventMsg> NetClient::drainGateEvents() { return takeQueue(gateEvents_); }
 std::vector<PlanetSnapshotMsg> NetClient::drainSnapshots() { return takeQueue(snapshots_); }
@@ -343,5 +361,7 @@ std::vector<WorldUpdateMsg> NetClient::drainWorldUpdates() { return takeQueue(wo
 std::vector<LeaderboardResponseMsg> NetClient::drainLeaderboards() { return takeQueue(leaderboards_); }
 std::vector<MarketSnapshotMsg> NetClient::drainMarketSnapshots() { return takeQueue(marketSnapshots_); }
 std::vector<MarketUpdateMsg> NetClient::drainMarketUpdates() { return takeQueue(marketUpdates_); }
+std::vector<RelayCoopBonusMsg> NetClient::drainRelayCoopBonuses() { return takeQueue(relayCoopBonuses_); }
+std::vector<VisitorTipMsg> NetClient::drainVisitorTips() { return takeQueue(visitorTips_); }
 
 }  // namespace wx::net

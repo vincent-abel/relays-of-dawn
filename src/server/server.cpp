@@ -4,8 +4,10 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include "build/outpost_ops.h"
 #include "galaxy/spin.h"
 #include "net/socket_os.h"
+#include "world/reputation.h"
 #include <unordered_map>
 
 namespace wx::server {
@@ -119,6 +121,7 @@ bool GameServer::start(const ServerConfig& cfg, std::string& error) {
 void GameServer::stop() {
     zonePeers_.clear();
     planetPeers_.clear();
+    visitorRefuelCooldownMs_.clear();
     peers_.clear();
     listener_.close();
     store_.close();
@@ -265,14 +268,10 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             msg.text = req.text.substr(0, kMaxChatLen);
             msg.timestampMs = nowMs();
 
-            const std::vector<uint8_t> payload = net::encodeChatRecv(msg);
             if (msg.global) {
-                net::encodeFrameInto(net::MsgType::ChatRecv, payload.data(), payload.size(), frameBuf_);
-                for (auto& other : peers_) {
-                    if (!other->dead && other->handshaked) other->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
-                }
+                broadcastGlobalChat(msg);
             } else if (msg.zone.inSystem) {
-                broadcastToSystem(msg.zone, net::MsgType::ChatRecv, payload, 0);
+                broadcastToSystem(msg.zone, net::MsgType::ChatRecv, net::encodeChatRecv(msg), 0);
             }
             break;
         }
@@ -406,6 +405,46 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             const ActionError err = store_.installCore(req.gate, peer.name, unixNow(), rec, msg);
             if (err == ActionError::Ok) broadcastWorld({{rec}, {}});
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, 0, msg}));
+            if (err == ActionError::Ok && rec.lit()) {
+                const ZoneKey gateZone{req.gate.galaxy, true, req.gate.star, req.gate.planet};
+                ChatMessage announce;
+                announce.senderId = 0;
+                announce.senderName = "[Dawn Network]";
+                announce.global = true;
+                announce.zone = gateZone;
+                announce.text = (peer.name + " reignited a Dawn Relay in " + store_.systemNameOf(req.gate) + "!").substr(0, kMaxChatLen);
+                announce.timestampMs = nowMs();
+                broadcastGlobalChat(announce);
+
+                std::vector<Peer*> recipients;
+                bool activatorIncluded = false;
+                if (const auto it = zonePeers_.find(systemKeyOf(gateZone)); it != zonePeers_.end()) {
+                    for (Peer* other : it->second) {
+                        if (other->dead || !other->handshaked) continue;
+                        recipients.push_back(other);
+                        if (other == &peer) activatorIncluded = true;
+                    }
+                }
+                if (!activatorIncluded && !peer.dead && peer.handshaked) {
+                    recipients.push_back(&peer);
+                }
+
+                const RelayCoopReward coop = computeRelayCoopBonus(recipients.size());
+                if (coop.eligible) {
+                    net::RelayCoopBonusMsg bonus;
+                    bonus.planet = req.gate;
+                    bonus.activatorId = peer.playerId;
+                    bonus.activatorName = peer.name;
+                    bonus.participants = coop.participants;
+                    bonus.bonusCredits = coop.bonusCredits;
+                    bonus.bonusXp = coop.bonusXp;
+                    const std::vector<uint8_t> bonusPayload = net::encodeRelayCoopBonus(bonus);
+                    net::encodeFrameInto(net::MsgType::RelayCoopBonus, bonusPayload.data(), bonusPayload.size(), frameBuf_);
+                    for (Peer* recipient : recipients) {
+                        recipient->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
+                    }
+                }
+            }
             break;
         }
         case net::MsgType::TakeResource: {
@@ -463,7 +502,43 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                                    net::encodeActionResult({req.requestId, err, uint64_t(std::max<int64_t>(0, unitPrice)), msg}));
             break;
         }
+        case net::MsgType::VisitorRefuel: {
+            net::VisitorRefuelMsg req;
+            if (!net::decodeVisitorRefuel(p, n, req)) return;
+            if (req.parcelId == 0 || req.ownerId == 0 || req.ownerId == peer.playerId) return;
+            std::string msg;
+            if (store_.validateVisitorRefuel(req.planet, req.parcelId, req.ownerId, msg) != ActionError::Ok) return;
+            const uint64_t now = nowMs();
+            const VisitorCooldownKey key{peer.playerId, req.parcelId};
+            constexpr uint64_t kCooldownMs = build::kVisitorRefuelCooldownSec * 1000ull;
+            if (const auto it = visitorRefuelCooldownMs_.find(key); it != visitorRefuelCooldownMs_.end()) {
+                if (now >= it->second && (now - it->second) < kCooldownMs) return;
+            }
+            visitorRefuelCooldownMs_[key] = now;
+            for (auto& other : peers_) {
+                if (!other->dead && other->handshaked && other->playerId == req.ownerId) {
+                    net::VisitorTipMsg tip;
+                    tip.planet = req.planet;
+                    tip.parcelId = req.parcelId;
+                    tip.visitorName = peer.name;
+                    tip.tipCredits = build::kVisitorRefuelTipCredits;
+                    other->socket.queueFrame(net::MsgType::VisitorTip, net::encodeVisitorTip(tip));
+                    break;
+                }
+            }
+            break;
+        }
         default: break;
+    }
+}
+
+void GameServer::broadcastGlobalChat(const ChatMessage& msg) {
+    const std::vector<uint8_t> payload = net::encodeChatRecv(msg);
+    net::encodeFrameInto(net::MsgType::ChatRecv, payload.data(), payload.size(), frameBuf_);
+    for (auto& other : peers_) {
+        if (!other->dead && other->handshaked) {
+            other->socket.queueRawFrame(frameBuf_.data(), frameBuf_.size());
+        }
     }
 }
 

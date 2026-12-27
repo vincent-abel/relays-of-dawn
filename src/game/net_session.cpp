@@ -144,6 +144,8 @@ void NetSession::receive(const NetSituation& at) {
     if (!boards.empty()) leaderboard_ = std::move(boards.back().rows);
     for (const net::MarketSnapshotMsg& snap : client_->drainMarketSnapshots()) host_.marketSnapshot(snap);
     for (const net::MarketUpdateMsg& upd : client_->drainMarketUpdates()) host_.marketUpdate(upd);
+    for (const net::RelayCoopBonusMsg& b : client_->drainRelayCoopBonuses()) host_.relayCoopBonus(b);
+    for (const net::VisitorTipMsg& tip : client_->drainVisitorTips()) host_.visitorTip(tip);
 }
 
 bool NetSession::answered(const net::ActionResultMsg& r) {
@@ -275,6 +277,10 @@ bool NetSession::marketTrade(const PlanetKey& planet, Commodity commodity, int q
     const uint32_t id = online() ? client_->marketTrade(planet, uint8_t(commodity), int32_t(quantity), isBuy) : 0;
     if (id) marketTradeRequests_.push_back({id, planet, commodity, quantity, isBuy});
     return id != 0;
+}
+
+void NetSession::sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId) {
+    if (online()) client_->sendVisitorRefuel(planet, parcelId, ownerId);
 }
 
 void NetSession::nameWorld(const PlanetKey& planet, const std::string& name) {

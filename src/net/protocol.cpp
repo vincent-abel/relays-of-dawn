@@ -975,4 +975,65 @@ bool decodeMarketUpdate(const uint8_t* data, size_t len, MarketUpdateMsg& out) {
     return r.done();
 }
 
+std::vector<uint8_t> encodeRelayCoopBonus(const RelayCoopBonusMsg& m) {
+    ByteWriter w;
+    w.planetKey(m.planet);
+    w.u64(m.activatorId);
+    w.str(m.activatorName, kMaxPlayerNameLen);
+    w.u8(m.participants);
+    w.i64(m.bonusCredits);
+    w.i32(m.bonusXp);
+    return w.take();
+}
+
+bool decodeRelayCoopBonus(const uint8_t* data, size_t len, RelayCoopBonusMsg& out) {
+    ByteReader r(data, len);
+    out = RelayCoopBonusMsg{};
+    out.planet = r.planetKey();
+    out.activatorId = r.u64();
+    out.activatorName = r.str(kMaxPlayerNameLen);
+    out.participants = r.u8();
+    out.bonusCredits = r.i64();
+    out.bonusXp = r.i32();
+    if (!r.ok() || out.bonusCredits < 0 || out.bonusXp < 0) return false;
+    return r.done();
+}
+
+std::vector<uint8_t> encodeVisitorRefuel(const VisitorRefuelMsg& m) {
+    ByteWriter w;
+    w.planetKey(m.planet);
+    w.u64(m.parcelId);
+    w.u64(m.ownerId);
+    return w.take();
+}
+
+bool decodeVisitorRefuel(const uint8_t* data, size_t len, VisitorRefuelMsg& out) {
+    ByteReader r(data, len);
+    out = VisitorRefuelMsg{};
+    out.planet = r.planetKey();
+    out.parcelId = r.u64();
+    out.ownerId = r.u64();
+    return r.done();
+}
+
+std::vector<uint8_t> encodeVisitorTip(const VisitorTipMsg& m) {
+    ByteWriter w;
+    w.planetKey(m.planet);
+    w.u64(m.parcelId);
+    w.str(m.visitorName, kMaxPlayerNameLen);
+    w.i64(m.tipCredits);
+    return w.take();
+}
+
+bool decodeVisitorTip(const uint8_t* data, size_t len, VisitorTipMsg& out) {
+    ByteReader r(data, len);
+    out = VisitorTipMsg{};
+    out.planet = r.planetKey();
+    out.parcelId = r.u64();
+    out.visitorName = r.str(kMaxPlayerNameLen);
+    out.tipCredits = r.i64();
+    if (!r.ok() || out.tipCredits < 0) return false;
+    return r.done();
+}
+
 }  // namespace wx::net

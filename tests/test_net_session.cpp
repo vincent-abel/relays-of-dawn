@@ -73,6 +73,8 @@ struct FakeGame final : NetHost {
                              const std::string& why) override {
         tradeAnswers.push_back({p, c, qty, isBuy, accepted, unitPrice, why});
     }
+    void relayCoopBonus(const net::RelayCoopBonusMsg&) override {}
+    void visitorTip(const net::VisitorTipMsg&) override {}
 
     bool noticed(const std::string& start) const {
         for (const std::string& n : notices)

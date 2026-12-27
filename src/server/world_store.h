@@ -98,6 +98,12 @@ public:
                                    const std::string& traderName, uint64_t nowSec, net::MarketUpdateMsg& outUpdate,
                                    int64_t& outUnitPrice, std::string& outMsg);
 
+    // Human-readable star system name for server-side announcements.
+    std::string systemNameOf(const PlanetKey& planet);
+    // Validates that `parcelId` exists on `planet`, belongs to `expectedOwnerId`, and has a LandingPad.
+    ActionError validateVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId expectedOwnerId,
+                                      std::string& outMsg);
+
 private:
     bool initSchema(std::string& error);
     bool loadLedger(std::string& error);

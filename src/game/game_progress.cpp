@@ -81,6 +81,33 @@ std::string Game::planText(const JumpPlan& plan) const {
     return fmt("fuel %.1f", plan.fuel);
 }
 
+const ActiveParcel* Game::refuelOutpostParcel() const {
+    if (!rulesHold() || !inSystem_ || hole_.falling() || hyperdrive_.phase() == Drive::Hyper) return nullptr;
+    const bool parked = onFoot_ && shipIsHere() && shipArriving_ <= 0;
+    if (onFoot_ && !parked) return nullptr;
+    const int world = parked ? parked_.planet : nearPlanet_;
+    if (world < 0 || world >= int(system_.planets.size()) || world != nearPlanet_) return nullptr;
+    if (!parked && !landed_) return nullptr;
+
+    const Planet& p = system_.planets[size_t(world)];
+    const dvec3 shipKm = parked ? parked_.posKm : sysKm_;
+    const dvec3 relKm = shipKm - p.posKm;
+    const ActiveParcel* best = nullptr;
+    double bestDist = 1e18;
+    for (const ActiveParcel& parcel : builder_.parcels()) {
+        const dvec3 localM = build::worldKmToParcel(parcel.frame, relKm);
+        const double distM = std::hypot(localM.x, localM.z);
+        if (distM <= double(parcel.record.radiusM) + 150.0 && distM < bestDist) {
+            const build::OutpostCapabilities caps = build::computeOutpostCapabilities(parcel.structures);
+            if (caps.hasLandingPad) {
+                bestDist = distM;
+                best = &parcel;
+            }
+        }
+    }
+    return best;
+}
+
 // What fills the tank where the ship is: a living city it stands in, the ice it stands on, or the
 // gas of a giant it skims slowly. The ship goes on drinking while its pilot walks about.
 Game::Refuel Game::refuelSource() const {
@@ -92,17 +119,7 @@ Game::Refuel Game::refuelSource() const {
     const Planet& p = system_.planets[size_t(world)];
     const dvec3 shipKm = parked ? parked_.posKm : sysKm_;
     if (parked || landed_) {
-        if (world == nearPlanet_) {
-            const dvec3 relKm = shipKm - p.posKm;
-            for (const ActiveParcel& parcel : builder_.parcels()) {
-                const dvec3 localM = build::worldKmToParcel(parcel.frame, relKm);
-                const double distM = std::hypot(localM.x, localM.z);
-                if (distM <= double(parcel.record.radiusM) + 150.0) {
-                    const build::OutpostCapabilities caps = build::computeOutpostCapabilities(parcel.structures);
-                    if (caps.hasLandingPad) return Refuel::OutpostPad;
-                }
-            }
-        }
+        if (refuelOutpostParcel() != nullptr) return Refuel::OutpostPad;
         if (world == sitePlanet_ && length(toSiteM(shipKm)) < play::kCityFuelRangeM) {
             const SettlementState state = planetCivilization(world).state;
             if (state == SettlementState::Outpost || state == SettlementState::Metropolis) return Refuel::City;
@@ -118,11 +135,21 @@ void Game::updateFuel(double dt) {
     if (hold().fuel >= play::kTank || !rulesHold()) return;
     refuel_ = refuelSource();
     const double before = hold().fuel;
+    const ActiveParcel* padParcel = nullptr;
+    bool visitorPadRefuel = false;
     switch (refuel_) {
         case Refuel::None: return;
         case Refuel::OutpostPad: {
-            const build::OutpostCapabilities padCaps = build::capabilitiesFromCounts(1, 0, 0, 1, 0);
-            if (!build::canLandingPadRefuel(padCaps, hold().fuel, play::kTank, time_, lastPadRefuelTime_)) {
+            padParcel = refuelOutpostParcel();
+            const build::OutpostCapabilities padCaps = padParcel ? build::computeOutpostCapabilities(padParcel->structures)
+                                                                 : build::capabilitiesFromCounts(1, 0, 0, 1, 0);
+            visitorPadRefuel = padParcel && build::isVisitorOutpost(padParcel->record, localOwnerId(), net_.online());
+            const bool eligible = visitorPadRefuel
+                                      ? build::canVisitorLandingPadRefuel(padParcel->record, padCaps, localOwnerId(),
+                                                                          net_.online(), hold().fuel, play::kTank,
+                                                                          time_, lastPadRefuelTime_)
+                                      : build::canLandingPadRefuel(padCaps, hold().fuel, play::kTank, time_, lastPadRefuelTime_);
+            if (!eligible) {
                 refuel_ = Refuel::None;
                 return;
             }
@@ -141,7 +168,13 @@ void Game::updateFuel(double dt) {
         saveProgress(true);
         if (refuel_ == Refuel::OutpostPad) {
             if (synth_) synth_->trigger(Sound::Ping);
-            notify("Outpost Landing Pad: Fuel restored (free)");
+            if (visitorPadRefuel && padParcel) {
+                net_.sendVisitorRefuel(currentPlanetKey(), padParcel->record.id, padParcel->record.ownerId);
+                const std::string owner = padParcel->record.ownerName.empty() ? std::string("Explorer") : padParcel->record.ownerName;
+                notify("Visitor Landing Pad (" + owner + "): Fuel restored (free)");
+            } else {
+                notify("Outpost Landing Pad: Fuel restored (free)");
+            }
         } else {
             notify(refuel_ == Refuel::City ? "The people of the city filled the tank" : "The tank is full");
         }

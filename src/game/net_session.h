@@ -62,6 +62,9 @@ public:
     virtual void marketUpdate(const net::MarketUpdateMsg& update) = 0;
     virtual void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
                                      bool accepted, int64_t unitPrice, const std::string& why) = 0;
+    // Multiplayer co-op relay reignition bonus & visitor outpost LandingPad tip.
+    virtual void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) = 0;
+    virtual void visitorTip(const net::VisitorTipMsg& tip) = 0;
 
 protected:
     ~NetHost() = default;
@@ -121,6 +124,8 @@ public:
     // Shared online commodity market: fetch snapshot, or execute a buy/sell trade (answered by marketTradeAnswered).
     void queryMarket(const PlanetKey& planet);
     bool marketTrade(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy);
+    // Notify the server when refueling at another player's outpost LandingPad.
+    void sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
 
     // The names of the worlds, the first given to each staying. nameOf(): what the server has said of
     // it so far (the worlds flown near, locked by a probe or in the directory); null when it has none.

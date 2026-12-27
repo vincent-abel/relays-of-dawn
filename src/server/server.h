@@ -67,6 +67,7 @@ private:
     void setPeerSubscribedPlanet(Peer& peer, const PlanetKey& planet);
     void unindexPeer(Peer& peer);
     void handleFrame(Peer& peer, const net::Frame& frame);
+    void broadcastGlobalChat(const ChatMessage& msg);
     void broadcastToSystem(const ZoneKey& zone, net::MsgType type, const uint8_t* payload, size_t payloadLen, PlayerId excludeId = 0);
     void broadcastToSystem(const ZoneKey& zone, net::MsgType type, const std::vector<uint8_t>& payload, PlayerId excludeId = 0);
     void broadcastDelta(const PlanetKey& planet, const net::DeltaBroadcastMsg& delta);
@@ -76,12 +77,26 @@ private:
     void broadcastWorld(const net::WorldUpdateMsg& update);      // a change, to everyone
     void sendDiscovery(Peer& peer, const DiscoveryRecord& discovery);
 
+    struct VisitorCooldownKey {
+        PlayerId visitorId = 0;
+        ParcelId parcelId = 0;
+        bool operator==(const VisitorCooldownKey& o) const {
+            return visitorId == o.visitorId && parcelId == o.parcelId;
+        }
+    };
+    struct VisitorCooldownKeyHash {
+        size_t operator()(const VisitorCooldownKey& k) const {
+            return size_t(hashCombine(k.visitorId, k.parcelId));
+        }
+    };
+
     net::TcpListener listener_;
     WorldStore store_;
     PlanetKey hubPlanet_;
     std::vector<std::unique_ptr<Peer>> peers_;
     std::unordered_map<ZoneKey, std::vector<Peer*>, ZoneKeyHash> zonePeers_;
     std::unordered_map<PlanetKey, std::vector<Peer*>, PlanetKeyHash> planetPeers_;
+    std::unordered_map<VisitorCooldownKey, uint64_t, VisitorCooldownKeyHash> visitorRefuelCooldownMs_;
     // Reusable scratch buffers to avoid per-message heap allocations on hot paths.
     std::vector<uint8_t> payloadBuf_;
     std::vector<uint8_t> frameBuf_;

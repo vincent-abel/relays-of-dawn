@@ -464,6 +464,9 @@ if(WX_BUILD_SERVER)
   add_executable(test_net_session tests/test_net_session.cpp)
   target_link_libraries(test_net_session PRIVATE wx_server)
   add_test(NAME net_session COMMAND test_net_session)
+  add_executable(test_mp_coop tests/test_mp_coop.cpp)
+  target_link_libraries(test_mp_coop PRIVATE wx_server)
+  add_test(NAME mp_coop COMMAND test_mp_coop)
 endif()
 
 # The game itself, run hidden and muted for a moment from the title menu and in a few scenes, quitting

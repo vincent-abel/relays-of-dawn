@@ -53,6 +53,8 @@ public:
     // Shared planet/outpost commodity market: query live snapshot, or execute a buy/sell trade (0 when offline).
     bool queryMarket(const PlanetKey& planet);
     uint32_t marketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy);
+    // Notify server that this player refueled at another player's outpost LandingPad.
+    bool sendVisitorRefuel(const PlanetKey& planet, ParcelId parcelId, PlayerId ownerId);
 
     std::vector<ChatMessage> drainChat();
     std::vector<PlanetSnapshotMsg> drainSnapshots();
@@ -64,6 +66,8 @@ public:
     std::vector<LeaderboardResponseMsg> drainLeaderboards();
     std::vector<MarketSnapshotMsg> drainMarketSnapshots();
     std::vector<MarketUpdateMsg> drainMarketUpdates();
+    std::vector<RelayCoopBonusMsg> drainRelayCoopBonuses();
+    std::vector<VisitorTipMsg> drainVisitorTips();
 
 private:
     bool sendHello();
@@ -94,6 +98,8 @@ private:
     std::vector<LeaderboardResponseMsg> leaderboards_;
     std::vector<MarketSnapshotMsg> marketSnapshots_;
     std::vector<MarketUpdateMsg> marketUpdates_;
+    std::vector<RelayCoopBonusMsg> relayCoopBonuses_;
+    std::vector<VisitorTipMsg> visitorTips_;
 };
 
 }  // namespace wx::net
