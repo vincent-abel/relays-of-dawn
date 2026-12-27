@@ -113,6 +113,18 @@ bool Progress::save(std::string& error, uint64_t now) {
             if (u.milestones.completedMask != 0u) {
                 out << "milestones " << saneMilestonesMask(u.milestones.completedMask) << "\n";
             }
+            {
+                const CodexState cx = saneCodexState(u.codex);
+                if (cx.biomesMask != 0u || cx.erasMask != 0u || cx.starClassesMask != 0u || cx.phenomenaMask != 0u) {
+                    out << "codex_masks " << cx.biomesMask << ' ' << cx.erasMask << ' '
+                        << cx.starClassesMask << ' ' << cx.phenomenaMask << "\n";
+                }
+                if (cx.systemsVisited != 0u || cx.planetsLanded != 0u || cx.totalLightYears > 0.0 ||
+                    cx.farthestJumpLy > 0.0 || cx.largestTradeProfit > 0) {
+                    out << "codex_records " << cx.systemsVisited << ' ' << cx.planetsLanded << ' '
+                        << cx.totalLightYears << ' ' << cx.farthestJumpLy << ' ' << cx.largestTradeProfit << "\n";
+                }
+            }
             if (u.reputation.xp > 0) out << "reputation_xp " << u.reputation.xp << "\n";
             if (u.reputation.relaysReignited > 0) out << "relays_reignited " << u.reputation.relaysReignited << "\n";
             if (u.reputation.worldsDiscovered > 0) out << "worlds_discovered " << u.reputation.worldsDiscovered << "\n";
@@ -297,6 +309,27 @@ void Progress::read() {
         } else if (word == "milestones") {
             uint32_t mask = 0;
             if (f >> mask) u->milestones.completedMask = saneMilestonesMask(mask);
+        } else if (word == "codex_masks") {
+            uint32_t biomes = 0, eras = 0, stars = 0, phenomena = 0;
+            if (f >> biomes >> eras >> stars >> phenomena) {
+                u->codex.biomesMask = biomes;
+                u->codex.erasMask = eras;
+                u->codex.starClassesMask = stars;
+                u->codex.phenomenaMask = phenomena;
+                u->codex = saneCodexState(u->codex);
+            }
+        } else if (word == "codex_records") {
+            uint32_t sys = 0, land = 0;
+            double totalLy = 0.0, farLy = 0.0;
+            int64_t trade = 0;
+            if (f >> sys >> land >> totalLy >> farLy >> trade) {
+                u->codex.systemsVisited = sys;
+                u->codex.planetsLanded = land;
+                u->codex.totalLightYears = totalLy;
+                u->codex.farthestJumpLy = farLy;
+                u->codex.largestTradeProfit = trade;
+                u->codex = saneCodexState(u->codex);
+            }
         } else if (word == "reputation_xp") {
             int val = 0;
             if (f >> val && val >= 0) u->reputation.xp = val;

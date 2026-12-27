@@ -1262,6 +1262,16 @@ private:
     const MilestoneState& milestones() const { return progress_.here().milestones; }
     void triggerMilestone(MilestoneId id);
     float drawMilestoneTracker(float x, float y);
+
+    // Persistent Explorer's Codex & Personal Galactic Records (world/codex.h).
+    double pendingCodexJumpLy_ = 0.0;
+    bool loadingSave_ = false;
+    std::optional<PlanetKey> lastCodexLandedPlanet_;
+    CodexState& codex() { return progress_.here().codex; }
+    const CodexState& codex() const { return progress_.here().codex; }
+    void applyCodexAward(const CodexAward& award);
+    void recordCodexSystemEntry(double jumpLy);
+    void recordCodexPlanetSurface(int planetIndex, bool countLanding);
 };
 
 }  // namespace wx

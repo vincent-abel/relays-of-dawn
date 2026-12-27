@@ -106,6 +106,7 @@ public:
     const std::optional<GalaxyDesc>& destinationGalaxy() const { return galaxy_; }   // until the frame is switched
     double chargeSeconds() const { return chargeSeconds_; } // of the jump under way
     double duration() const { return duration_; }           // of the tunnel, in seconds
+    double jumpDistanceLy() const { return length(vector_); } // distance of the jump under way / just finished
     double progress() const;                                // 0..1 of the charge, or of the tunnel
     std::optional<double> entering() const;                 // 0..1 through the way into the tunnel
     std::optional<double> leaving() const;                  // 0..1 through the way out

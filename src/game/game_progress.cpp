@@ -350,4 +350,60 @@ float Game::drawMilestoneTracker(float x, float y) {
     return box.y + box.h;
 }
 
+void Game::applyCodexAward(const CodexAward& award) {
+    if (!award.isNew || !rulesHold()) return;
+    progress_.here().credits += award.credits;
+    const ReputationAward rep = awardCodexDiscovery(reputation(), award.xp);
+    keepProgress();
+    if (synth_) synth_->trigger(Sound::Ping);
+    notify(fmt("Codex Entry: %s (+%lld cr, +%d XP)", award.title.c_str(),
+               static_cast<long long>(award.credits), award.xp));
+    if (rep.rankedUp) {
+        applyReputationAward(rep, "Codex Discovery: " + award.title, false);
+    }
+}
+
+void Game::recordCodexSystemEntry(double jumpLy) {
+    if (!rulesHold() || !inSystem_) return;
+    CodexState& cx = codex();
+    cx.recordSystemVisit(jumpLy);
+    progress_.touch();
+    applyCodexAward(cx.recordStarClass(system_.star.cls));
+    for (const Planet& p : system_.planets) {
+        if (p.rings.present()) {
+            applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::RingedGiant));
+            break;
+        }
+    }
+    if (system_.wormhole.has_value()) {
+        applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::OrbitalWormhole));
+    }
+}
+
+void Game::recordCodexPlanetSurface(int planetIndex, bool countLanding) {
+    if (!rulesHold() || !inSystem_ || planetIndex < 0 || planetIndex >= int(system_.planets.size())) return;
+    CodexState& cx = codex();
+    if (countLanding) {
+        cx.recordPlanetLanding();
+        progress_.touch();
+    }
+    const Planet& p = system_.planets[size_t(planetIndex)];
+    applyCodexAward(cx.recordBiome(p.type));
+    const CivilizationProfile civ = planetCivilization(planetIndex);
+    if (civ.era != CivilizationEra::None) {
+        applyCodexAward(cx.recordEra(civ.era));
+    }
+    if (p.atmosphere && (p.type == PlanetType::Terran || p.type == PlanetType::Ocean || p.type == PlanetType::Ice)) {
+        applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::PolarAurora));
+    }
+    if (p.gate) {
+        applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::DawnRelay));
+    }
+    if (civ.state == SettlementState::Ruins) {
+        applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::AncientRuin));
+    } else if (civ.state == SettlementState::Metropolis) {
+        applyCodexAward(cx.recordPhenomenon(CodexPhenomenon::LivingMetropolis));
+    }
+}
+
 }  // namespace wx

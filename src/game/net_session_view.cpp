@@ -38,7 +38,7 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
     const float lhSmall = ui.lineHeight(Type::Small);
     const float lhLabel = ui.lineHeight(Type::Label);
     L.pad = ui.px(18);
-    L.w = std::round(ui.px(700));
+    L.w = std::round(ui.px(740));
     L.x = width - ui.px(12) - L.w;
     L.y = ui.px(90);
 
@@ -56,9 +56,10 @@ DirectoryLayout computeDirectoryLayout(ui::Canvas& ui, float width) {
         DirectoryTabFilter::Outposts,
         DirectoryTabFilter::Discoverers,
         DirectoryTabFilter::Online,
+        DirectoryTabFilter::Codex,
     };
     float tx = L.x + L.pad;
-    const float gap = ui.px(16);
+    const float gap = ui.px(13);
     for (int i = 0; i < kDirectoryTabCount; ++i) {
         const DirectoryTabFilter tab = kOrder[i];
         const char* label = directoryTabName(tab);
@@ -79,6 +80,7 @@ const char* directoryTabName(DirectoryTabFilter tab) {
         case DirectoryTabFilter::Outposts: return "Outposts";
         case DirectoryTabFilter::Discoverers: return "Discoverers";
         case DirectoryTabFilter::Online: return "Online";
+        case DirectoryTabFilter::Codex: return "Codex";
     }
     return "All";
 }
@@ -178,7 +180,14 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
     // As many as fit; the table of the discoverers has a line of headings.
     const float step = view.discoverers ? rowH : worldH, first = view.discoverers ? lhSmall + ui.px(8) : 0.0f;
     const size_t shown = std::min(count, size_t(std::max(1.0f, (room - first) / step)));
-    const float h = std::round(L.headH + first + float(std::max<size_t>(shown, 1)) * step + noteH);
+    const float codexLineH = std::round(lhSmall + ui.px(2));
+    const float codexHeadH = std::round(lhLabel + ui.px(6) + ui.px(4) + ui.px(12));
+    // Left column: Biomes (8) + Eras (4) + Phenomena (6) + 3 category headers + 2 gaps.
+    // Right column: Star Classes (13) + Personal Records (5) + 2 headers + 1 gap.
+    const float codexBodyH = std::round(codexHeadH + 21.0f * codexLineH + ui.px(26));
+    const float h = view.codexTab
+                        ? std::round(L.headH + std::min(codexBodyH, std::max(codexBodyH, room)) + noteH)
+                        : std::round(L.headH + first + float(std::max<size_t>(shown, 1)) * step + noteH);
     ui.panel({x, y, w, h}, 0.82f);
 
     // ---- Explorer Rank & Progress header -------------------------------------------------------
@@ -216,7 +225,62 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
 
     // ---- Content -------------------------------------------------------------------------------
     float ry = y + L.headH;
-    if (view.discoverers) {
+    if (view.codexTab) {
+        const CodexState& cx = view.codex;
+        const int done = cx.discoveredCount();
+        const int total = cx.totalEntries();
+        const int pct = cx.completionPct();
+        const float frac = total > 0 ? float(done) / float(total) : 0.0f;
+        ui.text(x + pad, ry, "EXPLORER'S CODEX", Type::Label, ui.tone(Tone::Accent));
+        ui.text(x + w - pad, ry, fmt("%d / %d entries  -  %d%%", done, total, pct), Type::Label, ui.tone(Tone::Text), Align::Right);
+        ry += lhLabel + ui.px(6);
+        ui.progress({x + pad, ry, w - 2 * pad, ui.px(4)}, frac, Tone::Accent);
+        ry += ui.px(14);
+
+        const std::vector<CodexEntryRow> entries = cx.listEntries();
+        const float colGap = ui.px(24);
+        const float colW = (w - 2 * pad - colGap) * 0.5f;
+        const float leftX = x + pad;
+        const float rightX = leftX + colW + colGap;
+
+        auto drawCategory = [&](float cxX, float& cy, CodexEntryKind kind) {
+            const int catDone = cx.discoveredCount(kind);
+            const int catTotal = cx.totalEntries(kind);
+            ui.text(cxX, cy, fmt("%s (%d/%d)", codexEntryKindName(kind), catDone, catTotal),
+                    Type::Label, ui.tone(Tone::Accent));
+            cy += codexLineH + ui.px(2);
+            for (const CodexEntryRow& row : entries) {
+                if (row.kind != kind) continue;
+                const char* mark = row.discovered ? "[x] " : "[ ] ";
+                const Tone tone = row.discovered ? Tone::Text : Tone::Dim;
+                ui.text(cxX + ui.px(4), cy, ui.fit(std::string(mark) + row.title, colW - ui.px(4), Type::Small),
+                        Type::Small, ui.tone(tone));
+                cy += codexLineH;
+            }
+            cy += ui.px(8);
+        };
+
+        float ly = ry;
+        drawCategory(leftX, ly, CodexEntryKind::Biome);
+        drawCategory(leftX, ly, CodexEntryKind::Era);
+        drawCategory(leftX, ly, CodexEntryKind::Phenomenon);
+
+        float rry = ry;
+        drawCategory(rightX, rry, CodexEntryKind::StarClass);
+
+        ui.text(rightX, rry, "PERSONAL GALACTIC RECORDS", Type::Label, ui.tone(Tone::Accent));
+        rry += codexLineH + ui.px(2);
+        auto drawRecord = [&](const char* label, const std::string& val) {
+            ui.text(rightX + ui.px(4), rry, label, Type::Small, ui.tone(Tone::Dim));
+            ui.text(rightX + colW, rry, val, Type::Small, ui.tone(Tone::Text), Align::Right);
+            rry += codexLineH;
+        };
+        drawRecord("Systems Visited", std::to_string(cx.systemsVisited));
+        drawRecord("Planets Landed", std::to_string(cx.planetsLanded));
+        drawRecord("Total Distance", fmt("%.1f ly", cx.totalLightYears));
+        drawRecord("Farthest Jump", fmt("%.1f ly", cx.farthestJumpLy));
+        drawRecord("Largest Trade Profit", fmt("%lld cr", static_cast<long long>(cx.largestTradeProfit)));
+    } else if (view.discoverers) {
         const float gatesX = x + w - pad, worldsX = gatesX - ui.px(120), nameX = x + pad + ui.px(44);
         ui.text(nameX, ry, "Pilot", Type::Small, ui.tone(Tone::Dim));
         ui.text(worldsX, ry, "Worlds named", Type::Small, ui.tone(Tone::Dim), Align::Right);
@@ -304,7 +368,8 @@ void drawDirectory(ui::Canvas& ui, const DirectoryView& view, float width, float
             ui.text(x + pad, ry + lh, ui.fit(line, w - 2 * pad, Type::Small), Type::Small, ui.tone(Tone::Accent, 0.85f));
         }
     }
-    const std::string note = !view.online ? "Alone: your own relay network & discoveries - click tabs or press Tab to filter"
+    const std::string note = view.codexTab ? "First discoveries award +75 cr and +40 XP - click tabs or press Tab to filter"
+                             : !view.online ? "Alone: your own relay network & discoveries - click tabs or press Tab to filter"
                              : view.onlineTab ? "Click a pilot to set course to their system or world - Shift+B drops a Co-op Beacon"
                              : shown < count ? fmt("%zu of %zu shown", shown, count) : std::string("Shared by everyone on this server - click tabs or press Tab to filter");
     ui.text(x + pad, y + h - noteH + ui.px(4), note, Type::Small, ui.tone(Tone::Dim));

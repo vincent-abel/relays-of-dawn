@@ -65,6 +65,7 @@ add_library(wx_core STATIC
   src/world/resources.cpp
   src/world/contracts.cpp
   src/world/milestones.cpp
+  src/world/codex.cpp
   src/world/trade.cpp
   src/world/quest.cpp
   src/world/reputation.cpp
@@ -446,6 +447,9 @@ add_test(NAME quest COMMAND test_quest)
 add_executable(test_reputation tests/test_reputation.cpp)
 target_link_libraries(test_reputation PRIVATE wx_core)
 add_test(NAME reputation COMMAND test_reputation)
+add_executable(test_codex tests/test_codex.cpp)
+target_link_libraries(test_codex PRIVATE wx_core)
+add_test(NAME codex COMMAND test_codex)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)

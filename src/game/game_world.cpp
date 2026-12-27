@@ -46,6 +46,11 @@ void Game::enterSystem(const StarHit& hit) {
     settleParked(nullptr);      // a ship left here earlier stands where its planet has taken it since
     bookmarks_.enteredSystem(bookmarkSituation());   // a bookmarked planet of it may become the target
     checkFindEarthCompletion();
+    lastCodexLandedPlanet_.reset();
+    if (!loadingSave_) {
+        recordCodexSystemEntry(pendingCodexJumpLy_);
+    }
+    pendingCodexJumpLy_ = 0.0;
 }
 
 void Game::useSite(Site site, model::SiteDressing dressing, bool trees) {

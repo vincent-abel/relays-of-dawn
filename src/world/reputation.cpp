@@ -134,6 +134,10 @@ ReputationAward awardRelayCoopBonus(ExplorerStats& stats, int32_t bonusXp, int64
     return applyXp(stats, int(std::max<int32_t>(0, bonusXp)), std::max<int64_t>(0, bonusCredits));
 }
 
+ReputationAward awardCodexDiscovery(ExplorerStats& stats, int xp) {
+    return applyXp(stats, std::max(0, xp), 0);
+}
+
 RelayCoopReward computeRelayCoopBonus(size_t participantCount) {
     RelayCoopReward r;
     r.participants = uint8_t(std::min<size_t>(participantCount, 255));

@@ -33,6 +33,12 @@ void Game::leaveShip() {
     hyperdrive_.halt();
     target_.reset();
     synth_->trigger(Sound::Board);
+    if (rulesHold() && nearPlanet_ >= 0) {
+        const PlanetKey pk = currentPlanetKey();
+        const bool freshLanding = !lastCodexLandedPlanet_ || !(*lastCodexLandedPlanet_ == pk);
+        lastCodexLandedPlanet_ = pk;
+        recordCodexPlanetSurface(nearPlanet_, freshLanding);
+    }
 }
 
 void Game::boardShip() {

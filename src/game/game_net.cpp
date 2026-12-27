@@ -587,9 +587,11 @@ DirectoryView Game::directoryView() const {
     v.activeTab = directoryTab_;
     v.discoverers = directoryTab_ == DirectoryTabFilter::Discoverers;
     v.onlineTab = directoryTab_ == DirectoryTabFilter::Online;
+    v.codexTab = directoryTab_ == DirectoryTabFilter::Codex;
     v.key = keyName(settings_.key[int(Action::Directory)]);
     v.self = opt_.playerName;
     v.reputation = reputation();
+    v.codex = codex();
     auto relitBy = [&](const PlanetKey& world) {
         const GateRecord* gate = ledger().record(world);
         return gate ? gate->litBy : std::string();
@@ -611,7 +613,8 @@ DirectoryView Game::directoryView() const {
             case DirectoryTabFilter::Dormant: return w.hasRelay && !w.relayLit;
             case DirectoryTabFilter::Outposts: return w.isOutpost;
             case DirectoryTabFilter::Discoverers:
-            case DirectoryTabFilter::Online: return false;
+            case DirectoryTabFilter::Online:
+            case DirectoryTabFilter::Codex: return false;
         }
         return true;
     };

@@ -86,7 +86,9 @@ bool Game::applySave(const SaveGame& s, std::string& error) {
     if (r.system) {
         const SaveRestore::System& sys = *r.system;
         gal_ = sys.starPos + sys.sysKm / kLyKm;
+        loadingSave_ = true;
         enterSystem({sys.id, sys.star, sys.starPos, 0.0, 0.0});
+        loadingSave_ = false;
         sysKm_ = sys.sysKm;
         gal_ = system_.starPos + sysKm_ / kLyKm;
         referenceDistanceLy(&nearPlanet_, &altitudeKm_);
