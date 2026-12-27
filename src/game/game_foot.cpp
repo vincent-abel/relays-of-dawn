@@ -171,7 +171,10 @@ std::string Game::footPrompt() const {
     if (dialUi_) return "Type or click seven symbols    Backspace: erase    " + use + ": close";
     if (builder_.building()) {
         const auto* pd = build::getPrefab(builder_.prefab());
-        const std::string pName = pd ? pd->name : "?";
+        std::string pName = pd ? pd->name : "?";
+        if (const char* hint = build::prefabOpsHint(builder_.prefab()); hint && hint[0] != '\0') {
+            pName += fmt(" (%s)", hint);
+        }
         const auto& preview = builder_.preview();
         const std::string status = preview ? (preview->valid ? "OK" : preview->reason) : "Move inside your parcel";
         return fmt("BUILD [%u:%s | %s | %s%s] (%s)   LMB: place   Backspace: del   %s/%s: rot   %s/%s/Wheel: prefab   %s: mat   %s: style   %s/Esc: exit",

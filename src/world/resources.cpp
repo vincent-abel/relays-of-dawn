@@ -135,6 +135,8 @@ double moduleCost(uint16_t prefab) {
         12,   // beacon pylon
         2,    // sign board
         5,    // park planter
+        16,   // solar array
+        12,   // storage crate
     };
     return prefab < kPrefabCount ? kCosts[prefab] : 0.0;
 }

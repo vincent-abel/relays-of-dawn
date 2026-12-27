@@ -6,29 +6,81 @@
 
 namespace wx::build {
 
+int prefabPowerDeltaMw(uint16_t prefabId) {
+    switch (prefabId) {
+        case kPrefabSolarArray: return kSolarArrayPowerMw;
+        case kPrefabHabitatPod: return -kHabitatPodPowerDrawMw;
+        case kPrefabWatchTower: return -kWatchTowerPowerDrawMw;
+        case kPrefabLandingPad: return -kLandingPadPowerDrawMw;
+        case kPrefabBeaconPylon: return -kBeaconPylonPowerDrawMw;
+        case kPrefabSignBoard: return -kSignBoardPowerDrawMw;
+        default: return 0;
+    }
+}
+
+const char* prefabOpsHint(uint16_t prefabId) {
+    switch (prefabId) {
+        case kPrefabSolarArray: return "+25 MW";
+        case kPrefabStorageCrate: return "+100 cr cap";
+        case kPrefabHabitatPod: return "-8 MW";
+        case kPrefabWatchTower: return "-12 MW";
+        case kPrefabLandingPad: return "-10 MW";
+        case kPrefabBeaconPylon: return "-10 MW";
+        case kPrefabSignBoard: return "-2 MW";
+        default: return "";
+    }
+}
+
 OutpostCapabilities capabilitiesFromCounts(int totalStructures, int habitatCount, int watchtowerCount,
-                                           int landingPadCount, int beaconPylonCount) {
+                                           int landingPadCount, int beaconPylonCount,
+                                           int solarArrayCount, int storageCount,
+                                           int signBoardCount) {
     OutpostCapabilities c;
     c.totalStructures = std::max(0, totalStructures);
     c.habitatCount = std::max(0, habitatCount);
     c.watchtowerCount = std::max(0, watchtowerCount);
     c.landingPadCount = std::max(0, landingPadCount);
     c.beaconPylonCount = std::max(0, beaconPylonCount);
+    c.solarArrayCount = std::max(0, solarArrayCount);
+    c.storageCount = std::max(0, storageCount);
+    c.signBoardCount = std::max(0, signBoardCount);
 
-    if (c.habitatCount > 0) {
-        c.creditsPerMin = kHabitatCreditsPerMin * double(c.habitatCount);
-        c.materialsPerMin = kHabitatMaterialsPerMin * double(c.habitatCount);
-        c.creditStorageCap = kBaseCreditStorageCap + kCreditStoragePerHabitat * int64_t(c.habitatCount);
-        c.materialStorageCap = kBaseMaterialStorageCap + kMaterialStoragePerHabitat * double(c.habitatCount);
+    c.powerGeneratedMw = kBaseParcelPowerMw + c.solarArrayCount * kSolarArrayPowerMw;
+    c.powerConsumedMw = c.habitatCount * kHabitatPodPowerDrawMw +
+                        c.watchtowerCount * kWatchTowerPowerDrawMw +
+                        c.landingPadCount * kLandingPadPowerDrawMw +
+                        c.beaconPylonCount * kBeaconPylonPowerDrawMw +
+                        c.signBoardCount * kSignBoardPowerDrawMw;
+    if (c.powerConsumedMw <= 0 || c.powerConsumedMw <= c.powerGeneratedMw) {
+        c.powerEfficiency = 1.0;
+    } else {
+        c.powerEfficiency = std::clamp(double(c.powerGeneratedMw) / double(c.powerConsumedMw),
+                                       kMinPowerEfficiency, 1.0);
     }
 
-    c.watchtowerScanBonus = std::min(kWatchtowerScanBonusCap, kWatchtowerScanBonusPer * double(c.watchtowerCount));
+    if (c.habitatCount > 0) {
+        c.creditsPerMin = kHabitatCreditsPerMin * double(c.habitatCount) * c.powerEfficiency;
+        c.materialsPerMin = kHabitatMaterialsPerMin * double(c.habitatCount) * c.powerEfficiency;
+        c.creditStorageCap = kBaseCreditStorageCap +
+                             kCreditStoragePerHabitat * int64_t(c.habitatCount) +
+                             kCreditStoragePerStorage * int64_t(c.storageCount);
+        c.materialStorageCap = kBaseMaterialStorageCap +
+                               kMaterialStoragePerHabitat * double(c.habitatCount) +
+                               kMaterialStoragePerStorage * double(c.storageCount);
+    } else if (c.storageCount > 0) {
+        c.creditStorageCap = kCreditStoragePerStorage * int64_t(c.storageCount);
+        c.materialStorageCap = kMaterialStoragePerStorage * double(c.storageCount);
+    }
+
+    c.watchtowerScanBonus =
+        std::min(kWatchtowerScanBonusCap, kWatchtowerScanBonusPer * double(c.watchtowerCount)) * c.powerEfficiency;
     c.watchtowerScanMultiplier = 1.0 + c.watchtowerScanBonus;
     c.localScannerRadiusMult = 1.0 + c.watchtowerScanBonus;
 
     c.hasLandingPad = c.landingPadCount >= 1;
 
-    c.beaconTradeBonus = std::min(kBeaconTradeBonusCap, kBeaconTradeBonusPer * double(c.beaconPylonCount));
+    c.beaconTradeBonus =
+        std::min(kBeaconTradeBonusCap, kBeaconTradeBonusPer * double(c.beaconPylonCount)) * c.powerEfficiency;
     c.isNavBeacon = c.beaconPylonCount >= 1;
 
     return c;
@@ -41,6 +93,9 @@ OutpostCapabilities computeOutpostCapabilities(const std::vector<StructureRecord
     int watchtowers = 0;
     int landingPads = 0;
     int beaconPylons = 0;
+    int solarArrays = 0;
+    int storages = 0;
+    int signBoards = 0;
 
     for (const StructureRecord& s : structures) {
         if (filterParcelId != 0 && s.parcelId != filterParcelId) continue;
@@ -50,10 +105,14 @@ OutpostCapabilities computeOutpostCapabilities(const std::vector<StructureRecord
             case kPrefabWatchTower: ++watchtowers; break;
             case kPrefabLandingPad: ++landingPads; break;
             case kPrefabBeaconPylon: ++beaconPylons; break;
+            case kPrefabSignBoard: ++signBoards; break;
+            case kPrefabSolarArray: ++solarArrays; break;
+            case kPrefabStorageCrate: ++storages; break;
             default: break;
         }
     }
-    return capabilitiesFromCounts(total, habitats, watchtowers, landingPads, beaconPylons);
+    return capabilitiesFromCounts(total, habitats, watchtowers, landingPads, beaconPylons,
+                                  solarArrays, storages, signBoards);
 }
 
 OutpostCapabilities combineOutpostCapabilities(const OutpostCapabilities& a, const OutpostCapabilities& b) {
@@ -61,7 +120,10 @@ OutpostCapabilities combineOutpostCapabilities(const OutpostCapabilities& a, con
                                   a.habitatCount + b.habitatCount,
                                   a.watchtowerCount + b.watchtowerCount,
                                   a.landingPadCount + b.landingPadCount,
-                                  a.beaconPylonCount + b.beaconPylonCount);
+                                  a.beaconPylonCount + b.beaconPylonCount,
+                                  a.solarArrayCount + b.solarArrayCount,
+                                  a.storageCount + b.storageCount,
+                                  a.signBoardCount + b.signBoardCount);
 }
 
 bool canLandingPadRefuel(const OutpostCapabilities& caps, double currentFuel, double maxFuel,

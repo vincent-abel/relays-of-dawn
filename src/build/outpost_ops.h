@@ -1,5 +1,6 @@
 // Functional outpost module capabilities: passive HabitatPod yield, WatchTower scan boost,
-// LandingPad free refuel/repair eligibility, and BeaconPylon trade margin & nav-beacon bonuses.
+// LandingPad free refuel/repair eligibility, BeaconPylon trade margin & nav-beacon bonuses,
+// SolarArray power grid generation, and StorageCrate yield storage expansion.
 // Pure C++20 (lives in wx_core) with no graphics dependency.
 #pragma once
 #include <cstdint>
@@ -14,14 +15,29 @@ inline constexpr uint16_t kPrefabHabitatPod = 6;
 inline constexpr uint16_t kPrefabWatchTower = 7;
 inline constexpr uint16_t kPrefabLandingPad = 8;
 inline constexpr uint16_t kPrefabBeaconPylon = 9;
+inline constexpr uint16_t kPrefabSignBoard = 10;
+inline constexpr uint16_t kPrefabSolarArray = 12;
+inline constexpr uint16_t kPrefabStorageCrate = 13;
 
-// Passive yield & storage tuning per HabitatPod.
+// Outpost power grid tuning (megawatts).
+inline constexpr int kBaseParcelPowerMw = 20;
+inline constexpr int kSolarArrayPowerMw = 25;
+inline constexpr int kHabitatPodPowerDrawMw = 8;
+inline constexpr int kWatchTowerPowerDrawMw = 12;
+inline constexpr int kLandingPadPowerDrawMw = 10;
+inline constexpr int kBeaconPylonPowerDrawMw = 10;
+inline constexpr int kSignBoardPowerDrawMw = 2;
+inline constexpr double kMinPowerEfficiency = 0.35;
+
+// Passive yield & storage tuning per HabitatPod and StorageCrate.
 inline constexpr double kHabitatCreditsPerMin = 18.0;
 inline constexpr double kHabitatMaterialsPerMin = 0.5;
 inline constexpr int64_t kBaseCreditStorageCap = 50;
 inline constexpr int64_t kCreditStoragePerHabitat = 150;
+inline constexpr int64_t kCreditStoragePerStorage = 100;
 inline constexpr double kBaseMaterialStorageCap = 2.0;
 inline constexpr double kMaterialStoragePerHabitat = 6.0;
+inline constexpr double kMaterialStoragePerStorage = 4.0;
 
 // WatchTower probe scan & local scanner radius bonuses.
 inline constexpr double kWatchtowerScanBonusPer = 0.15;
@@ -45,6 +61,13 @@ struct OutpostCapabilities {
     int watchtowerCount = 0;
     int landingPadCount = 0;
     int beaconPylonCount = 0;
+    int solarArrayCount = 0;
+    int storageCount = 0;
+    int signBoardCount = 0;
+
+    int powerGeneratedMw = kBaseParcelPowerMw;
+    int powerConsumedMw = 0;
+    double powerEfficiency = 1.0;
 
     double creditsPerMin = 0.0;
     double materialsPerMin = 0.0;
@@ -60,14 +83,25 @@ struct OutpostCapabilities {
     double beaconTradeBonus = 0.0;          // 0.0 .. kBeaconTradeBonusCap
     bool isNavBeacon = false;
 
+    bool underpowered() const { return powerConsumedMw > powerGeneratedMw; }
+
     bool hasAnyOps() const {
-        return habitatCount > 0 || watchtowerCount > 0 || landingPadCount > 0 || beaconPylonCount > 0;
+        return habitatCount > 0 || watchtowerCount > 0 || landingPadCount > 0 ||
+               beaconPylonCount > 0 || solarArrayCount > 0 || storageCount > 0;
     }
 };
 
-// Computes derived rates, caps, and multipliers from raw module counts.
+// Net MW delta for a prefab (+power for generators, -draw for powered facilities, 0 otherwise).
+int prefabPowerDeltaMw(uint16_t prefabId);
+
+// Compact HUD hint for a buildable prefab (e.g. "+25 MW", "-12 MW", "+100 cr cap"), or "".
+const char* prefabOpsHint(uint16_t prefabId);
+
+// Computes derived rates, caps, power grid efficiency, and multipliers from raw module counts.
 OutpostCapabilities capabilitiesFromCounts(int totalStructures, int habitatCount, int watchtowerCount,
-                                           int landingPadCount, int beaconPylonCount);
+                                           int landingPadCount, int beaconPylonCount,
+                                           int solarArrayCount = 0, int storageCount = 0,
+                                           int signBoardCount = 0);
 
 // Aggregates capabilities from placed structures. When filterParcelId != 0, only structures
 // belonging to that parcel are counted.
