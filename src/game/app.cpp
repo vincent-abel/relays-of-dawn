@@ -106,6 +106,8 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     if (opt_.radio) menu_.playForThisRun(*opt_.radio);
     shipDesign_ = settings_.ship;
     if (!opt_.ship.empty()) parseShipDesign(opt_.ship, shipDesign_);      // for this run only: the settings keep theirs
+    shipLivery_ = settings_.shipLivery;
+    if (!opt_.livery.empty()) parseShipLivery(opt_.livery, shipLivery_);  // for this run only: the settings keep theirs
     if (!opt_.outpostStyle.empty()) build::parseOutpostStyle(opt_.outpostStyle.c_str(), outpostStyle_);
     builder_.setDefaultStyle(outpostStyle_);
     if (!settingsPath.empty() && wantedSamples() != samples_) createTargets(fbW_, fbH_);
@@ -504,6 +506,8 @@ int Game::run() {
         if (stepped) dt = 1.0 / 60.0;
         uiClock_ += dt;
         ui_->begin(fbW_, fbH_, uiClock_);                   // the scale of the interface, for drawing and for clicks
+        const LiveryInfo& livery = liveryInfo(shipLivery_);
+        ui_->setAccent(livery.hudAccentRgb[0], livery.hudAccentRgb[1], livery.hudAccentRgb[2]);
 
         if (!inWorld_) {
             // The title menu: nothing of the galaxy exists yet.

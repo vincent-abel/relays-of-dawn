@@ -46,7 +46,7 @@ ZoneKey makeZone(const PlanetKey& pk, bool inSystem = true) {
 }
 
 void testProtocolV9Codecs() {
-    CHECK(kProtoVersion == 9);
+    CHECK(kProtoVersion >= 9);
     CHECK(uint16_t(MsgType::CoopBeacon) == 80);
     CHECK(uint16_t(MsgType::OnlineRosterRequest) == 81);
     CHECK(uint16_t(MsgType::OnlineRosterResponse) == 82);

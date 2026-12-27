@@ -99,7 +99,7 @@ void main() {
 const char* kFsHead = R"(
 in vec3 vNormal; in vec3 vRel; in vec3 vCol; in vec3 vModel; in vec3 vModelN; in float vPart; in vec4 vExtra;
 uniform mat3 uShip;
-uniform vec3 uSunDir, uSunColor, uEngine, uVelDir, uSkyUp, uSkyAbove, uSkyBelow;
+uniform vec3 uSunDir, uSunColor, uEngine, uVelDir, uSkyUp, uSkyAbove, uSkyBelow, uHullTint;
 uniform float uGear, uRamp, uTime, uHeat, uThrust;
 uniform float uOverPicture;    // 1: drawn over the finished picture, tone-mapped here; 0: into the HDR picture
 uniform sampler2DArray uAlbedo, uNormalMap;
@@ -286,7 +286,7 @@ const char* kFsTail = R"(
         // Fasteners at the corners of some panels; a few panels are newer, or older, than the rest.
         float fastener = (1.0 - smoothstep(0.010, 0.016, rivet)) * step(0.45, fract(joint.y * 7.3)) * near;
         float shade = 0.93 + 0.10 * joint.y + ODD_PANELS * (0.05 * step(joint.y, 0.06) - 0.07 * step(0.92, joint.y));
-        albedo = paint * shade * (1.0 - 0.72 * cut) * (1.0 - 0.35 * fastener);
+        albedo = paint * uHullTint * shade * (1.0 - 0.72 * cut) * (1.0 - 0.35 * fastener);
         relief -= 0.0022 * max(1.0 - smoothstep(0.0, 0.02, joint.x), lines);
         relief += 0.0015 * fastener;
         sheen += (joint.y - 0.5) * 0.14;
@@ -822,7 +822,7 @@ in vec2 vUv;
 in vec4 vCol;
 
 uniform mat3 uShip;
-uniform vec3 uSunDir, uSunColor, uEngine, uVelDir, uSkyUp, uSkyAbove, uSkyBelow;
+uniform vec3 uSunDir, uSunColor, uEngine, uVelDir, uSkyUp, uSkyAbove, uSkyBelow, uHullTint;
 uniform float uGear, uTime, uHeat, uThrust, uOverPicture;
 uniform vec3 uSiteOrigin;
 uniform mat3 uSiteAxes;
@@ -920,6 +920,7 @@ void main() {
     float tone = vCol.b;
 
     vec3 albedo = baseSample.rgb * uBaseColor.rgb;
+    if (uRole == 0 || uRole == 7) albedo *= uHullTint;
     albedo *= mix(0.88, 1.12, tone);
     albedo *= mix(1.0, 1.14, wear * 0.52);
     albedo *= mix(0.54, 1.0, cavAo);
@@ -1244,6 +1245,8 @@ void ShipRenderer::drawGlb(const Look& look, const ShipView& view, const float* 
     if (!shadow) {
         setVec3(program, "uSunDir", view.sunDir);
         glUniform3f(glGetUniformLocation(program, "uSunColor"), view.sunColor[0], view.sunColor[1], view.sunColor[2]);
+        const LiveryInfo& liv = liveryInfo(view.livery);
+        glUniform3f(glGetUniformLocation(program, "uHullTint"), liv.hullTintRgb[0], liv.hullTintRgb[1], liv.hullTintRgb[2]);
         if (view.hyperspace && view.enginesOn) glUniform3f(glGetUniformLocation(program, "uEngine"), 3.0f, 3.5f, 5.0f);
         else {
             const double push = view.enginesOn ? smoothstep(0.0, 0.25, view.thrust) : 0.0;
@@ -1369,6 +1372,8 @@ void ShipRenderer::draw(const ShipView& shown) {
         if (!shadow) {
             setVec3(program, "uSunDir", view.sunDir);
             glUniform3f(glGetUniformLocation(program, "uSunColor"), view.sunColor[0], view.sunColor[1], view.sunColor[2]);
+            const LiveryInfo& liv = liveryInfo(view.livery);
+            glUniform3f(glGetUniformLocation(program, "uHullTint"), liv.hullTintRgb[0], liv.hullTintRgb[1], liv.hullTintRgb[2]);
             if (view.hyperspace && view.enginesOn) glUniform3f(glGetUniformLocation(program, "uEngine"), 3.0f, 3.5f, 5.0f);
             else {
                 // Idling, only a faint warm glow deep in the throat; the blue fire comes with the push.

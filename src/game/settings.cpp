@@ -168,6 +168,7 @@ bool writeSettings(const std::string& path, const Settings& s, std::string& erro
     out << "graphics_antialiasing " << s.antialiasing << "\n";
     out << "music_radio " << s.radio << "\n";
     out << "ship_design " << shipDesignId(s.ship) << "\n";
+    out << "ship_livery " << liveryInfo(s.shipLivery).id << "\n";
     if (!s.server.empty()) out << "multiplayer_server " << s.server << "\n";
     if (!s.playerName.empty()) out << "multiplayer_name " << s.playerName << "\n";
     out.flush();
@@ -200,6 +201,12 @@ bool readSettings(const std::string& path, Settings& s, std::string& error) {
             std::string id;
             words >> id;
             parseShipDesign(id, s.ship);      // an unknown design keeps the one there was
+            continue;
+        }
+        if (name == "ship_livery") {
+            std::string id;
+            words >> id;
+            parseShipLivery(id, s.shipLivery);  // an unknown livery keeps the one there was
             continue;
         }
         if (name == "multiplayer_server" || name == "multiplayer_name") {

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "render/ship_design.h"
+#include "world/livery.h"
 
 namespace wx {
 
@@ -51,6 +52,7 @@ struct Settings {
     int antialiasing = 4;     // samples per pixel on edges: 1 (off), 2, 4 or 8
     int radio = kRadioAuto;   // the music: kRadioAuto, kRadioOff or a theme, 0..kMusicThemes-1
     ShipDesign ship = ShipDesign::Modern;     // which of its designs the player's ship has
+    ShipLivery shipLivery = ShipLivery::Default;  // hull livery & matching cockpit HUD accent theme
     Settings();
 };
 

@@ -71,6 +71,7 @@ add_library(wx_core STATIC
   src/world/trade.cpp
   src/world/quest.cpp
   src/world/reputation.cpp
+  src/world/livery.cpp
   src/world/probe_scan.cpp
   src/world/wormholes.cpp
   src/game/progress.cpp
@@ -458,6 +459,9 @@ add_test(NAME reputation COMMAND test_reputation)
 add_executable(test_codex tests/test_codex.cpp)
 target_link_libraries(test_codex PRIVATE wx_core)
 add_test(NAME codex COMMAND test_codex)
+add_executable(test_livery tests/test_livery.cpp)
+target_link_libraries(test_livery PRIVATE wx_core)
+add_test(NAME livery COMMAND test_livery)
 
 if(WX_BUILD_SERVER)
   find_package(PkgConfig REQUIRED)

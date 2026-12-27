@@ -412,6 +412,7 @@ void encodePlayerStateInto(const RemotePlayerState& m, std::vector<uint8_t>& out
     w.vec3(m.shipKm);
     w.quat(m.shipRot);
     w.u8(m.shipDesign);
+    w.u8(m.shipLivery);
     for (float leg : m.legM) {
         const double step = std::isfinite(leg) ? std::round((double(leg) - kLegShortestM) / kLegStepM) : 0.0;
         w.u8(uint8_t(std::clamp(step, 0.0, 255.0)));
@@ -447,6 +448,7 @@ bool decodePlayerState(const uint8_t* data, size_t len, RemotePlayerState& out) 
     out.shipKm = r.vec3();
     out.shipRot = r.quat();
     out.shipDesign = r.u8();
+    out.shipLivery = r.u8();
     for (float& leg : out.legM) leg = float(kLegShortestM + kLegStepM * r.u8());
     out.explorerRank = r.u8();
     out.serverTimeMs = r.u64();

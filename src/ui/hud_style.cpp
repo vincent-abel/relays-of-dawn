@@ -68,6 +68,12 @@ float Canvas::px(float units) const {
     return units < 0 ? -v : v;
 }
 
+void Canvas::setAccent(float r, float g, float b) {
+    accent_[0] = r;
+    accent_[1] = g;
+    accent_[2] = b;
+}
+
 Rgba Canvas::tone(Tone tone, float alpha) const {
     switch (tone) {
         case Tone::Text: return {0.90f, 0.95f, 1.00f, alpha};
@@ -76,7 +82,7 @@ Rgba Canvas::tone(Tone tone, float alpha) const {
         case Tone::Danger: return {1.00f, 0.38f, 0.32f, alpha};
         case Tone::Accent: break;
     }
-    return {0.40f, 0.90f, 1.00f, alpha};
+    return {accent_[0], accent_[1], accent_[2], alpha};
 }
 
 float Canvas::eased(std::string_view key, float target, float rate) {

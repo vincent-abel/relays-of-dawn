@@ -91,6 +91,7 @@ NetSituation Game::netSituation() const {
     }
     ps.onFoot = onFoot_;
     ps.shipDesign = uint8_t(shipDesign_);
+    ps.shipLivery = uint8_t(shipLivery_);
     ps.explorerRank = uint8_t(rankForXp(reputation().xp).index);
     ps.thrust = float(thrust_);
     ps.gear = float(shipGear());

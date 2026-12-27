@@ -300,6 +300,7 @@ double Game::glowGain() const {
 // What the screens of the cockpit show: the same flight data as the instruments of the picture.
 CockpitInstruments Game::cockpitInstruments() const {
     CockpitInstruments c;
+    c.livery = shipLivery_;
     c.speedText = formatSpeedKmS(speedKmS_);
     c.speedFraction = std::log10(std::max(speedKmS_, 1e-3) / 1e-3) / std::log10(kLightSpeedKmS / 1e-3);
     c.speedAlert = speedKmS_ > kLightSpeedKmS * 1.001;
@@ -523,6 +524,7 @@ void Game::render() {
         if (!always && !((!hole_.falling() && !onFoot_) || parkedInSight)) return std::nullopt;
         ShipView ship;
         ship.design = shipDesign_;
+        ship.livery = shipLivery_;
         ship.cityHeightTex = shadowTex_;
         if (shadowTex_) {
             ship.siteOriginKm = shadowSite_.originKm;
@@ -987,6 +989,7 @@ void Game::render() {
             ShipView rship;
             // In the design he chose; one this build does not know is seen as the first.
             rship.design = rp.shipDesign < kShipDesignCount ? ShipDesign(rp.shipDesign) : ShipDesign::Modern;
+            rship.livery = saneLivery(rp.shipLivery);
             rship.positionKm = relKm;
             rship.ship = basisFromQuat(other.shipRot);
             rship.viewProj = steadyViewProj;

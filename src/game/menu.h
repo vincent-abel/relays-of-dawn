@@ -62,6 +62,7 @@ enum class MenuCommand {
     LeaveTutorial,     // close the menu and go back to the game left for the tutorial
     NewUniverse,       // start the world, close the menu and start again in the universe of `seed`
     ShipChanged,       // the ship's design was changed in the settings: show it so at once
+    LiveryChanged,     // the ship's livery & HUD accent was changed in the settings: apply at once
 };
 
 struct MenuResult {

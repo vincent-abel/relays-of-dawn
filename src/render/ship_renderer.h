@@ -11,11 +11,13 @@
 
 #include "core/math.h"
 #include "render/ship_design.h"
+#include "world/livery.h"
 
 namespace wx {
 
 struct ShipView {
     ShipDesign design = ShipDesign::Modern;   // which of its designs is drawn
+    ShipLivery livery = ShipLivery::Default;  // hull livery tint applied to exterior plating
     dvec3 positionKm;     // ship's centre relative to the camera
     Basis ship;           // the ship's attitude
     Mat4 viewProj;

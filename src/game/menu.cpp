@@ -174,11 +174,13 @@ std::vector<MenuRow> Menu::rows(const MenuSituation& at) const {
                 return {{"Play", "", Kind::Button, 0}, {"Find Earth (Lost)", "", Kind::Button, 0},
                         {"Multiplayer", settings_.server, Kind::Button, 0},
                         {"Load the saved position", "", Kind::Button, 0}, {"New galaxy from a seed", "", Kind::Button, 0},
-                        {"Tutorial", "", Kind::Button, 0}, {"Ship", shipDesignLabel(settings_.ship), Kind::Button, 0}, {"Audio", "", Kind::Button, 0},
+                        {"Tutorial", "", Kind::Button, 0}, {"Ship", shipDesignLabel(settings_.ship), Kind::Button, 0},
+                        {"Livery", liveryInfo(settings_.shipLivery).name, Kind::Button, 0}, {"Audio", "", Kind::Button, 0},
                         {"Key bindings", "", Kind::Button, 0}, {"Quit", "", Kind::Button, 0}};
             return {{"Resume", "", Kind::Button, 0}, {"Multiplayer", at.serverStatus, Kind::Button, 0},
                     {"Bookmarks", at.bookmarks.empty() ? std::string() : std::to_string(at.bookmarks.size()), Kind::Button, 0},
                     {"Tutorial", "", Kind::Button, 0}, {"Ship", shipDesignLabel(settings_.ship), Kind::Button, 0},
+                    {"Livery", liveryInfo(settings_.shipLivery).name, Kind::Button, 0},
                     {"Audio", "", Kind::Button, 0}, {"Key bindings", "", Kind::Button, 0},
                     {"Save the position", keyName(settings_.key[int(Action::Save)]), Kind::Button, 0},
                     {"Load the position", keyName(settings_.key[int(Action::Load)]), Kind::Button, 0},
@@ -283,6 +285,11 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
                 settings_.ship = ShipDesign((int(settings_.ship) + 1) % kShipDesignCount);
                 store(result);
                 result.command = MenuCommand::ShipChanged;
+            } else if (label == "Livery") {
+                // The next hull livery & cockpit HUD accent theme, kept and shown at once.
+                settings_.shipLivery = ShipLivery((int(settings_.shipLivery) + 1) % kShipLiveryCount);
+                store(result);
+                result.command = MenuCommand::LiveryChanged;
             } else if (label == "Audio") open(MenuPage::Audio, at);
             else if (label == "Key bindings") open(MenuPage::Keys, at);
             else if (label == "Save the position") result.command = MenuCommand::SavePosition;

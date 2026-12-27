@@ -91,6 +91,8 @@ public:
     float px(float units) const;
 
     Rgba tone(Tone tone, float alpha = 1.0f) const;
+    // Sets the RGB used by Tone::Accent (default classic cyan: 0.40, 0.90, 1.00).
+    void setAccent(float r, float g, float b);
 
     // Animation. eased(): a value that follows `target` smoothly, kept under `key` between frames.
     // appear(): 0 to 1 over `seconds` from the moment the content shown under `key` changed.
@@ -189,6 +191,7 @@ private:
 
     TextRenderer& r_;
     float scale_ = 1.0f, w_ = 1920.0f, h_ = 1080.0f;
+    float accent_[3] = {0.40f, 0.90f, 1.00f};
     double now_ = 0, dt_ = 0;
     std::unordered_map<std::string, Eased> eased_;
     std::unordered_map<std::string, Appear> appear_;

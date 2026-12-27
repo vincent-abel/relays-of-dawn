@@ -7,6 +7,7 @@
 #include "build/outpost_ops.h"
 #include "galaxy/spin.h"
 #include "net/socket_os.h"
+#include "world/livery.h"
 #include "world/reputation.h"
 #include <unordered_map>
 
@@ -249,6 +250,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
 
             s.id = peer.playerId;
             s.explorerRank = peer.explorerRank;
+            s.shipLivery = uint8_t(saneLivery(s.shipLivery));
             std::memset(s.name, 0, sizeof(s.name));
             const size_t copyLen = std::min(peer.name.size(), sizeof(s.name) - 1);
             std::memcpy(s.name, peer.name.data(), copyLen);

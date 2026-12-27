@@ -87,6 +87,7 @@ void Game::carryOut(const MenuResult& result) {
             newUniverse(result.seed);
             break;
         case MenuCommand::ShipChanged: shipDesign_ = settings_.ship; break;
+        case MenuCommand::LiveryChanged: shipLivery_ = settings_.shipLivery; break;
     }
 }
 

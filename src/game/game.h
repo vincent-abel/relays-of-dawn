@@ -1059,6 +1059,7 @@ private:
     // The design the player's ship is drawn and measured with: the settings', unless the command line
     // asks for another for this run; changed at once when the player changes it in the menu.
     ShipDesign shipDesign_ = ShipDesign::Modern;
+    ShipLivery shipLivery_ = ShipLivery::Default;
     std::string notice_;                // a short message shown for a few seconds (position saved, loaded)
     double noticeTime_ = -1e9;
     // Camera. The view can be turned away from the ship's attitude: the ship flies along rot_, the
