@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "scan/probes.h"
@@ -53,6 +54,7 @@ struct UniverseProgress {
     MilestoneState milestones;               // guided core-loop milestone completion bitmask
     CodexState codex;                        // persistent Explorer's Codex & personal galactic records
     ResourcePouch rareResources;             // biome-specific rare resources for blueprint crafting
+    std::unordered_set<uint64_t> traversedWormholes;  // wormhole pairIds already traversed (for first-traversal reward)
 };
 
 class Progress {

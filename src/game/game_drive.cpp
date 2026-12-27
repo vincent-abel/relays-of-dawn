@@ -92,7 +92,10 @@ JumpAim Game::jumpAim(const Target& t) const {
             break;
         case Target::Kind::Nebula: aim.stopLy = stars_->nebulae()[t.nebula].radius * 2.2; break;
         case Target::Kind::Wormhole:
-            aim.stopLy = (system_.wormhole ? system_.wormhole->radiusKm * 4.0 : 10000.0) / kLyKm;
+            aim.stopLy = (system_.wormhole
+                              ? std::max(system_.wormhole->captureRadiusKm, system_.wormhole->radiusKm) * 4.0
+                              : 10000.0) /
+                         kLyKm;
             break;
         case Target::Kind::Star: {
             // Arrive just outside the outermost planet, so the whole system is in view.

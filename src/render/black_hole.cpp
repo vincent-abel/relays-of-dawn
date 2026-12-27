@@ -49,6 +49,7 @@ uniform float uWhiteout;
 uniform float uSkySize;
 uniform float uForegroundKm, uNearKm;
 uniform float uCityWormhole;
+uniform float uSpaceWormhole;
 out vec4 oCol;
 
 const float kPi = 3.14159265;
@@ -564,6 +565,85 @@ void main() {
     float depth = texture(uDepth, uv).r;
     bool front = depth > 0.0 && uNearKm / depth / max(dot(look, uFwd), 1e-3) < uForegroundKm;
 
+    if (uSpaceWormhole > 0.5) {
+        if (front) { oCol = vec4(scene, 1.0); return; }
+        vec3 toCenter = normalize(-uCam);
+        float fwdDot = dot(look, toCenter);
+        if (fwdDot <= 0.0) { oCol = vec4(scene, 1.0); return; }
+        vec3 perp = look - toCenter * fwdDot;
+        float sinAng = length(perp);
+        float lapse = max(lapseAtCam, 0.2);
+        float rho = (r0 * sinAng / lapse) / kCritical;
+        if (rho > 2.9) { oCol = vec4(scene, 1.0); return; }
+
+        vec3 refUp = abs(dot(toCenter, uDiskN)) < 0.92 ? uDiskN : uDiskA;
+        vec3 eA = normalize(cross(refUp, toCenter));
+        vec3 eB = cross(toCenter, eA);
+        vec2 q = vec2(dot(perp, eA), dot(perp, eB)) * (r0 / (lapse * kCritical));
+        float ang = atan(q.y, q.x);
+        float pxRho = max(uPixel * r0 / (lapse * kCritical), 1e-4);
+
+        // Lensed aperture interior with swirling cosmic throat and distant stars.
+        float rClamped = min(rho, 0.999);
+        float zSph = sqrt(max(1.0 - rClamped * rClamped, 0.0));
+        float twist = ang - log(max(rClamped, 0.08)) * 2.4 - uDiscTime * 0.14;
+        vec2 vortexQ = vec2(cos(twist), sin(twist)) * rClamped;
+        float throatNoise = noiseAt(vec3(vortexQ * 2.1, uDiscTime * 0.04), 0.0);
+        vec3 lensedDir = normalize(toCenter * zSph + (eA * q.x + eB * q.y) * (1.6 + 2.2 * rClamped * rClamped));
+        vec3 skyTap = textureLod(uSky, lensedDir, 0.4).rgb * 1.35;
+
+        vec3 procStars = vec3(0.0);
+        for (int layer = 0; layer < 2; ++layer) {
+            float scale = layer == 0 ? 20.0 : 36.0;
+            vec2 sp = vortexQ * scale + vec2(float(layer) * 11.3, float(layer) * 5.9);
+            vec2 cell = floor(sp);
+            vec2 f = fract(sp) - 0.5;
+            float h = hash12(cell + float(layer) * 37.0);
+            if (h > 0.74) {
+                vec2 off = vec2(hash12(cell + 19.1) - 0.5, hash12(cell + 47.7) - 0.5) * 0.65;
+                float d2 = dot(f - off, f - off);
+                float mag = pow((h - 0.74) / 0.26, 2.0);
+                vec3 sCol = mix(vec3(0.65, 0.95, 1.0), vec3(0.95, 0.75, 1.0), hash12(cell + 83.3));
+                procStars += sCol * (exp(-d2 * 48.0) * mag * 1.9);
+            }
+        }
+        float innerRim = pow(smoothstep(0.45, 0.99, rClamped), 2.2);
+        vec3 throatGlow = mix(vec3(0.10, 0.75, 1.25), vec3(0.75, 0.22, 1.35), 0.5 + 0.5 * sin(twist * 2.0)) * (innerRim * (0.65 + 0.55 * throatNoise));
+        vec3 interior = vec3(0.008, 0.014, 0.036) + skyTap * 0.60 + procStars + throatGlow;
+
+        // Iridescent gravitational photon ring + outer counter-rotating spiral vortex arms.
+        float dr = rho - 1.0;
+        float coreW = max(0.022, 1.4 * pxRho);
+        float photonCore = exp(-(dr * dr) / (2.0 * coreW * coreW));
+        float outerRing = exp(-((rho - 1.32) * (rho - 1.32)) / (2.0 * 0.045 * 0.045));
+
+        float arm1 = ang - log(max(rho, 0.25)) * 4.2 - uDiscTime * 0.16;
+        float arm2 = ang + log(max(rho, 0.25)) * 2.8 + uDiscTime * 0.10;
+        float n1 = noiseAt(vec3(cos(arm1) * 0.9, sin(arm1) * 0.9, rho * 1.6 - uDiscTime * 0.04), 0.0);
+        float n2 = noiseAt(vec3(cos(arm2) * 1.5 + 2.1, sin(arm2) * 1.5 + 0.8, rho * 2.4 + 0.3), 0.0);
+        float spiral = pow(0.5 + 0.5 * cos(arm1 * 3.0), 1.8) * (0.45 + 0.55 * n1) +
+                       pow(0.5 + 0.5 * cos(arm2 * 2.0), 2.2) * (0.35 + 0.65 * n2) * 0.6;
+        float outerEnv = smoothstep(0.84, 1.02, rho) * exp(-max(rho - 1.0, 0.0) * 2.1) * (1.0 - smoothstep(2.2, 2.85, rho));
+
+        // Chromatic iridescence shifting smoothly between electric cyan, emerald-teal, violet, and magenta.
+        float phase = ang * 2.0 - uDiscTime * 0.35 + rho * 2.4;
+        vec3 irid = vec3(
+            0.55 + 0.45 * cos(phase + 0.6),
+            0.60 + 0.40 * cos(phase + 2.4),
+            0.85 + 0.35 * cos(phase + 4.2)
+        );
+        vec3 coreCol = mix(vec3(0.35, 1.45, 1.85), vec3(1.45, 0.48, 1.95), 0.5 + 0.5 * sin(phase));
+        vec3 ringLight = coreCol * (photonCore * 2.3) +
+                         irid * (outerRing * (0.75 + 0.45 * n2)) +
+                         irid * (outerEnv * (0.28 + 0.95 * spiral));
+
+        float edgeW = max(0.025, 1.2 * pxRho);
+        float sphereMask = 1.0 - smoothstep(1.0 - edgeW, 1.0 + edgeW, rho);
+        vec3 col = mix(scene, interior + scene * 0.06, sphereMask) + ringLight;
+        oCol = vec4(col, 1.0);
+        return;
+    }
+
     if (uCityWormhole > 0.5) {
         if (front) { oCol = vec4(scene, 1.0); return; }
         vec3 toCenter = normalize(-uCam);
@@ -1077,6 +1157,7 @@ void BlackHoleRenderer::apply(GLuint sceneTexture, GLuint sceneDepth, const Blac
     setFloat(program_, "uForegroundKm", view.foregroundKm);
     setFloat(program_, "uNearKm", view.nearKm);
     setFloat(program_, "uCityWormhole", view.cityWormhole ? 1.0 : 0.0);
+    setFloat(program_, "uSpaceWormhole", view.spaceWormhole ? 1.0 : 0.0);
     glBindVertexArray(vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <vector>
 
 #include "core/hash.h"
@@ -18,6 +19,115 @@ namespace {
 constexpr int kBlockSize = 4;
 constexpr int kCityBlockXZ = 6;
 constexpr int kCityBlockY = 3;
+constexpr char kCrockfordAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+auto starOrderKey(const StarId& id) {
+    return std::make_tuple(id.cell.level, id.cell.x, id.cell.y, id.cell.z, id.index);
+}
+
+uint64_t canonicalPairId(uint64_t seed, const StarId& a, const StarId& b, uint64_t tag) {
+    const bool aFirst = starOrderKey(a) <= starOrderKey(b);
+    const StarId& first = aFirst ? a : b;
+    const StarId& second = aFirst ? b : a;
+    uint64_t h = hashCombine(seed, tag,
+                             uint64_t(first.cell.level), uint64_t(first.cell.x),
+                             uint64_t(first.cell.y), uint64_t(first.cell.z), uint64_t(first.index));
+    h = hashCombine(h,
+                    uint64_t(second.cell.level), uint64_t(second.cell.x),
+                    uint64_t(second.cell.y), uint64_t(second.cell.z), uint64_t(second.index));
+    return h == 0 ? 1ull : h;
+}
+
+bool isCrockfordChar(char c) {
+    for (int i = 0; i < 32; ++i) {
+        if (kCrockfordAlphabet[i] == c) return true;
+    }
+    return false;
+}
+
+dvec3 spaceWormholeLocalPosM(uint64_t universeSeed, const StarId& id) {
+    Rng rng(hashCombine(universeSeed, CellKeyHash{}(id.cell), uint64_t(id.index), 0x53505748504F5349ull));
+    const double orbitAu = rng.range(2.2, 5.5);
+    const double phase = rng.range(0.0, 2.0 * kPi);
+    const double incl = (rng.uniform() < 0.5 ? 1.0 : -1.0) * rng.range(0.28, 0.65);
+    const double rM = orbitAu * kAuKm * 1000.0;
+    return {
+        rM * std::cos(phase) * std::cos(incl),
+        rM * std::sin(incl),
+        rM * std::sin(phase) * std::cos(incl),
+    };
+}
+
+bool findSpaceWormholePartner(uint64_t universeSeed, const StarId& srcId, const dvec3& originLy,
+                              const Galaxy& galaxy, StarId& outDestId, dvec3& outDestPosLy) {
+    Rng rng(hashCombine(universeSeed, CellKeyHash{}(srcId.cell), uint64_t(srcId.index), 0x5350574844455354ull));
+    const dvec3 toCenter = (length(originLy) > 1.0) ? normalize(-originLy) : dvec3{1.0, 0.0, 0.0};
+
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        dvec3 dir;
+        if (attempt < 12) {
+            const double az = rng.range(0.0, 2.0 * kPi);
+            const double elev = rng.range(-0.22, 0.22);
+            dir = {std::cos(az) * std::cos(elev), std::sin(elev), std::sin(az) * std::cos(elev)};
+        } else {
+            const double jitterAz = rng.range(-0.6, 0.6);
+            const double c = std::cos(jitterAz);
+            const double s = std::sin(jitterAz);
+            dir = normalize(dvec3{
+                toCenter.x * c - toCenter.z * s,
+                rng.range(-0.12, 0.12),
+                toCenter.x * s + toCenter.z * c,
+            });
+        }
+
+        const double targetDistLy = rng.range(115.0, 405.0);
+        const dvec3 targetLy = originLy + dir * targetDistLy;
+
+        bool found = false;
+        double bestErr = 1e30;
+        StarId bestId;
+        dvec3 bestPos;
+
+        const int levels[2] = {1, 0};
+        for (int li = 0; li < 2 && !found; ++li) {
+            const int level = levels[li];
+            const CellKey base = Galaxy::cellAt(level, targetLy);
+            const int rad = (level == 1) ? 1 : 2;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dz = -rad; dz <= rad; ++dz) {
+                    for (int dx = -rad; dx <= rad; ++dx) {
+                        const CellKey cell{level, base.x + dx, base.y + dy, base.z + dz};
+                        if (!galaxy.cellInsideGalaxy(cell)) continue;
+                        const std::vector<Star> stars = galaxy.generateCell(cell);
+                        for (uint32_t i = 0; i < stars.size(); ++i) {
+                            const StarId candId{cell, i};
+                            if (candId == srcId) continue;
+                            if (galaxy.isCentralBlackHole(candId)) continue;
+                            if (stars[i].cls == StarClass::BlackHole) continue;
+                            const dvec3 pos = Galaxy::starPosition(cell, stars[i]);
+                            const double dist = length(pos - originLy);
+                            if (dist < kSpaceWormholeMinDestLy || dist > kSpaceWormholeMaxDestLy) continue;
+                            const double err = length(pos - targetLy);
+                            if (err < bestErr) {
+                                bestErr = err;
+                                bestId = candId;
+                                bestPos = pos;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (found) {
+            outDestId = bestId;
+            outDestPosLy = bestPos;
+            return true;
+        }
+    }
+    return false;
+}
 
 int floorDiv(int a, int b) {
     return a >= 0 ? (a / b) : ((a - b + 1) / b);
@@ -134,8 +244,11 @@ bool findCanonicalCityHost(const Galaxy& galaxy, const BlockKey& blk, StarId& ou
     return false;
 }
 
-OrbitalWormhole buildCityWormhole(const Planet& hostPlanet, const StarId& destId, const Star& destStar, const Planet& destPlanet) {
+OrbitalWormhole buildCityWormhole(uint64_t galaxySeed, const StarId& hostId, const Planet& hostPlanet,
+                                  const StarId& destId, const Star& destStar, const Planet& destPlanet) {
     OrbitalWormhole wh;
+    wh.pairId = canonicalPairId(galaxySeed, hostId, destId, 0x434954595748ull);
+    wh.code = formatWormholeCode(wh.pairId);
     wh.cityOrbital = true;
     wh.hostPlanet = hostPlanet.index;
     wh.destPlanet = destPlanet.index;
@@ -143,6 +256,7 @@ OrbitalWormhole buildCityWormhole(const Planet& hostPlanet, const StarId& destId
     wh.posKm = bodyToSystemKm(hostPlanet, 0.0, wh.localOffsetKm);
     wh.orbitAu = length(wh.posKm) / kAuKm;
     wh.radiusKm = std::max(hostPlanet.radiusKm * 0.22, 900.0);
+    wh.captureRadiusKm = wh.radiusKm;
     wh.destStar = destId;
     wh.destStarPos = Galaxy::starPosition(destId.cell, destStar);
     wh.destPosKm = bodyToSystemKm(destPlanet, 0.0, cityWormholeBodyOffsetKm(destPlanet));
@@ -151,6 +265,83 @@ OrbitalWormhole buildCityWormhole(const Planet& hostPlanet, const StarId& destId
 }
 
 }  // namespace
+
+std::string formatWormholeCode(uint64_t pairId) {
+    const uint64_t mixed = hashCombine(pairId, 0x5748434F4445ull);
+    std::string out;
+    out.reserve(12);
+    out += "WH-";
+    for (int i = 7; i >= 0; --i) {
+        if (i == 3) out.push_back('-');
+        out.push_back(kCrockfordAlphabet[(mixed >> (i * 5)) & 31ull]);
+    }
+    return out;
+}
+
+bool isValidWormholeCode(const std::string& code) {
+    if (code.size() != 12) return false;
+    if (code[0] != 'W' || code[1] != 'H' || code[2] != '-' || code[7] != '-') return false;
+    for (size_t i = 3; i < 12; ++i) {
+        if (i == 7) continue;
+        if (!isCrockfordChar(code[i])) return false;
+    }
+    return true;
+}
+
+std::optional<SpaceWormhole> spaceWormholeInSystem(uint64_t universeSeed, const StarRecord& star,
+                                                   const Galaxy& galaxy, const GalaxyCell& galaxyCell) {
+    if (galaxy.isCentralBlackHole(star.id)) return std::nullopt;
+    if (star.star.cls == StarClass::BlackHole) return std::nullopt;
+    if (galaxy.describe(star.id, star.star).cls == StarClass::BlackHole) return std::nullopt;
+
+    const bool guaranteedNearSol =
+        galaxy.params().isMilkyWay && (star.id == kSolStarId || star.id == StarId{kSolCell, 1});
+    const uint64_t spawnHash = hashCombine(
+        universeSeed,
+        uint64_t(star.id.cell.level),
+        uint64_t(star.id.cell.x),
+        uint64_t(star.id.cell.y),
+        uint64_t(star.id.cell.z),
+        uint64_t(star.id.index),
+        0x5350574853504157ull);
+    if (!guaranteedNearSol && (spawnHash % 1000ull) >= 100ull) return std::nullopt;
+
+    const dvec3 originLy = (length(star.posLy) > 1e-6) ? star.posLy : Galaxy::starPosition(star.id.cell, star.star);
+    StarId destId;
+    dvec3 destPosLy;
+    if (!findSpaceWormholePartner(universeSeed, star.id, originLy, galaxy, destId, destPosLy)) {
+        return std::nullopt;
+    }
+
+    SpaceWormhole sw;
+    sw.pairId = canonicalPairId(universeSeed, star.id, destId, 0x53504143455748ull);
+    sw.code = formatWormholeCode(sw.pairId);
+    sw.localPosM = spaceWormholeLocalPosM(universeSeed, star.id);
+    sw.radiusM = kSpaceWormholeVisualRadiusM;
+    sw.captureRadiusM = kSpaceWormholeCaptureRadiusM;
+    sw.destSystemPosLy = destPosLy;
+    sw.destStarId = destId;
+    sw.destGalaxy = galaxyCell;
+    sw.destName = galaxy.starName(destId);
+    return sw;
+}
+
+OrbitalWormhole toOrbitalWormhole(const SpaceWormhole& sw) {
+    OrbitalWormhole wh;
+    wh.pairId = sw.pairId;
+    wh.code = sw.code;
+    wh.posKm = sw.localPosM / 1000.0;
+    wh.radiusKm = sw.radiusM / 1000.0;
+    wh.captureRadiusKm = sw.captureRadiusM / 1000.0;
+    wh.orbitAu = length(wh.posKm) / kAuKm;
+    wh.destStar = sw.destStarId;
+    wh.destGalaxy = sw.destGalaxy;
+    wh.destStarPos = sw.destSystemPosLy;
+    wh.destPosKm = spaceWormholeLocalPosM(sw.pairId, sw.destStarId) / 1000.0;
+    wh.destName = sw.destName;
+    wh.spaceWormhole = true;
+    return wh;
+}
 
 std::optional<OrbitalWormhole> orbitalWormholeOf(const Galaxy& galaxy, const StarId& id, const Star& star) {
     if (id.cell.level != 1 || id.index != 0) return std::nullopt;
@@ -168,8 +359,11 @@ std::optional<OrbitalWormhole> orbitalWormholeOf(const Galaxy& galaxy, const Sta
     if (!validEndpoint(galaxy, otherCell, otherId, otherStar)) return std::nullopt;
 
     OrbitalWormhole wh;
+    wh.pairId = canonicalPairId(galaxy.seed(), id, otherId, 0x4F524249545748ull);
+    wh.code = formatWormholeCode(wh.pairId);
     wormholeLocalOrbit(galaxy.seed(), id.cell, wh.orbitAu, wh.posKm);
     wh.radiusKm = 2500.0;
+    wh.captureRadiusKm = 2500.0;
     wh.destStar = otherId;
     wh.destStarPos = Galaxy::starPosition(otherCell, otherStar);
     double dummyAu = 0.0;
@@ -213,7 +407,7 @@ std::optional<OrbitalWormhole> cityOrbitalWormholeOf(const Galaxy& galaxy, const
     Planet destPlanet;
     if (!findCanonicalCityHost(galaxy, otherBlk, destId, destStar, destPlanet)) return std::nullopt;
 
-    return buildCityWormhole(*host, destId, destStar, destPlanet);
+    return buildCityWormhole(galaxy.seed(), id, *host, destId, destStar, destPlanet);
 }
 
 std::optional<OrbitalWormhole> cityOrbitalWormholeForPlanet(const Galaxy& galaxy, const StarId& id, const Planet& planet) {
@@ -224,7 +418,7 @@ std::optional<OrbitalWormhole> cityOrbitalWormholeForPlanet(const Galaxy& galaxy
     Star destStar;
     Planet destPlanet;
     if (findCanonicalCityHost(galaxy, otherBlk, destId, destStar, destPlanet) && !(destId == id)) {
-        return buildCityWormhole(planet, destId, destStar, destPlanet);
+        return buildCityWormhole(galaxy.seed(), id, planet, destId, destStar, destPlanet);
     }
     // Fallback: search adjacent blocks if the paired block is outside the galactic rim.
     for (int dz = -2; dz <= 2; ++dz) {
@@ -232,7 +426,7 @@ std::optional<OrbitalWormhole> cityOrbitalWormholeForPlanet(const Galaxy& galaxy
             if (dx == 0 && dz == 0) continue;
             const BlockKey cand{blk.x + dx, blk.y, blk.z + dz};
             if (findCanonicalCityHost(galaxy, cand, destId, destStar, destPlanet) && !(destId == id)) {
-                return buildCityWormhole(planet, destId, destStar, destPlanet);
+                return buildCityWormhole(galaxy.seed(), id, planet, destId, destStar, destPlanet);
             }
         }
     }

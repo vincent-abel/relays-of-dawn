@@ -59,11 +59,32 @@ void Game::updateWormhole(double dt) {
     if (!inSystem_ || !system_.wormhole || onFoot_ || hyperdrive_.phase() != Drive::Normal || hole_.falling()) return;
     if (wormholeCooldown_ > 0.0) return;
     const OrbitalWormhole& wh = *system_.wormhole;
-    if (length(sysKm_ - wormholePosKm()) < wh.radiusKm) {
+    const double captureKm = wh.captureRadiusKm > 0.0 ? wh.captureRadiusKm : wh.radiusKm;
+    if (length(sysKm_ - wormholePosKm()) < captureKm) {
         wormholeCooldown_ = 8.0;
-        const dvec3 destArrivalKm = wh.destPosKm + normalize(dvec3(1.0, 0.3, 0.5)) * (4.0 * wh.radiusKm);
+        const dvec3 destArrivalKm = wh.destPosKm + normalize(dvec3(1.0, 0.3, 0.5)) * (4.0 * std::max(captureKm, 1.0));
         const dvec3 destGalLy = wh.destStarPos + destArrivalKm / kLyKm;
         synth_->trigger(Sound::Capture);
+
+        bool firstTraversal = false;
+        if (rulesHold()) {
+            applyCodexAward(codex().recordPhenomenon(CodexPhenomenon::OrbitalWormhole));
+            if (wh.pairId != 0 && progress_.here().traversedWormholes.insert(wh.pairId).second) {
+                firstTraversal = true;
+                progress_.here().credits += kWormholeFirstTraversalCredits;
+                const ReputationAward rep = awardCodexDiscovery(reputation(), kWormholeFirstTraversalXp);
+                keepProgress();
+                if (rep.rankedUp) {
+                    applyReputationAward(rep, "Space Wormhole Traversal", false);
+                }
+            }
+        }
+
+        const std::string codeTag = wh.code.empty() ? "" : (" [" + wh.code + "]");
+        const std::string rewardTag = firstTraversal
+            ? fmt(" (+%lld cr, +%d XP)", static_cast<long long>(kWormholeFirstTraversalCredits), kWormholeFirstTraversalXp)
+            : "";
+        notify("Traversed Space Wormhole" + codeTag + " -> " + wh.destName + rewardTag);
         startJumpBy(destGalLy - gal_, "wormhole to " + wh.destName, true);
     }
 }

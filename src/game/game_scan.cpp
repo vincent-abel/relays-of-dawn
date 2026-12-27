@@ -110,7 +110,9 @@ void Game::ScanLink::lockedFirst(const ScanResult& result) {
     if (result.sig.category == SignatureCategory::Wormhole && game_.inSystem_ && game_.system_.wormhole) {
         Target t;
         t.kind = Target::Kind::Wormhole;
-        t.name = "Wormhole -> " + game_.system_.wormhole->destName;
+        t.name = game_.system_.wormhole->code.empty()
+            ? ("Wormhole -> " + game_.system_.wormhole->destName)
+            : ("[WORMHOLE " + game_.system_.wormhole->code + "] -> " + game_.system_.wormhole->destName);
         game_.target_ = t;
         return;
     }

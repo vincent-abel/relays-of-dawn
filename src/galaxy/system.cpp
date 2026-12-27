@@ -71,6 +71,12 @@ StarSystem generateSystem(const Galaxy& galaxy, const StarId& id, const Star& st
         if (withWormhole) {
             sys.wormhole = orbitalWormholeOf(galaxy, id, star);
             if (!sys.wormhole) sys.wormhole = cityOrbitalWormholeOf(galaxy, id, sys.planets);
+            if (!sys.wormhole) {
+                const StarRecord rec{id, star, sys.starPos, sys.name};
+                if (const auto sw = spaceWormholeInSystem(galaxy.seed(), rec, galaxy)) {
+                    sys.wormhole = toOrbitalWormhole(*sw);
+                }
+            }
         }
         return sys;
     }
@@ -170,6 +176,12 @@ StarSystem generateSystem(const Galaxy& galaxy, const StarId& id, const Star& st
     if (withWormhole) {
         sys.wormhole = orbitalWormholeOf(galaxy, id, star);
         if (!sys.wormhole) sys.wormhole = cityOrbitalWormholeOf(galaxy, id, sys.planets);
+        if (!sys.wormhole) {
+            const StarRecord rec{id, star, sys.starPos, sys.name};
+            if (const auto sw = spaceWormholeInSystem(galaxy.seed(), rec, galaxy)) {
+                sys.wormhole = toOrbitalWormhole(*sw);
+            }
+        }
     }
     return sys;
 }

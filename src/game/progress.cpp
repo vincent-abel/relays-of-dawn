@@ -258,6 +258,13 @@ bool Progress::save(std::string& error, uint64_t now) {
             for (ParcelId pid : yieldIds) {
                 out << "outpost_yield " << pid << ' ' << u.outpostCollectEpoch.at(pid) << "\n";
             }
+            if (!u.traversedWormholes.empty()) {
+                std::vector<uint64_t> whIds(u.traversedWormholes.begin(), u.traversedWormholes.end());
+                std::sort(whIds.begin(), whIds.end());
+                for (uint64_t whId : whIds) {
+                    if (whId != 0) out << "wormhole_traversed " << whId << "\n";
+                }
+            }
         }
         out.flush();
         if (!out) {
@@ -475,6 +482,9 @@ void Progress::read() {
             ParcelId pid = 0;
             uint64_t epoch = 0;
             if ((f >> pid >> epoch) && pid != 0 && epoch > 0) u->outpostCollectEpoch[pid] = epoch;
+        } else if (word == "wormhole_traversed") {
+            uint64_t whId = 0;
+            if ((f >> whId) && whId != 0) u->traversedWormholes.insert(whId);
         } else if (word == "trade_market") {
             MarketState m;
             int prof = 0;
