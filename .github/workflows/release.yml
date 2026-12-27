@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional tag name for dry-run packaging test'
+        required: false
+        type: string
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            libglfw3-dev \
+            libepoxy-dev \
+            libpng-dev \
+            libjpeg-turbo8-dev \
+            libsqlite3-dev
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: |
+          mkdir -p dist/relays-of-dawn-linux-x64
+          cp build/relays-of-dawn build/relays-of-dawn-server dist/relays-of-dawn-linux-x64/
+          cp -r assets data dist/relays-of-dawn-linux-x64/
+          cp README.md CHANGELOG.md dist/relays-of-dawn-linux-x64/
+          tar -C dist -czf relays-of-dawn-linux-x64.tar.gz relays-of-dawn-linux-x64
+          ls -lh relays-of-dawn-linux-x64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relays-of-dawn-linux-x64
+          path: relays-of-dawn-linux-x64.tar.gz
+          retention-days: 14
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-glfw
+            mingw-w64-ucrt-x86_64-libepoxy
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            zip
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: |
+          mkdir -p dist/relays-of-dawn-windows-x64
+          cp build/relays-of-dawn.exe build/relays-of-dawn-server.exe dist/relays-of-dawn-windows-x64/
+          for exe in dist/relays-of-dawn-windows-x64/*.exe; do
+            ldd "$exe" | awk '/\/ucrt64\// {print $3}' | xargs -r -I{} cp -n {} dist/relays-of-dawn-windows-x64/
+          done
+          cp -r assets data dist/relays-of-dawn-windows-x64/
+          cp README.md CHANGELOG.md dist/relays-of-dawn-windows-x64/
+          (cd dist && zip -r ../relays-of-dawn-windows-x64.zip relays-of-dawn-windows-x64)
+          ls -lh relays-of-dawn-windows-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relays-of-dawn-windows-x64
+          path: relays-of-dawn-windows-x64.zip
+          retention-days: 14
+
+  publish-release:
+    needs: [build-linux, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd release-assets
+          sha256sum relays-of-dawn-linux-x64.tar.gz relays-of-dawn-windows-x64.zip > SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/relays-of-dawn-linux-x64.tar.gz
+            release-assets/relays-of-dawn-windows-x64.zip
+            release-assets/SHA256SUMS.txt

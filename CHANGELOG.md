@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to **Relays of Dawn** are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased] — v0.2.0
+
+### Gameplay, Ship Systems & Outposts
+- **8 × 5-Tier Ship Upgrades & Solar Fuel Scooping**: Added `fuelEfficiency`, `cargoCapacity`, `scannerSpeed`, `hyperdriveRange`, `probeStrength`, `thrusterOverdrive`, `fuelScoop` (corona scooping near stars), and `extractorRig`, with live `SHIP TELEMETRY` in the Market (`M`) and a 5-stage guided Core-Loop Milestone Tracker.
+- **6 Hull Liveries & Cockpit HUD Themes**: Selectable paint schemes (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and matching cockpit MFD accents persisted in `settings.txt` (`--livery`) and synced to peers.
+- **Functional Outposts & Power/Storage Grid**: Added functional benefits for `HabitatPod`, `LandingPad` (free refuel + `-15%` upgrade discount), `WatchTower`, and `BeaconPylon`, plus `SolarArray` (`+25 MW`) and `StorageCrate` capacity modules with `OUTPOST OPS` power/storage HUD readouts.
+- **Multi-Resource Gathering & Blueprint Crafting**: Expanded gathering into biome-weighted `Silicates`, `RareMetals`, `CryoIce`, and `ExoticShards` with 4 craftable blueprints in the `Crafting` tab (`M`).
+- **Explorer Reputation (6 Ranks)**: Added progression from *Drifter* to *Dawn Architect* with rank perks and "Reignite the Network" relay bounties.
+
+### Universe, Navigation & Planetary Immersion
+- **Multi-Hop Galactic Route Planner & 3D Route Lines**: Added corridor A* multi-hop planning, flight `NAV ROUTE` HUD strip with auto-advance, and glowing 3D galaxy route lines with numbered hop diamonds.
+- **Traversable Space Wormholes**: Added bidirectional zero-fuel spatial anomalies with Crockford `WH-XXXX-XXXX` codes, gravitic probe signatures, and iridescent vortex rendering.
+- **31-Entry Explorer's Codex & 12 Ancient Dawn Chronicles**: Added persistent discovery tracking and galactic records (`Codex` tab in `L`), plus interactable Ancient Ruins monoliths (`E`) unlocking `DAWN-01..12` lore tablets and `--lost-earth` hints.
+- **Volumetric Planetary Weather & Suit Thermal Survival**: Added deterministic planetary weather (`Clear`, `Overcast`, `Rain`, `Snow`, `DustStorm`, `AshWind`) with terrain/sky fog coupling, 3D world-space precipitation, wind audio, extreme-world thermal/hazard suit drain, `HabitatPod` shelter recharge, and Emergency Recall.
+
+### Multiplayer (Protocol v9–v12)
+- **Protocol v9 — Ranks, Co-op Beacons & Visitor Pads**: Synced Explorer Ranks on nameplates and chat, added `Shift+B` Co-op Waypoint Beacons with 3D diamonds, `Online` roster tab in `L`, co-op relay reignition bonuses, and visitor-open `LandingPad` refueling with hospitality tips.
+- **Protocol v10 — Livery Peer Sync**: Broadcast and render remote players' selected ship hull liveries in real time.
+- **Protocol v11 — Server-Side Outpost Yield & Parcel Permissions**: Moved multiplayer outpost yield accrual into SQLite `WorldStore` and added `Shift+P` owner parcel policies (`Private`, `Visitors`, `OpenBuild`, `Squad`).
+- **Protocol v12 — Squads, Galactic Community Events & LAN Discovery**:
+  - Persistent **Squads / Explorer Guilds** with `/squad` commands, `[TAG]` badges, and `Squad` shared outpost building.
+  - Rotating **Galactic Community Events** persisted in SQLite with live `GALACTIC EVENT` progress strip in `L` and offline solo progression.
+  - Cross-platform **LAN UDP Auto-Discovery** (UDP port `7778`) with a live server browser in **Title Menu → Multiplayer**.
+
+### UX, Accessibility & Release CI
+- **EN / FR Localization**: Externalized UI strings with live English / French switching in `Esc > Settings`.
+- **Gamepad Support**: Controller mapping for flight, on-foot movement, and menu navigation.
+- **Automated Release Packaging CI**: Added `.github/workflows/release.yml` to build, test, and publish tagged GitHub Releases for Linux (`relays-of-dawn-linux-x64.tar.gz`) and Windows (`relays-of-dawn-windows-x64.zip`) with SHA256 checksums.
+
+## [0.1.0] — Foundation
+
+- Infinite deterministic procedural universe (Milky Way + Yale BSC5 stars + Sol, ringed gas giants, nebulae, Kerr black holes).
+- Seamless space-to-surface flight with 3 PBR ship designs (`modern`, `classic`, `runic`) and 3D interior cockpits.
+- Dawn Relays and Wormhole Relays with Crockford Base32 addressing and EVE-style 3D triangulation probe scanning.
+- Living worlds with 4 civilization eras (Prehistoric, Medieval, Industrial, Sci-Fi Metropolis), auroras, oceans, and flora/fauna.
+- Modular parcel claiming and outpost building across 3 architectural styles (`Orbital Clean`, `Frontier Composite`, `Basalt Monolith`).
+- 8-commodity trade economy, courier contracts, `--lost-earth` quest, procedural 12-theme soundtrack, and dedicated TCP + SQLite multiplayer server.

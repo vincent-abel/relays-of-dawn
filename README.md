@@ -8,27 +8,23 @@ An open-universe 3D space exploration, base-building, and persistent multiplayer
 
 ## Features
 
-- **Infinite Procedural Universe** — Billions of galaxies (including the Milky Way with Sol and real bright stars) and trillions of deterministic star systems, nebulae, ringed gas giants, and true-scale black holes.
-- **Interstellar Relay Network** — Monolithic basalt-and-gold **Dawn Relays**, high-tech **Wormhole Relays** in Sci-Fi Metropolises, and traversable **Orbital Wormholes**, all addressable by immutable alphanumeric codes.
-- **Seamless Flight & On-Foot Exploration** — 3 player ship designs (`modern`, `classic`, `runic`) with full 3D PBR interior cockpits (`V`), manual atmospheric entry and landing, and on-foot exploration.
-- **EVE-Style 3D Probe Scanning** — Deploy multi-probe formations (`Y` / `U` / `I`) to triangulate inhabited worlds, dormant relays, ancient ruins, player outposts, and orbital wormholes.
-- **Living Worlds & 4 Civilization Eras** — Wild biomes with polar auroras, animated oceans, cloud shadows, flora & fauna, alongside **Prehistoric**, **Medieval**, **Industrial**, and **Sci-Fi Metropolis** settlements with realistic night light pollution.
-- **Modular Outposts (3 Styles)** — Claim parcels (`P`) on any world and build (`K`) modular bases in **Orbital Clean**, **Frontier Composite**, or **Basalt Monolith** styles (`Y` in build mode), synced across players.
-- **Dynamic Economy, Contracts & Quests** — 8 trade commodities with era-based supply/demand pricing (`M`), courier contracts, ship upgrades, and the optional **Find Earth (Lost)** triangulation quest (`--lost-earth`).
-- **Contextual Score & Onboard Radio** — Twelve synthesised themes follow what you do, or play the one you pick (`Esc` > Audio); footsteps sound like the ground you walk on.
-- **Persistent Public Multiplayer** — Dedicated TCP + SQLite server (`relays-of-dawn-server`) syncing real-time ships, chat, world naming, relit relays, player outposts, and shared planetary markets.
+- **Infinite Procedural Universe & 3D Route Planner** — Billions of galaxies (Milky Way + Yale BSC5 stars + Sol), ringed gas giants, nebulae, true-scale Kerr black holes, and a multi-hop galactic route planner with glowing 3D route lines.
+- **Interstellar Relay Network & Space Wormholes** — Basalt-and-gold **Dawn Relays**, Sci-Fi **Wormhole Relays**, and traversable **Space Wormholes** (`WH-XXXX-XXXX`, zero-fuel bidirectional transit) addressable by immutable codes.
+- **Ships, Upgrades & Liveries** — 3 PBR ship designs (`modern`, `classic`, `runic`) with 3D cockpits (`V`), **6 hull liveries & cockpit HUD themes**, **8 × 5-tier ship upgrades**, and **Solar Corona Fuel Scooping**.
+- **Probe Scanning, Codex & Lore** — EVE-style 3D probe triangulation (`Y` / `U` / `I`), **31-entry Explorer's Codex**, **12 Ancient Dawn Chronicles** ruins tablets (`E`), **Explorer Reputation (6 Ranks)**, and the optional `--lost-earth` quest.
+- **Living Worlds, Volumetric Weather & Survival** — 4 civilization eras (**Prehistoric** to **Sci-Fi Metropolis**), volumetric planetary weather with 3D precipitation/fog, and **suit thermal survival** with `HabitatPod` shelter.
+- **Functional Outposts & Crafting** — Claim parcels (`P`), build (`K`) 14 prefabs in 3 styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y`), balance **Power/Storage Grids** (`SolarArray`, `StorageCrate`), gather biome resources, and craft blueprints (`M`).
+- **Dynamic Economy & Audio** — 8 trade commodities, courier contracts, procedural 12-theme contextual score & onboard radio (`Esc > Audio`), per-surface Foley footsteps, **EN/FR localization**, and **gamepad support**.
+- **Persistent Multiplayer (Protocol v12)** — Dedicated TCP + SQLite server with real-time ships & liveries, Explorer Ranks, **Co-op Beacons (`Shift+B`)**, **Squads (`/squad`)**, **Parcel Permissions (`Shift+P`)**, **Galactic Community Events**, visitor `LandingPad` refueling, and **LAN UDP Auto-Discovery**.
 
 ---
 
-## Download (Windows)
+## Download
 
-Pre-built Windows x64 archives (`relays-of-dawn-windows`) are built automatically on every push to `main`:
+- **Tagged Releases (Linux & Windows)**: Download `relays-of-dawn-linux-x64.tar.gz` or `relays-of-dawn-windows-x64.zip` from [**GitHub Releases**](https://github.com/vincent-abel/relays-of-dawn/releases) (bundles the game, dedicated server, 3D assets, data, and Windows DLLs).
+- **Latest Windows CI Build**: Grab the `relays-of-dawn-windows` artifact from the latest green [**Windows Build**](https://github.com/vincent-abel/relays-of-dawn/actions/workflows/windows.yml) run.
 
-1. Open the [**Windows Build** workflow on GitHub Actions](https://github.com/vincent-abel/relays-of-dawn/actions/workflows/windows.yml).
-2. Click the latest green run (`✓`) and download the **`relays-of-dawn-windows`** artifact.
-3. Unzip and run **`relays-of-dawn.exe`** (all DLLs, 3D models, and the dedicated server `relays-of-dawn-server.exe` are bundled).
-
-*(Optional: run `python tools/fetch_assets.py` and `python tools/fetch_sky.py` inside the unzipped folder to download CC0 Poly Haven surface materials and skyboxes.)*
+*(Optional: run `python tools/fetch_assets.py` and `python tools/fetch_sky.py` to download CC0 Poly Haven surface materials and skyboxes.)*
 
 ---
 
@@ -68,7 +64,7 @@ ctest --test-dir build --output-on-failure      # Run all unit tests (no GPU req
 ./build/relays-of-dawn --server 127.0.0.1:7777 --name Explorer
 ```
 
-You can also connect directly from **Title Menu → Multiplayer**.
+Or join local servers automatically via **Title Menu → Multiplayer** (LAN UDP discovery on port `7778`).
 
 ---
 
@@ -79,24 +75,26 @@ You can also connect directly from **Title Menu → Multiplayer**.
 | **Flight** | `W/S`, `A/D`, `R/F`, `←/→`, Mouse | Thrust, turn, rise / sink, roll, steer |
 | | `J` / `V` | Hyperdrive jump / Toggle 3D cockpit |
 | | `Y` / `U` / `I` | D-Scan / Launch probes / Analyze triangulation |
-| | `M` / `N` / `O` | Contracts & Market / Bookmark / Bookmarks list |
-| | `L` / `T` | Galactic Directory / Multiplayer Chat |
-| **On Foot** | `E` / `C` | Exit or board ship / Call ship |
+| | `M` / `N` / `O` | Market, Upgrades & Crafting / Bookmark / Bookmarks |
+| | `L` / `T` | Galactic Directory (Codex, Events, Online) / Chat (`/squad`) |
+| | `Shift+B` | Drop Co-op Waypoint Beacon (multiplayer) |
+| **On Foot** | `E` / `C` | Board ship or read Ruins Lore / Call ship |
 | | `P` / `K` / `Y` | Claim parcel / Build mode / Cycle outpost style |
-| **General** | `F5` / `F9` / `Esc` | Quick save / Quick load / Pause menu & keybinds |
+| | `Shift+P` | Toggle Parcel Permissions (`Private`/`Visitors`/`OpenBuild`/`Squad`) |
+| **General** | `F5` / `F9` / `Esc` | Quick save / Quick load / Pause, Settings (EN/FR), Keybinds |
 
-Run `./build/relays-of-dawn --help` for all CLI flags (`--seed`, `--ship`, `--outpost-style`, `--gate-style`, `--lost-earth`, `--scene`, `--size`, `--aa`, etc.).
+Full gamepad controls are supported for flight, on-foot traversal, and menus. Run `./build/relays-of-dawn --help` for all CLI flags (`--seed`, `--ship`, `--livery`, `--outpost-style`, `--gate-style`, `--lost-earth`, `--aa`, etc.).
 
 ---
 
 ## Project Layout
 
-- `src/core/` — Deterministic RNG, math, UTF-8 paths, disk shader/texture cache
-- `src/galaxy/` — Infinite galaxy stream, Milky Way + Yale BSC5 star catalog, planetary systems
-- `src/planet/` — Quadtree terrain, rivers, biomes, wild flora/fauna, 4-era settlements, collisions
-- `src/world/` — Immutable addresses, relay states, EVE triangulation probes, trade economy, contracts, quests
-- `src/build/` — Modular parcel claims, 12 prefabs, 3 architectural styles, OBB placement collision
-- `src/render/` — OpenGL 4.5 PBR renderer, glTF loader, shadows, SSAO, bloom, auroras, water, cockpits
-- `src/net/` & `src/server/` — Non-blocking TCP protocol, SQLite persistent world & shared market server
-- `src/audio/` — Pure procedural synthesizer (12-theme soundtrack, Foley footsteps, relay & ambient audio)
+- `src/core/` — Deterministic RNG, math, UTF-8 paths, localization, disk shader/texture cache
+- `src/galaxy/` — Infinite galaxy stream, Milky Way + Yale BSC5 catalog, multi-hop route planner
+- `src/planet/` — Quadtree terrain, rivers, biomes, flora/fauna, 4-era settlements, volumetric weather & hazards
+- `src/world/` — Crockford addresses, relays, wormholes, codex, lore, crafting, trade, reputation, community events
+- `src/build/` — Modular parcel claims, 14 prefabs, 3 architectural styles, power/storage grid, OBB placement
+- `src/render/` — OpenGL 4.5 PBR renderer, glTF loader, shadows, SSAO, bloom, auroras, water, cockpits, 3D routes
+- `src/net/` & `src/server/` — Non-blocking TCP Protocol v12, LAN UDP discovery, SQLite persistent world server
+- `src/audio/` — Pure procedural synthesizer (12-theme soundtrack, Foley footsteps, weather & relay audio)
 - `tools/` — Blender PBR `.glb` generators and CC0 Poly Haven asset fetch scripts
