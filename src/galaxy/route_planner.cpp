@@ -257,4 +257,35 @@ bool advanceRoute(JumpRoute& route, const dvec3& arrivedLy, double arrivalThresh
     return advanced;
 }
 
+std::vector<RouteSegment> buildRouteSegments(const JumpRoute& route, const dvec3& startLy, double currentFuel) {
+    std::vector<RouteSegment> segments;
+    if (!route.reachable || route.hops.empty()) return segments;
+
+    const bool infiniteFuel = std::isinf(currentFuel) && currentFuel > 0.0;
+    const double availFuel = std::isfinite(currentFuel) ? std::max(0.0, currentFuel) : 0.0;
+    segments.reserve(route.hops.size());
+
+    dvec3 prevPos = startLy;
+    double cumulativeFuel = 0.0;
+    for (size_t i = 0; i < route.hops.size(); ++i) {
+        const RouteHop& hop = route.hops[i];
+        const double fuel = (std::isfinite(hop.fuelCost) && hop.fuelCost > 0.0) ? hop.fuelCost : 0.0;
+        cumulativeFuel += fuel;
+
+        RouteSegment seg;
+        seg.fromLy = prevPos;
+        seg.toLy = hop.star.posLy;
+        seg.hopIndex = int(i);
+        seg.isCurrentLeg = (i == 0);
+        seg.needsRefuel = !infiniteFuel && (cumulativeFuel > availFuel + 1e-9);
+        seg.legLy = length(seg.toLy - seg.fromLy);
+        seg.fuelCost = fuel;
+        seg.starName = hop.star.name;
+        segments.push_back(std::move(seg));
+
+        prevPos = hop.star.posLy;
+    }
+    return segments;
+}
+
 }  // namespace wx

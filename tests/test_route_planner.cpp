@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include "galaxy/galaxy.h"
 #include "galaxy/real_stars.h"
@@ -180,6 +181,107 @@ int main() {
 
         const JumpRoute fewHops = plotJumpRoute(milky, start, dest, 20.0, 0.1, 100.0, 2);
         CHECK(!fewHops.reachable);
+    }
+
+    // 6. buildRouteSegments: empty/unreachable routes, hop ordering, isCurrentLeg, and cumulative fuel cutoff.
+    {
+        // Empty and unreachable routes produce no segments.
+        CHECK(buildRouteSegments(JumpRoute{}, start, 100.0).empty());
+        JumpRoute unreachable;
+        unreachable.reachable = false;
+        RouteHop dummyHop;
+        dummyHop.star.posLy = start + dvec3(10.0, 0.0, 0.0);
+        dummyHop.star.name = "Ghost";
+        dummyHop.legLy = 10.0;
+        dummyHop.fuelCost = 1.0;
+        unreachable.hops.push_back(dummyHop);
+        CHECK(buildRouteSegments(unreachable, start, 100.0).empty());
+
+        // Deterministic 4-hop route with cumulative fuel costs: 10, 25, 45, 55.
+        JumpRoute route;
+        route.reachable = true;
+        const dvec3 p0 = start;
+        const dvec3 p1 = start + dvec3(10.0, 0.0, 0.0);
+        const dvec3 p2 = start + dvec3(25.0, 0.0, 0.0);
+        const dvec3 p3 = start + dvec3(45.0, 0.0, 0.0);
+        const dvec3 p4 = start + dvec3(55.0, 0.0, 0.0);
+        const dvec3 pts[4] = {p1, p2, p3, p4};
+        const double costs[4] = {10.0, 15.0, 20.0, 10.0};
+        const char* names[4] = {"Alpha", "Beta", "Gamma", "Delta"};
+        for (int i = 0; i < 4; ++i) {
+            RouteHop h;
+            h.star.posLy = pts[i];
+            h.star.name = names[i];
+            h.legLy = costs[i];
+            h.fuelCost = costs[i];
+            route.hops.push_back(h);
+        }
+
+        // Exact fuel boundary after leg 1 (25.0): legs 0 & 1 OK, legs 2 & 3 need refuel.
+        const auto segExact = buildRouteSegments(route, p0, 25.0);
+        CHECK(segExact.size() == 4);
+        if (segExact.size() == 4) {
+            CHECK(length(segExact[0].fromLy - p0) < 1e-9);
+            CHECK(length(segExact[0].toLy - p1) < 1e-9);
+            CHECK(length(segExact[1].fromLy - p1) < 1e-9);
+            CHECK(length(segExact[1].toLy - p2) < 1e-9);
+            CHECK(length(segExact[2].fromLy - p2) < 1e-9);
+            CHECK(length(segExact[2].toLy - p3) < 1e-9);
+            CHECK(length(segExact[3].fromLy - p3) < 1e-9);
+            CHECK(length(segExact[3].toLy - p4) < 1e-9);
+
+            for (int i = 0; i < 4; ++i) {
+                CHECK(segExact[size_t(i)].hopIndex == i);
+                CHECK(segExact[size_t(i)].isCurrentLeg == (i == 0));
+                CHECK(segExact[size_t(i)].starName == names[i]);
+                CHECK(std::fabs(segExact[size_t(i)].legLy - costs[i]) < 1e-6);
+                CHECK(std::fabs(segExact[size_t(i)].fuelCost - costs[i]) < 1e-6);
+            }
+            CHECK(!segExact[0].needsRefuel);
+            CHECK(!segExact[1].needsRefuel);
+            CHECK(segExact[2].needsRefuel);
+            CHECK(segExact[3].needsRefuel);
+        }
+
+        // Just under leg 1 boundary (24.9): leg 0 OK, legs 1..3 need refuel.
+        const auto segShort = buildRouteSegments(route, p0, 24.9);
+        CHECK(segShort.size() == 4);
+        if (segShort.size() == 4) {
+            CHECK(!segShort[0].needsRefuel);
+            CHECK(segShort[1].needsRefuel);
+            CHECK(segShort[2].needsRefuel);
+            CHECK(segShort[3].needsRefuel);
+        }
+
+        // Empty tank (0.0): every leg needs refuel.
+        const auto segEmpty = buildRouteSegments(route, p0, 0.0);
+        CHECK(segEmpty.size() == 4);
+        for (const RouteSegment& s : segEmpty) CHECK(s.needsRefuel);
+
+        // Plenty of fuel / infinite fuel: no leg needs refuel.
+        const auto segFull = buildRouteSegments(route, p0, 100.0);
+        CHECK(segFull.size() == 4);
+        for (const RouteSegment& s : segFull) CHECK(!s.needsRefuel);
+
+        const auto segInf = buildRouteSegments(route, p0, std::numeric_limits<double>::infinity());
+        CHECK(segInf.size() == 4);
+        for (const RouteSegment& s : segInf) CHECK(!s.needsRefuel);
+
+        // After advancing past hop 0, segment 0 starts from current ship position and becomes current leg.
+        CHECK(advanceRoute(route, p1));
+        const dvec3 shiftedShip = p1 + dvec3(2.0, 0.0, 0.0);
+        const auto segAdv = buildRouteSegments(route, shiftedShip, 20.0);
+        CHECK(segAdv.size() == 3);
+        if (segAdv.size() == 3) {
+            CHECK(segAdv[0].hopIndex == 0);
+            CHECK(segAdv[0].isCurrentLeg);
+            CHECK(length(segAdv[0].fromLy - shiftedShip) < 1e-9);
+            CHECK(length(segAdv[0].toLy - p2) < 1e-9);
+            CHECK(std::fabs(segAdv[0].legLy - 13.0) < 1e-6);
+            CHECK(!segAdv[0].needsRefuel);  // 15 <= 20
+            CHECK(segAdv[1].needsRefuel);   // 15 + 20 = 35 > 20
+            CHECK(segAdv[2].needsRefuel);   // 15 + 20 + 10 = 45 > 20
+        }
     }
 
     if (failures == 0) std::printf("route_planner: all checks passed\n");

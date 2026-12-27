@@ -552,6 +552,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> holdSince_;
     bool holdGaveUp_ = false;
     void drawHud();
+    void drawGalaxyRoute();
     CockpitInstruments cockpitInstruments() const;
     dvec3 cockpitHeadM() const;
     bool project(const dvec3& rel, float& x, float& y) const;

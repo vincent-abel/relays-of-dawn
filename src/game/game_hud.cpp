@@ -350,6 +350,213 @@ bool Game::dialUiClick() {
     return false;
 }
 
+void Game::drawGalaxyRoute() {
+    if (!hasActiveRoute() || onFoot_ || gate_.transit() > 0 || hole_.falling()) return;
+    if (fbW_ <= 0 || fbH_ <= 0) return;
+
+    const double fuelAvail = rulesHold() ? hold().fuel : 1e9;
+    const std::vector<RouteSegment> segments = buildRouteSegments(activeRoute_, gal_, fuelAvail);
+    if (segments.empty()) return;
+
+    TextRenderer& t = *text_;
+    ui::Canvas& ui = *ui_;
+    using ui::Align;
+    using ui::Type;
+
+    const Basis b = viewBasis();
+    const float W = float(fbW_);
+    const float H = float(fbH_);
+    const double tanY = std::tan(fovY() * 0.5);
+    const double tanX = tanY * double(fbW_) / double(fbH_);
+    constexpr double kNearZ = 1e-4;
+
+    auto toView = [&](const dvec3& relLy) -> dvec3 {
+        return dvec3(dot(relLy, b.right), dot(relLy, b.up), dot(relLy, b.fwd));
+    };
+
+    auto projectView = [&](const dvec3& v, float& sx, float& sy) {
+        sx = float((v.x / (v.z * tanX) * 0.5 + 0.5) * double(fbW_));
+        sy = float((0.5 - v.y / (v.z * tanY) * 0.5) * double(fbH_));
+    };
+
+    auto clipSegment2D = [&](float& x0, float& y0, float& x1, float& y1, float pad) -> bool {
+        const float minX = -pad, maxX = W + pad;
+        const float minY = -pad, maxY = H + pad;
+        float t0 = 0.0f, t1 = 1.0f;
+        const float dx = x1 - x0;
+        const float dy = y1 - y0;
+        auto clip = [&](float p, float q) -> bool {
+            if (std::fabs(p) < 1e-6f) return q >= 0.0f;
+            const float r = q / p;
+            if (p < 0.0f) {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            } else {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+            return true;
+        };
+        if (!clip(-dx, x0 - minX) || !clip(dx, maxX - x0) ||
+            !clip(-dy, y0 - minY) || !clip(dy, maxY - y0)) {
+            return false;
+        }
+        const float nx0 = x0 + t0 * dx, ny0 = y0 + t0 * dy;
+        const float nx1 = x0 + t1 * dx, ny1 = y0 + t1 * dy;
+        x0 = nx0;
+        y0 = ny0;
+        x1 = nx1;
+        y1 = ny1;
+        return std::isfinite(x0) && std::isfinite(y0) && std::isfinite(x1) && std::isfinite(y1);
+    };
+
+    auto projectSegment3D = [&](const dvec3& fromRelLy, const dvec3& toRelLy, bool anchorBelowShip,
+                                float& sx0, float& sy0, float& sx1, float& sy1) -> bool {
+        dvec3 v0 = toView(fromRelLy);
+        dvec3 v1 = toView(toRelLy);
+        if (anchorBelowShip && length(fromRelLy) < 1e-6) {
+            // In galactic coordinates the ship sits at the camera origin; anchor the lead-in
+            // slightly below and ahead of the eye so the current leg streams visibly toward Hop 1.
+            const double zStart = std::clamp(length(toRelLy) * 0.02, 0.01, 0.05);
+            v0 = dvec3(0.0, -0.22 * zStart, zStart);
+        }
+        if (v0.z < kNearZ && v1.z < kNearZ) return false;
+        if (v0.z < kNearZ) {
+            const double frac = (kNearZ - v0.z) / (v1.z - v0.z);
+            v0 = v0 + (v1 - v0) * frac;
+            v0.z = kNearZ;
+        } else if (v1.z < kNearZ) {
+            const double frac = (kNearZ - v0.z) / (v1.z - v0.z);
+            v1 = v0 + (v1 - v0) * frac;
+            v1.z = kNearZ;
+        }
+        projectView(v0, sx0, sy0);
+        projectView(v1, sx1, sy1);
+        return clipSegment2D(sx0, sy0, sx1, sy1, ui.px(24.0f));
+    };
+
+    auto drawDashedLine = [&](float x0, float y0, float x1, float y1, float dashLen, float gapLen,
+                              float width, Rgba color) {
+        const float dx = x1 - x0;
+        const float dy = y1 - y0;
+        const float len = std::hypot(dx, dy);
+        if (len < 1.0f) return;
+        const float ux = dx / len;
+        const float uy = dy / len;
+        const float step = std::max(1.0f, dashLen + gapLen);
+        for (float d = 0.0f; d < len; d += step) {
+            const float d1 = std::min(d + dashLen, len);
+            t.line(x0 + ux * d, y0 + uy * d, x0 + ux * d1, y0 + uy * d1, width, color);
+        }
+    };
+
+    auto drawDiamond = [&](float cx, float cy, float r, float width, Rgba color) {
+        t.line(cx, cy - r, cx + r, cy, width, color);
+        t.line(cx + r, cy, cx, cy + r, width, color);
+        t.line(cx, cy + r, cx - r, cy, width, color);
+        t.line(cx - r, cy, cx, cy - r, width, color);
+    };
+
+    // Route palette: cyan (#40E8FF), gold (#FFD166), translucent teal (#28B8CC), amber (#FF9F1C).
+    auto rgba = [](float r, float g, float bl, float a) -> Rgba { return Rgba{r, g, bl, a}; };
+    const auto cyan = [&](float a) { return rgba(0.251f, 0.910f, 1.000f, a); };
+    const auto gold = [&](float a) { return rgba(1.000f, 0.820f, 0.400f, a); };
+    const auto teal = [&](float a) { return rgba(0.157f, 0.722f, 0.800f, a); };
+    const auto amber = [&](float a) { return rgba(1.000f, 0.624f, 0.110f, a); };
+
+    // Pass 1: route leg lines (drawn back-to-front so the current leg renders on top).
+    for (size_t i = segments.size(); i-- > 0;) {
+        const RouteSegment& seg = segments[i];
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+        if (!projectSegment3D(seg.fromLy - gal_, seg.toLy - gal_, seg.isCurrentLeg, x0, y0, x1, y1)) continue;
+
+        if (seg.needsRefuel) {
+            const float dashLen = ui.px(11.0f);
+            const float gapLen = ui.px(7.0f);
+            drawDashedLine(x0, y0, x1, y1, dashLen, gapLen, ui.px(seg.isCurrentLeg ? 5.5f : 4.0f),
+                           amber(seg.isCurrentLeg ? 0.28f : 0.18f));
+            drawDashedLine(x0, y0, x1, y1, dashLen, gapLen, ui.px(seg.isCurrentLeg ? 2.2f : 1.7f),
+                           amber(seg.isCurrentLeg ? 0.95f : 0.82f));
+        } else if (seg.isCurrentLeg) {
+            // Crisp double-stroke glow: wide translucent cyan halo + bright gold core.
+            t.line(x0, y0, x1, y1, ui.px(6.0f), cyan(0.26f));
+            t.line(x0, y0, x1, y1, ui.px(3.2f), cyan(0.55f));
+            t.line(x0, y0, x1, y1, ui.px(1.8f), gold(0.95f));
+        } else {
+            t.line(x0, y0, x1, y1, ui.px(4.0f), teal(0.16f));
+            t.line(x0, y0, x1, y1, ui.px(1.5f), teal(0.68f));
+        }
+    }
+
+    // Pass 2: numbered hop diamonds (1, 2, ..., DEST) with star name + leg distance.
+    struct LabelBox {
+        float x, y, w, h;
+    };
+    std::vector<LabelBox> placed;
+    placed.reserve(segments.size());
+    const float lhLabel = ui.lineHeight(Type::Label);
+    const float lhSmall = ui.lineHeight(Type::Small);
+
+    for (size_t i = 0; i < segments.size(); ++i) {
+        const RouteSegment& seg = segments[i];
+        const dvec3 rel = seg.toLy - gal_;
+        float nx = 0.0f, ny = 0.0f;
+        if (!project(rel, nx, ny) || nx < 0.0f || nx > W || ny < 0.0f || ny > H) continue;
+
+        const bool isDest = (i + 1 == segments.size());
+        const float r = ui.px(isDest ? 10.0f : (seg.isCurrentLeg ? 9.0f : 7.0f));
+        const Rgba glowCol = seg.needsRefuel ? amber(0.28f)
+                           : seg.isCurrentLeg ? cyan(0.32f)
+                           : isDest           ? cyan(0.28f)
+                                              : teal(0.20f);
+        const Rgba nodeCol = seg.needsRefuel ? amber(0.95f)
+                           : seg.isCurrentLeg ? gold(0.96f)
+                           : isDest           ? cyan(0.95f)
+                                              : teal(0.86f);
+
+        t.shape(nx, ny - r, nx + r, ny, nx, ny + r, nx - r, ny, Rgba{0.01f, 0.03f, 0.06f, 0.65f});
+        drawDiamond(nx, ny, r, ui.px(3.6f), glowCol);
+        drawDiamond(nx, ny, r, ui.px(seg.isCurrentLeg || isDest ? 2.0f : 1.5f), nodeCol);
+        if (isDest) drawDiamond(nx, ny, r * 0.52f, ui.px(1.4f), gold(0.90f));
+
+        const std::string badge = isDest ? std::string("DEST")
+                                         : std::to_string(activeRoute_.completedHops + seg.hopIndex + 1);
+        const std::string name = seg.starName.empty() ? std::string("Waypoint") : seg.starName;
+        const std::string detail = fmt("%.1f Ly", seg.legLy) + (seg.needsRefuel ? " [REFUEL]" : "");
+
+        const float badgeW = ui.textWidth(badge, Type::Label);
+        const float nameW = ui.textWidth(name, Type::Small);
+        const float detailW = ui.textWidth(detail, Type::Small);
+        const float gap = ui.px(6.0f);
+        const float totalW = badgeW + gap + nameW + gap + detailW;
+        const float boxH = std::max(lhLabel, lhSmall);
+        const LabelBox box{std::round(nx + r + ui.px(7.0f)), std::round(ny - boxH * 0.5f), totalW, boxH};
+
+        if (box.x < ui.px(6.0f) || box.x + box.w > W - ui.px(6.0f) ||
+            box.y < ui.px(76.0f) || box.y + box.h > H - ui.px(84.0f)) {
+            continue;
+        }
+        bool overlaps = false;
+        for (const LabelBox& o : placed) {
+            if (box.x < o.x + o.w + ui.px(6.0f) && o.x < box.x + box.w + ui.px(6.0f) &&
+                box.y < o.y + o.h + ui.px(2.0f) && o.y < box.y + box.h + ui.px(2.0f)) {
+                overlaps = true;
+                break;
+            }
+        }
+        if (overlaps) continue;
+        placed.push_back(box);
+
+        const float labelY = box.y + std::round((boxH - lhLabel) * 0.5f);
+        const float smallY = box.y + std::round((boxH - lhSmall) * 0.5f);
+        ui.text(box.x, labelY, badge, Type::Label, nodeCol, Align::Left, true);
+        ui.text(box.x + badgeW + gap, smallY, name, Type::Small,
+                seg.needsRefuel ? amber(0.95f) : Rgba{0.92f, 0.96f, 1.00f, 0.92f}, Align::Left, true);
+        ui.text(box.x + badgeW + gap + nameW + gap, smallY, detail, Type::Small,
+                seg.needsRefuel ? amber(0.88f) : cyan(0.78f), Align::Left, true);
+    }
+}
+
 void Game::drawHud() {
     if (opt_.noHud) return;       // for scripted checks: the place is seen clean, without the reticle over it
     drawWeatherOverlay();
@@ -467,6 +674,9 @@ void Game::drawHud() {
         t.flush(fbW_, fbH_);
         return;
     }
+
+    // 3D galactic route visualization: glowing multi-hop legs and numbered hop diamonds.
+    drawGalaxyRoute();
 
     // A marker round a place (rel: from the eye, km), or an arrow on the edge of the view when the
     // place is not in sight.
