@@ -388,8 +388,8 @@ void Game::updateOnFoot(double dt) {
     if (paceMS < 0.05 && footBobAmount_ < 0.05) footBob_ = kPi / 4;
     const bool steps = paceMS > 0.4 && wader_.footing() != Footing::Swimming;
     footBobAmount_ += ((steps ? 1.0 + 0.8 * std::min(depthM, 1.0) : 0.0) - footBobAmount_) * std::min(1.0, 6.0 * dt);      // he rocks more in the water
-    // Softer for a slow walk, firmer at a run.
-    if (fell && wader_.footing() == Footing::Dry) synth_->step(stepSurface(), float(0.75 + 0.4 * smoothstep(1.0, kRunMS, paceMS)));
+    // Softer for a slow walk, firmer at a run; ignore sub-threshold drift while standing.
+    if (fell && paceMS > 0.4 && wader_.footing() == Footing::Dry) synth_->step(stepSurface(), float(0.75 + 0.4 * smoothstep(1.0, kRunMS, paceMS)));
     if (dt > 0) stirWater(nearPlanet_, sysKm_, footHeading_, wader_.update({depthM, std::min(walked, 20.0 * dt), fellMS, dt}), std::min(walked / dt, 20.0), 1.0);
     altitudeKm_ = kEyeM / 1000.0;
     landed_ = false;
