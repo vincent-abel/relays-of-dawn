@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 
+#include "core/paths.h"
 #include "game/progress.h"
 #include "test_dirs.h"
 #include "world/lore.h"
@@ -129,7 +130,7 @@ void testProgressPersistenceRoundTripAndBackwardsCompat() {
     std::filesystem::remove_all(dir, ec);
     std::filesystem::create_directories(dir, ec);
 
-    const std::string path = (dir / "progress.txt").string();
+    const std::string path = utf8Path(dir / "progress.txt");
     const uint64_t seed = 0xD0A7102Eull;
     const PlanetKey hub{{0, 0, 0}, StarId{CellKey{0, 0, 0, 0}, 0}, 0};
 
@@ -167,9 +168,9 @@ void testProgressPersistenceRoundTripAndBackwardsCompat() {
     }
 
     // 2. Backwards compatibility: legacy progress.txt with no lore_mask defaults to 0.
-    const std::string legacyPath = (dir / "legacy_progress.txt").string();
+    const std::string legacyPath = utf8Path(dir / "legacy_progress.txt");
     {
-        std::ofstream out(legacyPath, std::ios::trunc);
+        std::ofstream out(fsPath(legacyPath), std::ios::trunc);
         out << "relays-of-dawn progress 1\n";
         out << "universe " << seed << "\n";
         out << "hold 80 1 25\n";
@@ -185,9 +186,9 @@ void testProgressPersistenceRoundTripAndBackwardsCompat() {
     }
 
     // 3. Unknown high bits in lore_mask are sanitized on read.
-    const std::string dirtyPath = (dir / "dirty_progress.txt").string();
+    const std::string dirtyPath = utf8Path(dir / "dirty_progress.txt");
     {
-        std::ofstream out(dirtyPath, std::ios::trunc);
+        std::ofstream out(fsPath(dirtyPath), std::ios::trunc);
         out << "relays-of-dawn progress 1\n";
         out << "universe " << seed << "\n";
         out << "lore_mask 4294967295\n";

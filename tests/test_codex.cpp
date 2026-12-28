@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/paths.h"
 #include "game/progress.h"
 #include "test_dirs.h"
 #include "world/codex.h"
@@ -231,7 +232,7 @@ void testProgressPersistenceAndBackwardsCompatibility() {
     std::filesystem::create_directories(dir, ec);
 
     // 1. Save/load round-trip with populated codex masks & records.
-    const std::string path = (dir / "progress.txt").string();
+    const std::string path = utf8Path(dir / "progress.txt");
     const uint64_t seed = 0xC0DE7777ull;
     const PlanetKey hub{{0, 0, 0}, StarId{CellKey{0, 0, 0, 0}, 0}, 0};
 
@@ -281,9 +282,9 @@ void testProgressPersistenceAndBackwardsCompatibility() {
     }
 
     // 2. Backwards compatibility: old progress.txt with no codex keys loads cleanly with zeros.
-    const std::string legacyPath = (dir / "legacy_progress.txt").string();
+    const std::string legacyPath = utf8Path(dir / "legacy_progress.txt");
     {
-        std::ofstream out(legacyPath, std::ios::trunc);
+        std::ofstream out(fsPath(legacyPath), std::ios::trunc);
         out << "relays-of-dawn progress 1\n";
         out << "universe " << seed << "\n";
         out << "hold 75.5 2 40\n";

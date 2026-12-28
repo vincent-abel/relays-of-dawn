@@ -151,6 +151,9 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
         ui.text(W / 2, bottom + ui.px(18) + ui.lineHeight(Type::Small) + ui.px(6), gamepadLine, Type::Small,
                 at.gamepadName.empty() ? ui.tone(Tone::Dim) : ui.tone(Tone::Accent, 0.85f), Align::Centre);
     }
+    // The version, in the corner of the title menu and of the pause menu.
+    if (menu.page() == MenuPage::Main)
+        ui.text(W - ui.px(24), H - ui.px(20) - ui.lineHeight(Type::Small), "v" RELAYS_VERSION, Type::Small, ui.tone(Tone::Dim), Align::Right);
     t.flush(fbW, fbH);
 }
 

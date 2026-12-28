@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RelaysOfDawn LANGUAGES CXX)
+project(RelaysOfDawn VERSION 0.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,12 @@ option(WX_SMOKE_TESTS "Also test the game itself in short hidden, muted runs (ne
 add_compile_options(-Wall -Wextra -Wpedantic)
 # Never -ffast-math: the universe, the cities and the models placed in them are computed from seeds and
 # must come out the same on every machine, which needs IEEE arithmetic exactly as written.
+# Nor may a compiler that targets newer processors join a product and a sum into one rounding (FMA).
+add_compile_options(-ffp-contract=off)
+# Any 64-bit PC can run what is built here, even by a compiler whose own default is a newer processor.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+  add_compile_options(-march=x86-64)
+endif()
 if(MINGW)
   # The C++ runtime goes inside the programs, so they need no compiler DLLs beside them.
   add_link_options(-static-libgcc -static-libstdc++)
@@ -260,6 +266,7 @@ if(WX_BUILD_GAME)
     src/game/world_naming_view.cpp
     src/game/training_view.cpp
     src/game/main.cpp)
+  set_source_files_properties(src/game/menu_view.cpp PROPERTIES COMPILE_DEFINITIONS "RELAYS_VERSION=\"${PROJECT_VERSION}\"")
   target_link_libraries(relays-of-dawn PRIVATE wx_net wx_image PkgConfig::GLFW PkgConfig::EPOXY Threads::Threads ${CMAKE_DL_LIBS})
   if(WIN32)
     target_link_libraries(relays-of-dawn PRIVATE winmm)

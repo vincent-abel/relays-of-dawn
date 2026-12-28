@@ -3,7 +3,17 @@
 All notable changes to **Relays of Dawn** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — v0.2.0
+## [0.2.1] — 2026-12-28
+
+### Fixed
+- **Same Universe on Every Machine**: The compiler no longer joins a product and a sum into one rounding, which could give slightly different numbers from one build to another and stopped the Linux release.
+- **Common 64-bit Processors**: The programs run on any 64-bit PC, whatever processor the build machine targets by default.
+- **Windows Tests**: The codex and lore tests pass from a folder whose name has accents.
+
+### Added
+- **Version Number**: Shown in the corner of the title menu and of the pause menu.
+
+## [0.2.0] — 2026-12-27
 
 ### Gameplay, Ship Systems & Outposts
 - **8 × 5-Tier Ship Upgrades & Solar Fuel Scooping**: Added `fuelEfficiency`, `cargoCapacity`, `scannerSpeed`, `hyperdriveRange`, `probeStrength`, `thrusterOverdrive`, `fuelScoop` (corona scooping near stars), and `extractorRig`, with live `SHIP TELEMETRY` in the Market (`M`) and a 5-stage guided Core-Loop Milestone Tracker.
