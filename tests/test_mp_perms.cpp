@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/paths.h"
 #include "build/outpost_ops.h"
 #include "game/net_session.h"
 #include "net/client.h"
@@ -184,7 +185,7 @@ void testWorldStorePolicyAndMigration() {
     // Create a legacy DB lacking access_policy and last_yield_epoch columns.
     {
         sqlite3* raw = nullptr;
-        CHECK(sqlite3_open(dbPath.string().c_str(), &raw) == SQLITE_OK);
+        CHECK(sqlite3_open(wx::utf8Path(dbPath).c_str(), &raw) == SQLITE_OK);
         const char* legacySql =
             "CREATE TABLE parcels ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -222,7 +223,7 @@ void testWorldStorePolicyAndMigration() {
     {
         server::WorldStore store;
         std::string err;
-        CHECK(store.open(dbPath.string(), kOfficialSeed, err));
+        CHECK(store.open(wx::utf8Path(dbPath), kOfficialSeed, err));
 
         PlanetSnapshotMsg snap;
         CHECK(store.loadPlanetSnapshot(hub, snap, err));
@@ -315,7 +316,7 @@ void testWorldStorePolicyAndMigration() {
     {
         server::WorldStore store;
         std::string err;
-        CHECK(store.open(dbPath.string(), kOfficialSeed, err));
+        CHECK(store.open(wx::utf8Path(dbPath), kOfficialSeed, err));
         PlanetSnapshotMsg snap;
         CHECK(store.loadPlanetSnapshot(hub, snap, err));
         CHECK(snap.parcels.size() == 1);

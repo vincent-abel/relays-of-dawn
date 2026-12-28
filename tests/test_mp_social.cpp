@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/paths.h"
 #include "net/client.h"
 #include "net/protocol.h"
 #include "server/server.h"
@@ -202,7 +203,7 @@ void testLoopbackRankRosterAndBeacons() {
     ServerConfig cfg;
     cfg.bindHost = "127.0.0.1";
     cfg.port = 0;
-    cfg.dbPath = dbPath.string();
+    cfg.dbPath = wx::utf8Path(dbPath);
     std::string err;
     CHECK(server.start(cfg, err));
     const uint16_t port = server.localPort();
@@ -358,6 +359,7 @@ void testLoopbackRankRosterAndBeacons() {
     bob.disconnect();
     server.stop();
     std::filesystem::remove(dbPath, ec);
+    std::filesystem::remove(wx::fsPath(wx::utf8Path(dbPath) + ".key"), ec);
 }
 
 }  // namespace

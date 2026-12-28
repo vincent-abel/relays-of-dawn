@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/paths.h"
 #include "build/outpost_ops.h"
 #include "build/prefabs.h"
 #include "net/client.h"
@@ -188,7 +189,7 @@ void testWorldStorePersistence() {
     std::string err;
     {
         WorldStore store;
-        CHECK(store.open(tmpDb.string(), kOfficialSeed, err));
+        CHECK(store.open(wx::utf8Path(tmpDb), kOfficialSeed, err));
 
         // Empty DB yields default cycle 1.
         CommunityEventState loaded;
@@ -211,7 +212,7 @@ void testWorldStorePersistence() {
     // Reopen from disk and verify persistence.
     {
         WorldStore store;
-        CHECK(store.open(tmpDb.string(), kOfficialSeed, err));
+        CHECK(store.open(wx::utf8Path(tmpDb), kOfficialSeed, err));
         CommunityEventState loaded;
         CHECK(store.loadCommunityEvent(loaded, err));
         CHECK(loaded.cycleId == 3);
@@ -236,7 +237,7 @@ void testServerSyncAndCompletionBroadcast() {
     std::string err;
     {
         WorldStore seedStore;
-        CHECK(seedStore.open(tmpDb.string(), kOfficialSeed, err));
+        CHECK(seedStore.open(wx::utf8Path(tmpDb), kOfficialSeed, err));
         CommunityEventState ev = makeCommunityEvent(4);
         ev.progress = ev.target - 1;
         CHECK(seedStore.saveCommunityEvent(ev, err));
@@ -247,7 +248,7 @@ void testServerSyncAndCompletionBroadcast() {
     cfg.bindHost = "127.0.0.1";
     cfg.port = 0;
     cfg.seed = kOfficialSeed;
-    cfg.dbPath = tmpDb.string();
+    cfg.dbPath = wx::utf8Path(tmpDb);
     CHECK(srv.start(cfg, err));
 
     NetClient c1, c2;
@@ -323,6 +324,7 @@ void testServerSyncAndCompletionBroadcast() {
     c2.disconnect();
     srv.stop();
     std::filesystem::remove(tmpDb, ec);
+    std::filesystem::remove(wx::fsPath(wx::utf8Path(tmpDb) + ".key"), ec);
 }
 
 }  // namespace

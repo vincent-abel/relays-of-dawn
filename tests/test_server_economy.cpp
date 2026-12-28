@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/paths.h"
 #include "build/outpost_ops.h"
 #include "build/prefabs.h"
 #include "galaxy/galaxy.h"
@@ -129,7 +130,7 @@ void testWorldStoreWalletAndAntiCheat() {
     using namespace wx::server;
 
     const std::filesystem::path dir = makeTempDir("wx_test_server_economy_store");
-    const std::string dbPath = (dir / "economy.db").string();
+    const std::string dbPath = wx::utf8Path(dir / "economy.db");
 
     PlanetKey hub;
     {
@@ -233,7 +234,7 @@ void testServerAuthoritativeEconomyIntegration() {
     cfg.bindHost = "127.0.0.1";
     cfg.port = 0;
     cfg.seed = kOfficialSeed;
-    cfg.dbPath = (dir / "server.db").string();
+    cfg.dbPath = wx::utf8Path(dir / "server.db");
     cfg.lanDiscovery = false;
 
     GameServer server;
@@ -394,7 +395,7 @@ void testPlayersInTheStore() {
     using namespace wx;
     using namespace wx::server;
     const std::filesystem::path dir = makeTempDir("wx_test_players");
-    const std::string dbPath = (dir / "players.db").string();
+    const std::string dbPath = wx::utf8Path(dir / "players.db");
     std::string err;
     PlayerId alice = 0;
     {
@@ -453,7 +454,7 @@ void testAccountActions() {
     using namespace wx::server;
     using Kind = net::AccountActionKind;
     const std::filesystem::path dir = makeTempDir("wx_test_account");
-    const std::string dbPath = (dir / "account.db").string();
+    const std::string dbPath = wx::utf8Path(dir / "account.db");
     std::string err;
     WorldStore store;
     CHECK(store.open(dbPath, kOfficialSeed, err));
@@ -592,7 +593,7 @@ void testSamePilotAcrossConnections() {
     cfg.bindHost = "127.0.0.1";
     cfg.port = 0;
     cfg.seed = kOfficialSeed;
-    cfg.dbPath = (dir / "server.db").string();
+    cfg.dbPath = wx::utf8Path(dir / "server.db");
     cfg.lanDiscovery = false;
     PlayerId alice = 0;
     int64_t credits = 0;
@@ -663,7 +664,7 @@ void testSamePilotAcrossConnections() {
 void testPurseSetAside() {
     using namespace wx;
     const std::filesystem::path dir = makeTempDir("wx_test_purse");
-    const std::string path = (dir / "progress.txt").string();
+    const std::string path = wx::utf8Path(dir / "progress.txt");
     std::string error;
     {
         Progress p;
