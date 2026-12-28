@@ -51,6 +51,9 @@ long long sendTo(int fd, const uint8_t* data, size_t length, const sockaddr* add
 long long receiveFrom(int fd, uint8_t* data, size_t length, sockaddr* address, size_t* addrLength);
 std::string formatAddress(const sockaddr* address);
 uint16_t localPort(int fd);
+// Who is at the other end, to count what comes from there: the address, and of an IPv6 one the network
+// alone, whose machines have as many addresses as they like.
+std::string peerNetwork(int fd);
 
 // One entry of a poll: the socket and the events waited for.
 inline pollfd pollEntry(int fd, short events) {

@@ -150,6 +150,11 @@ void Game::onKey(GLFWwindow* w, int key, int, int action, int mods) {
     }
     if (action != GLFW_PRESS) return;
     if (g->menu_.isOpen()) {
+        // A password often comes from the clipboard. AZERTY and QWERTY have V at the same place.
+        if (key == GLFW_KEY_V && (glfwGetKey(g->window_, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(g->window_, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS)) {
+            g->pasteInMenu();
+            return;
+        }
         g->menuKey(key);
         return;
     }

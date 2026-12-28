@@ -12,6 +12,7 @@ bool NetSession::connect(const std::string& host, uint16_t port, const std::stri
     playerName_ = playerName;
     client_ = std::make_unique<net::NetClient>();
     lastState_ = net::ConnectionState::Disconnected;
+    client_->checkServersWith([this](const std::string& key, std::string& known, std::string& error) { return host_.serverKey(key, known, error); });
     std::string err;
     if (client_->connect(host, port, playerName, 0, err, explorerRank, token)) return true;
     host_.notify("Offline: " + err);
@@ -28,6 +29,7 @@ void NetSession::close() {
     if (!client_) return;
     client_->disconnect();
     client_.reset();
+    login_.clear();
     dropRequests();
     publishRequests_.clear();
     names_.clear();
@@ -67,6 +69,7 @@ void NetSession::update(double dt, const NetSituation& at) {
     const net::ConnectionState st = client_->state();
     if (st != lastState_) {
         if (st == net::ConnectionState::Connected) {
+            login_ = client_->login();
             host_.notify("Connected to " + serverHost_ + " as " + playerName_);
             host_.worldBegins();
             client_->requestDirectory(kDirectoryEntries);
@@ -75,6 +78,12 @@ void NetSession::update(double dt, const NetSituation& at) {
             subscribed_ = false;
         } else if (st == net::ConnectionState::Failed) {
             host_.notify("Server disconnected: " + client_->lastError());
+        } else if (st == net::ConnectionState::Disconnected && lastState_ == net::ConnectionState::Connected) {
+            // It says why in its last words, which answer nothing that was asked.
+            std::string why;
+            for (const net::ActionResultMsg& r : client_->drainActionResults())
+                if (r.requestId == 0 && r.error != ActionError::Ok) why = r.message;
+            host_.notify(why.empty() ? std::string("Server disconnected") : "Server disconnected: " + why);
         }
         if (lastState_ == net::ConnectionState::Connected) dropRequests();
         lastState_ = st;
@@ -192,6 +201,13 @@ void NetSession::receive(const NetSituation& at) {
 
 bool NetSession::answered(const net::ActionResultMsg& r) {
     const bool ok = r.error == ActionError::Ok;
+    if (sign_ && sign_->id == r.requestId) {
+        const SignRequest asked = *sign_;
+        sign_.reset();
+        if (ok && asked.op == net::SignOp::Create) login_ = asked.login;
+        host_.signAnswered(asked.op, r.error, !ok && r.createdId == net::kPilotWouldBeLost, r.message);
+        return true;
+    }
     for (auto it = coreRequests_.begin(); it != coreRequests_.end(); ++it) {
         if (it->first != r.requestId) continue;
         const PlanetKey gate = it->second;
@@ -245,6 +261,7 @@ void NetSession::dropRequests() {
         host_.marketTradeAnswered(m.planet, m.commodity, m.quantity, m.isBuy, false, 0, why);
     }
     for (const net::AccountActionMsg& a : std::exchange(accountRequests_, {})) host_.accountAnswered(a, false, why);
+    if (const std::optional<SignRequest> asked = std::exchange(sign_, std::nullopt)) host_.signAnswered(asked->op, ActionError::InternalError, false, why);
     nameRequests_.clear();
 }
 
@@ -350,6 +367,13 @@ bool NetSession::marketTrade(const PlanetKey& planet, Commodity commodity, int q
 bool NetSession::accountAction(const net::AccountActionMsg& action) {
     const uint32_t id = online() ? client_->accountAction(action) : 0;
     if (id) accountRequests_.emplace_back(action).requestId = id;
+    return id != 0;
+}
+
+bool NetSession::sign(const net::AccountSignMsg& request) {
+    if (sign_ || !online()) return false;
+    const uint32_t id = client_->accountSign(request);
+    if (id) sign_ = SignRequest{id, request.op, net::accountLogin(request.login)};
     return id != 0;
 }
 

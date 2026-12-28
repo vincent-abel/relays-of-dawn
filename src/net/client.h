@@ -2,6 +2,7 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,12 @@ public:
     // Shared planet/outpost commodity market: query live snapshot, or execute a buy/sell trade (0 when offline).
     bool queryMarket(const PlanetKey& planet);
     uint32_t accountAction(AccountActionMsg action);      // its request id is written here
+    uint32_t accountSign(AccountSignMsg sign);
+    const std::string& login() const { return login_; }      // of the pilot's account, as it was on joining
+    // Asked once the connection is encrypted, before anything is said, with the key of the server
+    // (net/tls.h): whether to go on. It may give the token to go on with. Without one, any server will do.
+    using ServerCheck = std::function<bool(const std::string& serverKey, std::string& token, std::string& error)>;
+    void checkServersWith(ServerCheck check) { serverCheck_ = std::move(check); }
     uint32_t marketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy);
     // Co-op waypoint beacon broadcast and online players roster query.
     bool sendCoopBeacon(const CoopBeaconMsg& beacon);
@@ -95,6 +102,9 @@ private:
     uint8_t avatarVariant_ = 0;
     uint8_t explorerRank_ = 0;
     std::string token_;
+    std::string login_;
+    ServerCheck serverCheck_;
+    bool helloSent_ = false;
 
     PlayerId localPlayerId_ = 0;
     uint64_t universeSeed_ = kOfficialSeed;

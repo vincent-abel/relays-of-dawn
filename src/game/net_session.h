@@ -75,6 +75,12 @@ public:
     virtual void communityEventSync(const net::CommunityEventSyncMsg& ev) = 0;
     // All that the server keeps of the pilot's account: on joining, then whenever it changes.
     virtual void walletSync(const net::WalletSyncMsg& wallet) = 0;
+    // The key of the server being joined (net/tls.h): whether it is the one it should be. `token` is what
+    // the server is to know the pilot by.
+    virtual bool serverKey(const std::string& /*key*/, std::string& /*token*/, std::string& /*error*/) { return true; }
+    // The answer to sign(). After a SignIn or a SignOut the server is to be joined again. `wouldLosePilot`:
+    // refused only because the pilot who is playing has no account to be found again by.
+    virtual void signAnswered(net::SignOp /*op*/, ActionError /*answer*/, bool /*wouldLosePilot*/, const std::string& /*why*/) {}
 
 protected:
     ~NetHost() = default;
@@ -112,6 +118,11 @@ public:
     uint64_t universeSeed() const { return client_->universeSeed(); }
     double worldClock() const { return client_->worldClock(); }
     std::vector<RemotePlayerState> remotePlayers() const;    // none unless online
+
+    // The pilot's account on the server: its login (empty: none), and what he asks of it, one thing at a time.
+    const std::string& login() const { return login_; }
+    bool sign(const net::AccountSignMsg& request);
+    bool signPending() const { return sign_.has_value(); }
 
     // Each frame: the messages received, the player's place sent (fifteen times a second), and the
     // planet the ship is near subscribed to.
@@ -195,6 +206,13 @@ private:
     std::unique_ptr<net::NetClient> client_;
     std::string serverHost_, playerName_;          // of the last connection
     net::ConnectionState lastState_ = net::ConnectionState::Disconnected;
+    struct SignRequest {
+        uint32_t id = 0;
+        net::SignOp op = net::SignOp::Create;
+        std::string login;
+    };
+    std::optional<SignRequest> sign_;
+    std::string login_;
     double sendAccum_ = 0.0;
     bool subscribed_ = false;
     PlanetKey subscribedPlanet_;

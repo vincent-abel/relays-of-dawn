@@ -237,6 +237,65 @@ void testMultiplayer() {
     CHECK(menu.key(kEnter, at).command == MenuCommand::Disconnect);
 }
 
+void testAccount() {
+    Settings settings;
+    Menu menu(settings);
+    MenuSituation at = inWorld();
+    menu.open(MenuPage::Multiplayer, at);
+    const size_t rows = menu.rows(at).size();
+    at.joined = true;
+    CHECK(menu.rows(at).size() == rows + 1);      // the account, only on a server
+    MenuResult r = menu.click(4, 0, at);
+    CHECK(menu.page() == MenuPage::Account && menu.item() == 0);
+    auto type = [&](const std::string& text) {
+        for (char c : text) CHECK(menu.character(unsigned(c)));
+    };
+    type("Ada");
+    CHECK(menu.key(kEnter, at).command == MenuCommand::None && menu.item() == 1);
+    type("a pass word");
+    CHECK(menu.key(' ', at).command == MenuCommand::None);
+    menu.character(0xE9);      // e acute: one letter, two bytes
+    CHECK(menu.rows(at)[1].value.rfind(std::string(12, '*'), 0) == 0 && menu.rows(at)[1].value.rfind(std::string(13, '*'), 0) != 0);
+    menu.key(kBackspace, at);
+    // Enter there signs in, as nothing was typed again for a new account.
+    r = menu.key(kEnter, at);
+    CHECK(r.command == MenuCommand::Sign && r.sign.op == net::SignOp::SignIn && r.sign.login == "ada" && r.sign.password == "a pass word");
+    // A new account takes the password twice.
+    CHECK(menu.click(4, 0, at).command == MenuCommand::None && !menu.accountNote().empty());
+    menu.click(2, 0, at);
+    type("a pass word");
+    r = menu.key(kEnter, at);
+    CHECK(r.command == MenuCommand::Sign && r.sign.op == net::SignOp::Create && menu.accountNote().empty());
+    // Nothing typed stays once the page is left.
+    menu.key(kEscape, at);
+    CHECK(menu.page() == MenuPage::Multiplayer);
+    menu.open(MenuPage::Account, at);
+    CHECK(menu.rows(at)[1].value.find('*') == std::string::npos);
+    at.login = "ada";
+    type("old password");
+    menu.hover(1);      // the mouse does not send the rest elsewhere
+    CHECK(menu.item() == 0);
+    menu.key(kDown, at);
+    type("new password");
+    menu.key(kDown, at);
+    type("new password");
+    r = menu.key(kEnter, at);
+    CHECK(r.command == MenuCommand::Sign && r.sign.op == net::SignOp::ChangePassword && r.sign.password == "old password" && r.sign.newPassword == "new password");
+    CHECK(menu.click(4, 0, at).command == MenuCommand::None);      // asked twice
+    r = menu.click(4, 0, at);
+    CHECK(r.command == MenuCommand::Sign && r.sign.op == net::SignOp::SignOut);
+    menu.forgetPasswords();
+    CHECK(menu.item() == 0);
+    // The connection lost while the page is open: only the way back is left.
+    at.joined = false;
+    CHECK(menu.rows(at).size() == 1);
+    menu.key(kBackspace, at);
+    // A server whose key has changed.
+    at.serverChanged = true;
+    menu.open(MenuPage::Multiplayer, at);
+    CHECK(menu.click(4, 0, at).command == MenuCommand::TrustServer);
+}
+
 void testBookmarks() {
     Settings settings;
     Menu menu(settings);
@@ -312,6 +371,7 @@ int main() {
     testRadio(utf8Path(dir / "radio.txt"));
     testNewGalaxy();
     testMultiplayer();
+    testAccount();
     testBookmarks();
     testTutorial();
     testGuide();

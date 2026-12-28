@@ -175,10 +175,12 @@ endif()
 add_library(wx_net STATIC
   src/net/socket_os.cpp
   src/net/transport.cpp
+  src/net/tls.cpp
   src/net/client.cpp
   src/net/lan_discovery.cpp
   src/game/net_session.cpp)
-target_link_libraries(wx_net PUBLIC wx_core Threads::Threads)
+pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl>=3.0)
+target_link_libraries(wx_net PUBLIC wx_core Threads::Threads PkgConfig::OPENSSL)
 if(WIN32)
   target_link_libraries(wx_net PUBLIC ws2_32)
 endif()
@@ -545,6 +547,9 @@ if(WX_BUILD_SERVER)
   add_executable(test_community_events tests/test_community_events.cpp)
   target_link_libraries(test_community_events PRIVATE wx_server)
   add_test(NAME community_events COMMAND test_community_events)
+  add_executable(test_accounts tests/test_accounts.cpp)
+  target_link_libraries(test_accounts PRIVATE wx_server)
+  add_test(NAME accounts COMMAND test_accounts)
   add_executable(test_server_economy tests/test_server_economy.cpp)
   target_link_libraries(test_server_economy PRIVATE wx_server PkgConfig::SQLITE3)
   add_test(NAME server_economy COMMAND test_server_economy)

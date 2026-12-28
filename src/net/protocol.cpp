@@ -392,6 +392,7 @@ std::vector<uint8_t> encodeWelcome(const WelcomeMsg& m) {
     w.planetKey(m.hubPlanet);
     w.u64(m.serverTimeMs);
     w.f64(m.worldClock);
+    w.str(m.login, kLoginMax);
     return w.take();
 }
 
@@ -402,6 +403,7 @@ bool decodeWelcome(const uint8_t* data, size_t len, WelcomeMsg& out) {
     out.hubPlanet = r.planetKey();
     out.serverTimeMs = r.u64();
     out.worldClock = r.f64();
+    out.login = r.str(kLoginMax);
     return r.done();
 }
 
@@ -1335,6 +1337,47 @@ bool decodeContract(const uint8_t* data, size_t len, Contract& out) {
     ByteReader r(data, len);
     out = readContract(r);
     return r.done() && saneContract(out);
+}
+
+std::string accountLogin(const std::string& typed) {
+    if (typed.size() < kLoginMin || typed.size() > kLoginMax) return {};
+    std::string login;
+    for (char c : typed) {
+        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return {};
+        login += c;
+    }
+    return login;
+}
+
+std::string passwordProblem(const std::string& password, const std::string& login) {
+    if (password.size() < kPasswordMin) return "a password has at least " + std::to_string(kPasswordMin) + " characters";
+    if (password.size() > kPasswordMax) return "this password is too long";
+    if (!login.empty() && accountLogin(password) == login) return "the password cannot be the login";
+    return {};
+}
+
+std::vector<uint8_t> encodeAccountSign(const AccountSignMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.u8(uint8_t(m.op));
+    w.str(m.login, kLoginMax);
+    w.str(m.password, kPasswordMax);
+    w.str(m.newPassword, kPasswordMax);
+    w.bool8(m.leavePilot);
+    return w.take();
+}
+
+bool decodeAccountSign(const uint8_t* data, size_t len, AccountSignMsg& out) {
+    ByteReader r(data, len);
+    out.requestId = r.u32();
+    const uint8_t op = r.u8();
+    out.op = SignOp(op);
+    out.login = r.str(kLoginMax);
+    out.password = r.str(kPasswordMax);
+    out.newPassword = r.str(kPasswordMax);
+    out.leavePilot = r.bool8();
+    return r.done() && op <= uint8_t(SignOp::SignOut);
 }
 
 std::vector<uint8_t> encodeAccountAction(const AccountActionMsg& m) {

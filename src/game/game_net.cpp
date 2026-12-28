@@ -26,11 +26,64 @@ void Game::connectToServer(bool fromCommandLine) {
     opt_.serverPort = port;
     opt_.playerName = settings_.playerName.empty() ? std::string("Pilot") : settings_.playerName;
     const uint8_t rank = uint8_t(rankForXp(reputation().xp).index);
-    std::string error;
-    const std::string path = !opt_.identityFile.empty() ? opt_.identityFile : (opt_.hidden ? std::string() : defaultIdentityPath());
-    const std::string token = serverIdentity(path, host, port, error);
-    if (!error.empty()) notify("Joining as a guest, nothing will be kept: " + error);
-    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName, rank, token);
+    identityPath_ = !opt_.identityFile.empty() ? opt_.identityFile : (opt_.hidden ? std::string() : defaultIdentityPath());
+    changedKey_.clear();
+    guestNote_.clear();
+    serverVerified_ = false;
+    rejoin_ = false;
+    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName, rank);
+}
+
+// The server has shown its key; nothing was said to it yet.
+bool Game::NetLink::serverKey(const std::string& key, std::string& token, std::string& error) {
+    const std::string& path = game_.identityPath_;
+    if (path.empty()) return true;
+    std::string why;
+    const ServerTrust trust = checkServerKey(path, game_.opt_.serverHost, game_.opt_.serverPort, key, why);
+    if (trust == ServerTrust::Changed) {
+        game_.changedKey_ = key;
+        error = tr("account.server_changed");
+        return false;
+    }
+    if (trust == ServerTrust::Known) token = serverSecret(path, key, why);
+    game_.serverVerified_ = net::isValidToken(token);
+    if (!why.empty()) game_.guestNote_ = "You are a guest here, nothing will be kept: " + why;
+    return true;
+}
+
+void Game::askSign(net::AccountSignMsg request) {
+    request.leavePilot = request.op == net::SignOp::SignIn && request.login == leavesPilotFor_;
+    leavesPilotFor_.clear();
+    if (net_.signPending()) return;
+    if (!serverVerified_) {
+        accountStatus_ = tr("account.unverified");
+        return;
+    }
+    sendMinedOre();
+    accountStatus_ = net_.sign(request) ? tr("account.asking") : tr("account.offline");
+    if (request.op == net::SignOp::SignIn) askedLogin_ = request.login;
+}
+
+void Game::NetLink::signAnswered(net::SignOp op, ActionError answer, bool wouldLosePilot, const std::string& why) {
+    if (answer != ActionError::Ok) {
+        switch (answer) {
+            case ActionError::PermissionDenied: game_.accountStatus_ = tr(wouldLosePilot ? "account.would_lose" : "account.wrong"); break;
+            case ActionError::AlreadyExists: game_.accountStatus_ = tr("account.taken"); break;
+            case ActionError::QuotaExceeded: game_.accountStatus_ = tr("account.wait"); break;
+            case ActionError::InvalidArgument: game_.accountStatus_ = tr("account.unfit"); break;
+            default: game_.accountStatus_ = why; break;
+        }
+        if (wouldLosePilot) game_.leavesPilotFor_ = game_.askedLogin_;
+        return;
+    }
+    game_.menu_.forgetPasswords();
+    switch (op) {
+        case net::SignOp::Create: game_.accountStatus_ = tr("account.created"); break;
+        case net::SignOp::ChangePassword: game_.accountStatus_ = tr("account.changed"); break;
+        case net::SignOp::SignIn: game_.accountStatus_ = tr("account.in"); break;
+        case net::SignOp::SignOut: game_.accountStatus_ = tr("account.out"); break;
+    }
+    if (op == net::SignOp::SignIn || op == net::SignOp::SignOut) game_.rejoin_ = true;      // once the session is done with this answer
 }
 
 void Game::disconnectFromServer() {
@@ -175,6 +228,7 @@ void Game::NetLink::namePlanet(const DiscoveryRecord& discovery) {
 void Game::NetLink::worldBegins() {
     game_.serverLedger_.begin(game_.net_.universeSeed(), game_.net_.hubPlanet());
     game_.serverJoinedAt_ = game_.time_;
+    if (!game_.guestNote_.empty()) game_.notify(game_.guestNote_);
 }
 
 void Game::NetLink::gateChanged(const GateRecord& gate) {

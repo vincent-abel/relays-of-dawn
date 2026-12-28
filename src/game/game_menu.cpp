@@ -1,6 +1,7 @@
 // The menu (game/menu.h) on the game's side: what it is told of the game, what it asks the game to
 // do, and the pointer and the drawing it is given.
 #include "game/game.h"
+#include "game/server_identity.h"
 
 namespace wx {
 
@@ -13,6 +14,8 @@ void Game::openMenu(MenuPage page) {
         looking_ = orbiting_ = leftDown_ = false;
         glfwSetInputMode(window_, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     }
+    accountStatus_.clear();
+    leavesPilotFor_.clear();
     menu_.open(page, menuSituation());
 }
 
@@ -48,6 +51,10 @@ MenuSituation Game::menuSituation() const {
     at.nowPlaying = music_.automatic();
     at.gamepadName = gamepadName_;
     if (menu_.page() == MenuPage::Multiplayer) at.lanServers = lanBrowser_.entries();
+    at.joined = net_.online();
+    if (at.joined) at.login = net_.login();
+    at.accountStatus = accountStatus_;
+    at.serverChanged = !changedKey_.empty();
     if (inWorld_) {
         at.serverStatus = net_.status();
         const bool listed = menu_.page() == MenuPage::Bookmarks;
@@ -94,6 +101,14 @@ void Game::carryOut(const MenuResult& result) {
             connectToServer();
             break;
         case MenuCommand::Disconnect: disconnectFromServer(); break;
+        case MenuCommand::TrustServer: {
+            std::string error;
+            if (!trustServerKey(identityPath_, opt_.serverHost, opt_.serverPort, changedKey_, error)) notify(error);
+            closeMenu();
+            connectToServer();
+            break;
+        }
+        case MenuCommand::Sign: askSign(result.sign); break;
         case MenuCommand::StartLesson: startLesson(Lesson(result.lesson)); break;
         case MenuCommand::LeaveTutorial:
             closeMenu();
@@ -106,6 +121,18 @@ void Game::carryOut(const MenuResult& result) {
             break;
         case MenuCommand::ShipChanged: shipDesign_ = settings_.ship; break;
         case MenuCommand::LiveryChanged: shipLivery_ = settings_.shipLivery; break;
+    }
+}
+
+// What the clipboard holds, up to the end of its first line, as if it were typed.
+void Game::pasteInMenu() {
+    const char* text = glfwGetClipboardString(window_);
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); p && *p && *p != '\n' && *p != '\r';) {
+        const int more = *p >= 0xF0 ? 3 : (*p >= 0xE0 ? 2 : (*p >= 0xC0 ? 1 : 0));
+        unsigned codepoint = more == 0 ? *p : *p & (0x3Fu >> more);
+        ++p;
+        for (int i = 0; i < more && (*p & 0xC0) == 0x80; ++i) codepoint = (codepoint << 6) | (*p++ & 0x3Fu);
+        menu_.character(codepoint);
     }
 }
 

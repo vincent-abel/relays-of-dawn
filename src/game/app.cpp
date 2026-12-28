@@ -135,6 +135,7 @@ Game::Game(const Options& options) : opt_(options), universe_(options.seed) {
     else if (opt_.menu == "keys") openMenu(MenuPage::Keys);
     else if (opt_.menu == "galaxy") openMenu(MenuPage::NewGalaxy);
     else if (opt_.menu == "multiplayer") openMenu(MenuPage::Multiplayer);
+    else if (opt_.menu == "account") openMenu(MenuPage::Account);
     else if (opt_.menu == "bookmarks") openMenu(MenuPage::Bookmarks);
     else if (opt_.menu == "hud-bookmarks") setBookmarkPanel(true);
     else if (opt_.menu == "tutorial") {
@@ -600,6 +601,7 @@ int Game::run() {
             if (opt_.tracePlace) tracePlace();
         }
         if (net_.active()) net_.update(dt, netSituation());
+        if (rejoin_) connectToServer();
         updateAccount();
         updateCoopBeacons(dt);
         {

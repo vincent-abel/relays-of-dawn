@@ -5,14 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Accounts**: On a server, the Multiplayer page of the menu has an Account page. A login and a password protect the pilot who is playing, and sign him in from another machine. Playing without an account is still possible. Changing the password makes the other machines sign in again, and repeated wrong passwords have to wait. `relays-of-dawn-server --reset-password LOGIN` gives a new password to a player who has forgotten theirs.
+- **Encrypted Connections (Protocol v15)**: Everything between the game and a server goes through TLS 1.3. Each server has a key, made at its first start in a `.key` file beside its database. The game remembers it, and does not join when it has changed unless the player accepts the new one. Building now needs OpenSSL 3.
+
 ### Fixed
 - **No Profit Without Travelling**: Each unit of a trade order is now paid at the price it finds, so buying and selling back in the same market always loses the merchant's margin. Beacon Pylons reduce that margin (from 4 % to 1 % with four pylons) instead of adding up to 16 % to prices, and the modules of an outpost enlarge its stock without raising its prices.
-- **The Same Pilot at Each Connection (Protocol v14)**: A server recognises a returning pilot by a secret kept in `identities.txt`, so credits, parcels and squad are found again. `--identity-file` chooses another file, for two pilots on one machine.
+- **The Same Pilot at Each Connection**: A server recognises a returning pilot by a secret kept in `identities.txt`, a different one for each server, so credits, parcels and squad are found again. `--identity-file` chooses another file, for two pilots on one machine.
 - **Accounts Kept by the Server**: Purchases, upgrades, contracts, mining, energy cores, crafting, trade links and one-time rewards go through the server, which works out the prices and keeps the result. The credits, materials, energy cores, upgrades and cargo of the solo game are set aside while online and given back afterwards.
 
 ### Changed
 - On a server, setting an energy core, picking something up and refuelling at an outpost take being there, and the tip for a visit is given once per outpost and cooldown.
-- Servers and games of Protocol v13 and v14 cannot join each other. Parcels and credits left on a server by earlier versions stay there without an owner.
+- Servers and games of earlier versions and of Protocol v15 cannot join each other. Parcels and credits left on a server by earlier versions stay there without an owner.
 
 ## [0.2.1] — 2026-12-28
 

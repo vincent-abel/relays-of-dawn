@@ -15,7 +15,7 @@ An open-universe 3D space exploration, base-building, and persistent multiplayer
 - **Living Worlds, Volumetric Weather & Survival** — 4 civilization eras (**Prehistoric** to **Sci-Fi Metropolis**), volumetric planetary weather with 3D precipitation/fog, and **suit thermal survival** with `HabitatPod` shelter.
 - **Functional Outposts & Crafting** — Claim parcels (`P`), build (`K`) 14 prefabs in 3 styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y`), balance **Power/Storage Grids** (`SolarArray`, `StorageCrate`), gather biome resources, and craft blueprints (`M`).
 - **Dynamic Economy & Audio** — 8 trade commodities, courier contracts, procedural 12-theme contextual score & onboard radio (`Esc > Audio`), per-surface Foley footsteps, **EN/FR localization**, and **gamepad support**.
-- **Persistent Multiplayer (Protocol v14)** — Dedicated TCP + SQLite server with real-time ships & liveries, Explorer Ranks, **Co-op Beacons (`Shift+B`)**, **Squads (`/squad`)**, **Parcel Permissions (`Shift+P`)**, **Galactic Community Events**, visitor `LandingPad` refueling, and **LAN UDP Auto-Discovery**.
+- **Persistent Multiplayer (Protocol v15)** — Dedicated TCP + SQLite server with real-time ships & liveries, Explorer Ranks, **Co-op Beacons (`Shift+B`)**, **Squads (`/squad`)**, **Parcel Permissions (`Shift+P`)**, **Galactic Community Events**, visitor `LandingPad` refueling, and **LAN UDP Auto-Discovery**.
 
 ---
 
@@ -33,7 +33,7 @@ An open-universe 3D space exploration, base-building, and persistent multiplayer
 ### Linux (Ubuntu / Debian)
 
 ```bash
-sudo apt install build-essential cmake pkg-config libglfw3-dev libepoxy-dev libpng-dev libjpeg-turbo8-dev libsqlite3-dev
+sudo apt install build-essential cmake pkg-config libglfw3-dev libepoxy-dev libpng-dev libjpeg-turbo8-dev libsqlite3-dev libssl-dev
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
@@ -43,7 +43,7 @@ cmake --build build -j
 ```bash
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja \
           mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-glfw mingw-w64-ucrt-x86_64-libepoxy \
-          mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-sqlite3 mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
@@ -65,6 +65,14 @@ ctest --test-dir build --output-on-failure      # Run all unit tests (no GPU req
 ```
 
 Or join local servers automatically via **Title Menu → Multiplayer** (LAN UDP discovery on port `7778`).
+
+The connection is encrypted (TLS 1.3). The server makes its key at its first start, in `relays-of-dawn-server.db.key`: keep it with the database and never share it, since the players know the server by it.
+
+Once connected, **Esc → Multiplayer → Account** protects your pilot with a login and a password, and signs you in from another machine. A forgotten password is replaced by whoever runs the server:
+
+```bash
+./build/relays-of-dawn-server --db relays-of-dawn-server.db --reset-password LOGIN
+```
 
 ---
 
@@ -95,6 +103,6 @@ Full gamepad controls are supported for flight, on-foot traversal, and menus. Ru
 - `src/world/` — Crockford addresses, relays, wormholes, codex, lore, crafting, trade, reputation, community events
 - `src/build/` — Modular parcel claims, 14 prefabs, 3 architectural styles, power/storage grid, OBB placement
 - `src/render/` — OpenGL 4.5 PBR renderer, glTF loader, shadows, SSAO, bloom, auroras, water, cockpits, 3D routes
-- `src/net/` & `src/server/` — Non-blocking TCP Protocol v14, LAN UDP discovery, SQLite persistent world server
+- `src/net/` & `src/server/` — Non-blocking TCP Protocol v15, LAN UDP discovery, SQLite persistent world server
 - `src/audio/` — Pure procedural synthesizer (12-theme soundtrack, Foley footsteps, weather & relay audio)
 - `tools/` — Blender PBR `.glb` generators and CC0 Poly Haven asset fetch scripts

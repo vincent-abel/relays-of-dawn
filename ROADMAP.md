@@ -42,11 +42,11 @@
 - [x] Explorer Reputation & 6 Ranks (*Drifter → Dawn Architect*) with rank perks and "Reignite the Network" bounties (`src/world/reputation.{h,cpp}`)
 - [x] 5-Stage Guided Core-Loop Milestone Tracker (`src/world/milestones.{h,cpp}`)
 
-### Ships, Audio & Multiplayer (Protocol v14)
+### Ships, Audio & Multiplayer (Protocol v15)
 - [x] 3 AAA PBR ship designs (`modern`, `classic`, `runic`) + full 3D interior cockpits (`V`)
 - [x] **Ship Livery & Cockpit HUD Themes** (`src/world/livery.{h,cpp}`): 6 selectable hull liveries (*Default*, *Dawn Gold*, *Obsidian*, *Cobalt*, *Crimson*, *Pearl*) and cockpit MFD accent themes, persisted in `settings.txt`, selectable via menu / `--livery`, and synced to peers in Protocol v10+
 - [x] Procedural 12-theme contextual soundtrack + onboard radio (`Esc > Audio`), per-surface Foley footsteps, and occluded sun lens glare
-- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v14:
+- [x] Dedicated TCP + SQLite server (`relays-of-dawn-server`) with Protocol v15:
   - Real-time ships/avatars (including hull livery sync), chat, world discovery/naming, relit relays, modular outposts & live style sync, shared commodity markets
   - Explorer Rank sync on nameplates & chat, `Shift+B` Co-op Waypoint Beacons with 3D diamonds, and `Online` roster tab in `L`
   - Co-op Relay Reignition announcements & system-wide bonuses, plus Visitor-Open `LandingPad` free refuel & owner hospitality tips
@@ -55,6 +55,7 @@
   - **Galactic Community Events**: Rotating server-driven galactic goals (`src/world/community_event.{h,cpp}`) persisted in SQLite `community_events`, Protocol v12 `CommunityEventSync` broadcasts, offline solo challenge progression, and `GALACTIC EVENT` progress strip in `L`
   - **Server-Authoritative Economy & Anti-Cheat**: SQLite `player_wallets`, atomic trade/structure/yield/bonus validation in `WorldStore`, and Protocol v13 `MsgType::WalletSync` synchronization
   - **Persistent Pilots & Accounts**: `players` table keyed by a per-server secret (`src/game/server_identity.{h,cpp}`), and Protocol v14 `AccountAction` for purchases, contracts, mining, crafting and rewards; the solo purse is kept apart
+  - **Accounts & Encryption**: TLS 1.3 on every connection with a key per server remembered by the game (`src/net/tls.{h,cpp}`), optional login and password per server (Protocol v15 `AccountSign`), scrypt password storage
   - **LAN UDP Server Discovery & Browser**: Cross-platform POSIX/Winsock2 UDP auto-discovery (`src/net/lan_discovery.{h,cpp}`), server `LanResponder` on UDP port `7778`, and live `LanBrowser` in `Title Menu -> Multiplayer`
 - [x] **EN/FR Localization** (`src/ui/i18n.{h,cpp}`): 89 ASCII-safe UI keys, persisted in `settings.txt`, `--lang en|fr` CLI override, and live `Language` menu toggle
 - [x] **Gamepad / Controller Support** (`src/game/gamepad.{h,cpp}`): GLFW gamepad polling, radial deadzones, analog flight & on-foot blending, rising-edge actions, and live `Gamepad:` status in the Controls menu

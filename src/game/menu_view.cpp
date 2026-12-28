@@ -21,7 +21,7 @@ MenuBox menuBox(const ui::Canvas& ui, const Menu& menu, const MenuSituation& at,
     const bool two = menu.twoColumns(count);
     const float rowH = ui.px(two ? 36 : 40);
     const int perColumn = two ? (count + 1) / 2 : count;
-    const float width = ui.px(two ? 470 : (menu.page() == MenuPage::Multiplayer ? 620 : 540)), gap = ui.px(18);
+    const float width = ui.px(two ? 470 : (menu.page() == MenuPage::Multiplayer || menu.page() == MenuPage::Account ? 620 : 540)), gap = ui.px(18);
     const int columns = two ? 2 : 1;
     const float body = menu.page() == MenuPage::Guide ? guideBodyHeight(ui, menu.settings()) : 0.0f;
     // The title menu has the name of the game above its panel: its rows start lower.
@@ -50,7 +50,7 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
     const std::vector<MenuRow> rows = menu.rows(at);
     const int count = int(rows.size());
     const MenuBox first = menuBox(ui, menu, at, 0, count, fbW, fbH), last = menuBox(ui, menu, at, count - 1, count, fbW, fbH);
-    const char* titles[] = {"", tr("title.paused"), tr("title.audio"), tr("title.keys"), tr("title.new_galaxy"), tr("title.multiplayer"), tr("title.tutorial"), tr("title.bookmarks"), tr("title.guide")};
+    const char* titles[] = {"", tr("title.paused"), tr("title.audio"), tr("title.keys"), tr("title.new_galaxy"), tr("title.multiplayer"), tr("title.tutorial"), tr("title.bookmarks"), tr("title.guide"), tr("title.account")};
     const std::string title = titleMenu ? "RELAYS OF DAWN" : titles[int(menu.page())];
     std::string hint = "Arrows or mouse: choose    Enter or click: select    Esc: back";
     if (menu.page() == MenuPage::Audio) hint = "Left / Right: change the level or the radio    Click: a bar or the radio    Esc: back";
@@ -67,6 +67,9 @@ void drawMenu(ui::Canvas& ui, const Menu& menu, const MenuSituation& at, int fbW
         hint = at.lanServers.empty()
                    ? "Scanning LAN for servers...    Tab: next    Enter: connect    Esc: back"
                    : "Click a [LAN] server to connect    Tab: next    Enter: connect    Esc: back";
+    }
+    if (menu.page() == MenuPage::Account) {
+        hint = !menu.accountNote().empty() ? menu.accountNote() : (!at.accountStatus.empty() ? at.accountStatus : tr(!at.joined ? "account.offline" : (at.login.empty() ? "account.why" : "account.signed_in")));
     }
     if (titleMenu) hint = "Arrows or mouse: choose    Enter or click: select";
     if (menu.page() == MenuPage::Tutorial) hint = "You play each lesson, away from your own game    Esc: back";

@@ -138,8 +138,28 @@ void Menu::store(MenuResult& result) {
     if (!writeSettings(settingsPath_, settings_, error)) result.notice = "Settings not saved: " + error;
 }
 
+// Where Esc and Back lead.
+static MenuPage pageBefore(MenuPage page) {
+    if (page == MenuPage::Guide) return MenuPage::Tutorial;
+    return page == MenuPage::Account ? MenuPage::Multiplayer : MenuPage::Main;
+}
+
+void Menu::forgetPasswords() {
+    for (std::string& text : account_) text.clear();
+    accountNote_.clear();
+    leaving_ = false;
+    if (page_ == MenuPage::Account) item_ = 0;      // the rows may be others now
+}
+
+std::string* Menu::field() {
+    if (page_ == MenuPage::Multiplayer && item_ <= 1) return item_ == 0 ? &serverText_ : &nameText_;
+    if (page_ == MenuPage::Account && item_ <= 2) return &account_[item_];
+    return nullptr;
+}
+
 void Menu::open(MenuPage page, const MenuSituation& at) {
     page_ = page;
+    forgetPasswords();
     item_ = 0;
     rebind_ = -1;
     if (page == MenuPage::NewGalaxy) seedText_ = std::to_string(at.seed);
@@ -151,6 +171,7 @@ void Menu::open(MenuPage page, const MenuSituation& at) {
 
 void Menu::close() {
     page_ = MenuPage::Closed;
+    forgetPasswords();
     rebind_ = -1;
 }
 
@@ -203,8 +224,33 @@ std::vector<MenuRow> Menu::rows(const MenuSituation& at) const {
                                 fmt("%s:%u (%u/%u online)", s.host.c_str(), s.tcpPort, s.onlinePlayers, s.maxPlayers),
                                 Kind::Button, 0});
             }
+            if (at.serverChanged) rows.push_back({tr("menu.trust_server"), "", Kind::Button, 0});
+            if (at.joined) rows.push_back({tr("menu.account"), at.login.empty() ? tr("menu.no_account") : at.login, Kind::Button, 0});
             rows.push_back({tr("menu.back"), "", Kind::Button, 0});
             return rows;
+        }
+        case MenuPage::Account: {
+            if (!at.joined) return {{tr("menu.back"), "", Kind::Button, 0}};
+            const bool blink = std::fmod(at.time, 1.0) < 0.5;
+            auto end = [&](int row) { return std::string(item_ == row && blink ? "_" : " "); };
+            auto hidden = [&](int row) {
+                const auto letters = std::count_if(account_[row].begin(), account_[row].end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; });
+                return std::string(size_t(std::min<long long>(letters, 28)), '*') + end(row);
+            };
+            if (at.login.empty()) {
+                return {{tr("menu.login"), account_[0] + end(0), Kind::Text, 0},
+                        {tr("menu.password"), hidden(1), Kind::Text, 0},
+                        {tr("menu.password_again"), hidden(2), Kind::Text, 0},
+                        {tr("menu.sign_in"), "", Kind::Button, 0},
+                        {tr("menu.create_account"), "", Kind::Button, 0},
+                        {tr("menu.back"), "", Kind::Button, 0}};
+            }
+            return {{tr("menu.password"), hidden(0), Kind::Text, 0},
+                    {tr("menu.new_password"), hidden(1), Kind::Text, 0},
+                    {tr("menu.new_password_again"), hidden(2), Kind::Text, 0},
+                    {tr("menu.change_password"), "", Kind::Button, 0},
+                    {tr("menu.sign_out"), at.login, Kind::Button, 0},
+                    {tr("menu.back"), "", Kind::Button, 0}};
         }
         case MenuPage::Audio: {
             const int choice = radio();
@@ -273,13 +319,35 @@ void Menu::turnRadio(int step, MenuResult& result) {
     result.click = true;
 }
 
+MenuResult Menu::signWith(net::SignOp op) {
+    MenuResult result;
+    result.click = true;
+    net::AccountSignMsg& sign = result.sign;
+    sign.op = op;
+    accountNote_.clear();
+    leaving_ = false;
+    if (op == net::SignOp::Create || op == net::SignOp::SignIn) {
+        sign.login = net::accountLogin(account_[0]);
+        sign.password = account_[1];
+        if (sign.login.empty()) accountNote_ = tr("account.bad_login");
+    } else if (op == net::SignOp::ChangePassword) {
+        sign.password = account_[0];
+        sign.newPassword = account_[1];
+    }
+    const bool chosen = op == net::SignOp::Create || op == net::SignOp::ChangePassword;
+    if (accountNote_.empty() && chosen && account_[1].size() < net::kPasswordMin) accountNote_ = tr("account.short_password");
+    if (accountNote_.empty() && chosen && account_[1] != account_[2]) accountNote_ = tr("account.not_the_same");
+    if (accountNote_.empty()) result.command = MenuCommand::Sign;
+    return result;
+}
+
 MenuResult Menu::activate(int row, const MenuSituation& at) {
     MenuResult result;
     const std::vector<MenuRow> rows = this->rows(at);
     if (row < 0 || row >= int(rows.size())) return result;
     result.click = true;
     if (rows[size_t(row)].label == tr("menu.back")) {
-        open(page_ == MenuPage::Guide ? MenuPage::Tutorial : MenuPage::Main, at);
+        open(pageBefore(page_), at);
         return result;
     }
     switch (page_) {
@@ -342,6 +410,19 @@ MenuResult Menu::activate(int row, const MenuSituation& at) {
                 settings_.playerName = nameText_.empty() ? std::string("Pilot") : nameText_;
                 store(result);
                 result.command = MenuCommand::Connect;
+            } else if (rows[size_t(row)].label == tr("menu.trust_server")) {
+                result.command = MenuCommand::TrustServer;
+            } else if (rows[size_t(row)].label == tr("menu.account")) {
+                open(MenuPage::Account, at);
+            }
+            break;
+        case MenuPage::Account:
+            if (row == 3) return signWith(at.login.empty() ? net::SignOp::SignIn : net::SignOp::ChangePassword);
+            if (row == 4 && at.login.empty()) return signWith(net::SignOp::Create);
+            if (row == 4) {
+                if (leaving_) return signWith(net::SignOp::SignOut);
+                leaving_ = true;
+                accountNote_ = tr("account.sure");
             }
             break;
         case MenuPage::Tutorial:
@@ -396,9 +477,11 @@ MenuResult Menu::key(int key, const MenuSituation& at) {
         rebind_ = -1;
         return result;
     }
-    if (page_ == MenuPage::Multiplayer && item_ <= 1 && key == kBackspace) {
-        std::string& field = item_ == 0 ? serverText_ : nameText_;
-        if (!field.empty()) field.pop_back();
+    std::string* const typed = rows(at)[size_t(item_)].kind == MenuRow::Kind::Text ? field() : nullptr;
+    if (typed && key == kBackspace) {
+        // A whole letter: one with an accent is several bytes.
+        while (!typed->empty() && (static_cast<unsigned char>(typed->back()) & 0xC0) == 0x80) typed->pop_back();
+        if (!typed->empty()) typed->pop_back();
         return result;
     }
     if (page_ == MenuPage::NewGalaxy) {
@@ -428,7 +511,7 @@ MenuResult Menu::key(int key, const MenuSituation& at) {
     switch (key) {
         case kEscape:
             if (page_ == MenuPage::Main) result.command = MenuCommand::Close;
-            else open(page_ == MenuPage::Guide ? MenuPage::Tutorial : MenuPage::Main, at);
+            else open(pageBefore(page_), at);
             break;
         case kTab: item_ = (item_ + 1) % count; break;
         case kUp: item_ = (item_ + count - 1) % count; break;
@@ -447,7 +530,14 @@ MenuResult Menu::key(int key, const MenuSituation& at) {
         case kEnter:
         case kKeypadEnter:
         case kSpace:
-            if (page_ == MenuPage::Multiplayer && item_ <= 1 && key == kSpace) break;   // typed, not a click
+            if (typed && key == kSpace) break;   // typed, not a click
+            if (page_ == MenuPage::Account && typed) {
+                // Enter goes to the next field, and from the last one that counts does what is most often wanted.
+                if (at.login.empty() && item_ == 1 && account_[2].empty()) return activate(3, at);
+                if (item_ == 2) return activate(at.login.empty() ? 4 : 3, at);
+                ++item_;
+                break;
+            }
             return activate(item_ == 0 && page_ == MenuPage::NewGalaxy ? 2 : (page_ == MenuPage::Multiplayer && item_ <= 1 ? 2 : item_), at);
         default: break;
     }
@@ -455,16 +545,30 @@ MenuResult Menu::key(int key, const MenuSituation& at) {
 }
 
 bool Menu::character(unsigned codepoint) {
-    if (page_ != MenuPage::Multiplayer || item_ > 1) return false;
+    std::string* const typed = field();
+    if (!typed) return false;
+    if (page_ == MenuPage::Account) {
+        // A password takes any letter, kept in UTF-8.
+        std::string letter;
+        if (codepoint < 32 || codepoint == 127 || codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint < 0xE000)) return true;
+        if (codepoint < 0x80) letter = {char(codepoint)};
+        else if (codepoint < 0x800) letter = {char(0xC0 | (codepoint >> 6)), char(0x80 | (codepoint & 63))};
+        else if (codepoint < 0x10000) letter = {char(0xE0 | (codepoint >> 12)), char(0x80 | ((codepoint >> 6) & 63)), char(0x80 | (codepoint & 63))};
+        else letter = {char(0xF0 | (codepoint >> 18)), char(0x80 | ((codepoint >> 12) & 63)), char(0x80 | ((codepoint >> 6) & 63)), char(0x80 | (codepoint & 63))};
+        if (typed->size() + letter.size() <= net::kPasswordMax) *typed += letter;
+        accountNote_.clear();
+        return true;
+    }
     // The address takes letters, digits, dots, colons and dashes; the name no spaces.
-    std::string& field = item_ == 0 ? serverText_ : nameText_;
-    const bool fits = item_ == 0 ? (std::isalnum(int(codepoint)) || codepoint == '.' || codepoint == ':' || codepoint == '-')
+    const bool fits = item_ == 0 ? (codepoint < 128 && (std::isalnum(int(codepoint)) || codepoint == '.' || codepoint == ':' || codepoint == '-'))
                                  : (codepoint > 32 && codepoint <= 126);
-    if (codepoint < 128 && fits && field.size() < 40) field += char(codepoint);
+    if (fits && typed->size() < 40) *typed += char(codepoint);
     return true;
 }
 
 void Menu::hover(int row) {
+    // What is being typed there does not go on in another field, a password in the login's least of all.
+    if (const std::string* typed = field(); page_ == MenuPage::Account && typed && !typed->empty()) return;
     if (row >= 0 && rebind_ < 0) item_ = row;
 }
 

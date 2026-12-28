@@ -1,5 +1,7 @@
 #include "core/paths.h"
 
+#include <fstream>
+
 #include <cstdlib>
 
 #ifdef _WIN32
@@ -102,6 +104,29 @@ std::vector<std::string> utf8Arguments(int argc, char** argv) {
 #endif
     for (int i = 0; i < argc; ++i) out.push_back(argv[i]);
     return out;
+}
+
+bool writePrivateFile(const std::string& path, const std::string& content) {
+    namespace fs = std::filesystem;
+    const fs::path file = fsPath(path), aside = fsPath(path + ".new");
+    std::error_code ec;
+    if (file.has_parent_path()) fs::create_directories(file.parent_path(), ec);
+    bool written = false;
+    {
+        // Closed to the other users of the machine before anything is in it.
+        std::ofstream out(aside, std::ios::trunc | std::ios::binary);
+        fs::permissions(aside, fs::perms::owner_read | fs::perms::owner_write, ec);
+        if (out && !ec) {
+            out << content;
+            out.flush();
+            written = bool(out);
+        }
+    }
+    if (written) fs::rename(aside, file, ec);
+    if (written && !ec) return true;
+    std::error_code ignored;
+    fs::remove(aside, ignored);
+    return false;
 }
 
 }  // namespace wx

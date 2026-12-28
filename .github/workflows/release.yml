@@ -28,7 +28,8 @@ jobs:
             libepoxy-dev \
             libpng-dev \
             libjpeg-turbo8-dev \
-            libsqlite3-dev
+            libsqlite3-dev \
+            libssl-dev
 
       - name: Build
         run: |
@@ -73,6 +74,7 @@ jobs:
             mingw-w64-ucrt-x86_64-glfw
             mingw-w64-ucrt-x86_64-libepoxy
             mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-libjpeg-turbo
             zip

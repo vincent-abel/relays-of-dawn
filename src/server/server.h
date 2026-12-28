@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <deque>
+#include <future>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -25,6 +26,7 @@ struct ServerConfig {
     bool lanDiscovery = true;
     uint16_t lanDiscoveryPort = net::kLanDiscoveryPort;
     uint16_t maxPlayers = 64;
+    std::string keyPath{};      // of the server's key (net/tls.h); empty: beside the database, or none kept for ":memory:"
 };
 
 class GameServer {
@@ -39,6 +41,8 @@ public:
     void step(int pollTimeoutMs);
 
     uint16_t localPort() const { return listener_.localPort(); }
+    // What the players know the server by (net::TlsIdentity).
+    std::string keyFingerprint() const { return identity_ ? identity_->fingerprint() : std::string(); }
     const PlanetKey& hubPlanet() const { return hubPlanet_; }
     WorldStore& store() { return store_; }
     const CommunityEventState& communityEvent() const { return communityEvent_; }
@@ -50,6 +54,11 @@ public:
 private:
     struct Peer {
         net::TcpSocket socket;
+        uint64_t serial = 0;              // no two connections of a run have the same
+        uint64_t acceptedMs = 0;
+        std::string network;              // where it comes from (net::os::peerNetwork)
+        std::string token;                // of the machine; empty: a guest
+        bool signing = false;             // a password of his is being checked
         bool handshaked = false;
         PlayerId playerId = 0;
         std::string name;
@@ -92,7 +101,43 @@ private:
     void advanceCommunityEvent(CommunityGoalKind actionKind, uint32_t amount);
     void sendWalletSync(Peer& peer, const WalletState& wallet);
 
+    // Accounts. A password takes long to check, on purpose: it is done aside, one at a time, while the
+    // world goes on, and answered at a later step().
+    struct SignJob {
+        uint64_t peer = 0;            // Peer::serial
+        PlayerId playerId = 0;        // the pilot who asked
+        PlayerId account = 0;         // the pilot whose password it is; 0: no such login
+        net::AccountSignMsg request;
+        std::string kept;             // the password to check against; empty: nothing to check
+        std::string network;          // where it was asked from
+    };
+    struct SignResult {
+        bool matches = false;
+        std::string made;             // the new password, as it is kept
+    };
+    struct Tries {
+        int failed = 0;
+        uint64_t lastMs = 0, untilMs = 0;
+    };
+    void sign(Peer& peer, net::AccountSignMsg& request);
+    void stepSigning();
+    void finishSigning(const SignJob& job, const SignResult& result);
+    void answerSign(Peer& peer, uint32_t requestId, ActionError error, const std::string& why, uint64_t detail = 0);
+    // Too many wrong passwords, for a login or from a place, and the next ones wait longer and longer.
+    bool mayTry(const std::string& who) const;
+    // Counted when it is asked, before it is known to be wrong, so that many at once are no way around;
+    // taken back when it was right.
+    void countTry(const std::string& who, int allowed);
+    void takeBackTry(const std::string& who, int allowed);
+    void dropForgottenMachines();
+    uint64_t machinesCheckedMs_ = 0;
 
+    std::shared_ptr<net::TlsIdentity> identity_;
+    uint64_t nextSerial_ = 1;
+    std::deque<SignJob> signJobs_;
+    SignJob signJob_;                       // the one being worked on
+    std::future<SignResult> signing_;
+    std::unordered_map<std::string, Tries> tries_;
     net::TcpListener listener_;
     net::LanResponder lanResponder_;
     std::string serverName_ = "Relays of Dawn LAN";

@@ -41,3 +41,6 @@ assets/models/**/preview_*.png
 assets/models/**/_montage*.png
 assets/**/*.blend
 assets/**/*.blend1
+
+# The secret key of a server run from here.
+*.db.key

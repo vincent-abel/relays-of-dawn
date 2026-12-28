@@ -35,15 +35,7 @@ bool NetClient::connect(const std::string& host, uint16_t port, const std::strin
         return false;
     }
 
-    if (socket_.state() == SocketState::Connected) {
-        state_ = ConnectionState::Handshaking;
-        if (!sendHello()) {
-            error = lastError_;
-            return false;
-        }
-    } else {
-        state_ = ConnectionState::Connecting;
-    }
+    state_ = socket_.state() == SocketState::Connected ? ConnectionState::Handshaking : ConnectionState::Connecting;
     return true;
 }
 
@@ -52,6 +44,8 @@ void NetClient::disconnect() {
     socket_.close();
     state_ = ConnectionState::Disconnected;
     lastError_.clear();
+    helloSent_ = false;
+    login_.clear();
     localPlayerId_ = 0;
     universeSeed_ = kOfficialSeed;
     hubPlanet_ = PlanetKey{};
@@ -124,17 +118,17 @@ void NetClient::poll(double dtSec) {
             socket_.checkConnectComplete();
             if (socket_.state() == SocketState::Connected) {
                 state_ = ConnectionState::Handshaking;
-                if (!sendHello()) return;
             } else if (socket_.state() == SocketState::Failed) {
                 state_ = ConnectionState::Failed;
                 lastError_ = socket_.lastError();
                 return;
             }
         }
-        return;
+        if (state_ == ConnectionState::Connecting) return;
     }
 
-    if ((pfd.revents & POLLOUT) || socket_.hasPendingSend()) {
+    // The first time, what the encryption begins with.
+    if ((pfd.revents & POLLOUT) || socket_.hasPendingSend() || !helloSent_) {
         if (!socket_.flushSend()) {
             state_ = ConnectionState::Failed;
             lastError_ = socket_.lastError();
@@ -147,10 +141,23 @@ void NetClient::poll(double dtSec) {
         const bool alive = socket_.pumpRecv(frames);
         for (const Frame& f : frames) handleFrame(f);
         if (!alive) {
-            state_ = (socket_.state() == SocketState::Failed) ? ConnectionState::Failed : ConnectionState::Disconnected;
+            const bool joining = state_ == ConnectionState::Handshaking;
+            state_ = (joining || socket_.state() == SocketState::Failed) ? ConnectionState::Failed : ConnectionState::Disconnected;
             lastError_ = socket_.lastError();
+            if (joining) lastError_ = "the server closed the connection: it may run another version of the game";
             return;
         }
+    }
+    if (!helloSent_ && socket_.secure()) {
+        std::string why;
+        if (serverCheck_ && !serverCheck_(socket_.serverFingerprint(), token_, why)) {
+            state_ = ConnectionState::Failed;
+            lastError_ = why;
+            socket_.close();
+            return;
+        }
+        helloSent_ = true;
+        if (!sendHello()) return;
     }
 
     if (socket_.hasPendingSend() && !socket_.flushSend()) {
@@ -173,6 +180,7 @@ void NetClient::handleFrame(const Frame& f) {
                 localPlayerId_ = m.playerId;
                 universeSeed_ = m.seed;
                 hubPlanet_ = m.hubPlanet;
+                login_ = m.login;
                 welcomeClock_ = m.worldClock;
                 welcomeAt_ = std::chrono::steady_clock::now();
                 state_ = ConnectionState::Connected;
@@ -393,6 +401,12 @@ bool NetClient::requestDirectory(uint32_t maxEntries) {
 bool NetClient::queryMarket(const PlanetKey& planet) {
     if (state_ != ConnectionState::Connected) return false;
     return socket_.queueFrame(MsgType::MarketQuery, encodeMarketQuery({planet}));
+}
+
+uint32_t NetClient::accountSign(AccountSignMsg sign) {
+    if (state_ != ConnectionState::Connected) return 0;
+    sign.requestId = nextRequestId_++;
+    return socket_.queueFrame(MsgType::AccountSign, encodeAccountSign(sign)) ? sign.requestId : 0;
 }
 
 uint32_t NetClient::accountAction(AccountActionMsg action) {

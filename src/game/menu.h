@@ -13,10 +13,11 @@
 
 #include "game/settings.h"
 #include "net/lan_discovery.h"
+#include "net/protocol.h"
 
 namespace wx {
 
-enum class MenuPage { Closed, Main, Audio, Keys, NewGalaxy, Multiplayer, Tutorial, Bookmarks, Guide };
+enum class MenuPage { Closed, Main, Audio, Keys, NewGalaxy, Multiplayer, Tutorial, Bookmarks, Guide, Account };
 
 // A row of a page: a button, a volume slider, a key binding or a field to type in.
 struct MenuRow {
@@ -42,6 +43,10 @@ struct MenuSituation {
     int nowPlaying = -1;               // the theme the automatic radio plays; -1: none to name
     double time = 0;                   // seconds, for the blinking cursor of the fields
     std::vector<net::LanServerEntry> lanServers;   // discovered LAN servers shown on the Multiplayer page
+    bool joined = false;               // on a server that has answered: there is an account to speak of
+    std::string login;                 // of the account there; empty: none
+    std::string accountStatus;         // what the server last answered about it
+    bool serverChanged = false;        // the server was not joined: its key is another than last time
     std::string gamepadName;           // connected gamepad name, or empty when none detected
 };
 
@@ -61,6 +66,8 @@ enum class MenuCommand {
     RemoveBookmark,    // remove the shown bookmark `bookmark`
     Connect,           // start the world, close the menu and join the server now in the settings
     Disconnect,
+    TrustServer,       // take the new key of the server now in the settings, and join it
+    Sign,              // ask `sign` of the server about the account
     StartLesson,       // start the world, close the menu and play `lesson` of the tutorial
     LeaveTutorial,     // close the menu and go back to the game left for the tutorial
     NewUniverse,       // start the world, close the menu and start again in the universe of `seed`
@@ -73,6 +80,7 @@ struct MenuResult {
     size_t bookmark = 0;      // GoToBookmark, RemoveBookmark: its place among the bookmarks shown
     uint64_t seed = 0;        // NewUniverse
     int lesson = 0;           // StartLesson
+    net::AccountSignMsg sign; // Sign
     bool click = false;       // play the click, before anything else
     std::string notice;       // to show the player (the settings could not be stored), before the command
 };
@@ -120,6 +128,9 @@ public:
 
     bool isOpen() const { return page_ != MenuPage::Closed; }
     MenuPage page() const { return page_; }
+    // What is wrong with what was typed on the Account page, before anything is asked of the server.
+    const std::string& accountNote() const { return accountNote_; }
+    void forgetPasswords();      // once they have served
     int item() const { return item_; }               // the row the keyboard is on
     int rebinding() const { return rebind_; }        // the action whose new key is awaited; -1: none
     int guidePage() const { return guidePage_; }
@@ -143,6 +154,13 @@ private:
     int guidePage_ = 0;                 // the page of the guide last read
     int rebind_ = -1;
     std::string seedText_;              // the seed being typed for a new galaxy
+    std::string* field();               // the one the keyboard is on; null: none
+    MenuResult signWith(net::SignOp op);
+    // The Account page's fields. Without an account: login, password, password again. With one: the
+    // password, the new one, the new one again.
+    std::string account_[3];
+    std::string accountNote_;
+    bool leaving_ = false;              // Sign out was chosen once
     std::string serverText_, nameText_; // the Multiplayer page's fields while they are typed
 };
 

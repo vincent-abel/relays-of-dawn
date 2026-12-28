@@ -114,7 +114,7 @@ void usage() {
         "  --portrait-first N    in the portrait scene, the figure of the cast that stands first in the row\n"
         "                      (default: relays-of-dawn/settings.txt in your configuration directory)\n"
         "  --lesson N          play lesson N of the tutorial (1 to 6)\n"
-        "  --menu NAME         for scripted checks: start with a menu open (title, main, audio, keys, galaxy, multiplayer, bookmarks, tutorial, guide or guide:N;\n"
+        "  --menu NAME         for scripted checks: start with a menu open (title, main, audio, keys, galaxy, multiplayer, account, bookmarks, tutorial, guide or guide:N;\n"
         "                      hud-bookmarks: the bookmarks list of the HUD)\n"
         "  --panels LIST       for scripted checks: start with these panels shown, separated by commas:\n"
         "                      help, details, directory, chat (a sample conversation), console (on foot),\n"

@@ -17,7 +17,6 @@
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
 #include "game/progress.h"
-#include "game/server_identity.h"
 #include "net/client.h"
 #include "net/protocol.h"
 #include "server/server.h"
@@ -51,7 +50,7 @@ std::filesystem::path makeTempDir(const char* name) {
 
 void testWalletSyncRoundTrip() {
     using namespace wx::net;
-    CHECK(kProtoVersion == 14);
+    CHECK(kProtoVersion == 15);
     CHECK(uint16_t(MsgType::WalletSync) == 96u);
 
     WalletSyncMsg in;
@@ -391,40 +390,6 @@ void testServerAuthoritativeEconomyIntegration() {
 
 const std::string kAliceToken(64, 'a'), kBobToken(64, 'b');
 
-void testIdentityFile() {
-    using namespace wx;
-    const std::filesystem::path dir = makeTempDir("wx_test_identity");
-    const std::string path = (dir / "identities.txt").string();
-    std::string error;
-    const std::string first = serverIdentity(path, "Play.Example.com", 7777, error);
-    CHECK(error.empty() && net::isValidToken(first));
-    CHECK(serverIdentity(path, "play.example.com", 7777, error) == first);
-    const std::string other = serverIdentity(path, "play.example.com", 7778, error);
-    CHECK(net::isValidToken(other) && other != first);
-    // The machines of a private network share one, which is no public server's.
-    const std::string lan = serverIdentity(path, "192.168.1.20", 7777, error);
-    CHECK(net::isValidToken(lan) && lan != first && lan != other);
-    for (const char* host : {"localhost", "127.0.0.1", "10.0.0.4", "172.16.0.9", "172.31.0.9", "169.254.1.1", "::1", "den.local", "den"})
-        CHECK(serverIdentity(path, host, 7000, error) == lan);
-    for (const char* host : {"172.32.0.1", "192.169.1.1", "2130706433", "8.8.8.8", "2001:db8::1", "10.example.com"}) CHECK(serverIdentityKey(host, 1) != "lan");
-    CHECK(serverIdentity(path, "play.example.com", 7777, error) == first && error.empty());
-#ifndef _WIN32
-    const auto mode = std::filesystem::status(path).permissions();
-    CHECK((mode & (std::filesystem::perms::group_all | std::filesystem::perms::others_all)) == std::filesystem::perms::none);
-#endif
-    // A file that is something else is left alone.
-    const std::string strange = (dir / "strange.txt").string();
-    std::ofstream(strange) << "not ours\n";
-    CHECK(serverIdentity(strange, "localhost", 1, error).empty() && !error.empty());
-    std::string kept;
-    std::ifstream in(strange);
-    std::getline(in, kept);
-    CHECK(kept == "not ours");
-    in.close();
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-}
-
 void testPlayersInTheStore() {
     using namespace wx;
     using namespace wx::server;
@@ -461,6 +426,22 @@ void testPlayersInTheStore() {
     CHECK(store.open(dbPath, kOfficialSeed, err));
     CHECK(store.playerForToken(kAliceToken, "Alice", 9) == alice);
     store.close();
+    {
+        // A database that kept the tokens themselves: the pilots are found again, the tokens are gone.
+        sqlite3* db = nullptr;
+        CHECK(sqlite3_open(dbPath.c_str(), &db) == SQLITE_OK);
+        const std::string sql = "DELETE FROM player_tokens; UPDATE players SET token='" + kAliceToken + "' WHERE id=" + std::to_string(alice) + ";";
+        CHECK(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK);
+        sqlite3_close(db);
+        CHECK(store.open(dbPath, kOfficialSeed, err));
+        CHECK(store.playerForToken(kAliceToken, "Alice", 10) == alice);
+        store.close();
+        CHECK(sqlite3_open(dbPath.c_str(), &db) == SQLITE_OK);
+        int left = -1;
+        sqlite3_exec(db, "SELECT COUNT(*) FROM players WHERE token IS NOT NULL;", [](void* out, int, char** v, char**) { *static_cast<int*>(out) = std::atoi(v[0]); return 0; }, &left, nullptr);
+        CHECK(left == 0);
+        sqlite3_close(db);
+    }
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
@@ -723,7 +704,6 @@ int main() {
     testWalletSyncRoundTrip();
     testWorldStoreWalletAndAntiCheat();
     testServerAuthoritativeEconomyIntegration();
-    testIdentityFile();
     testPlayersInTheStore();
     testAccountActions();
     testSamePilotAcrossConnections();

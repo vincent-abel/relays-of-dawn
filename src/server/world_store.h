@@ -159,6 +159,23 @@ public:
     // The number of the pilot who holds this token, the same at each connection: a new one the first
     // time it is seen, and each time for a guest, who has none. 0 when the database fails.
     PlayerId playerForToken(const std::string& token, const std::string& name, uint64_t nowSec);
+    // Accounts: a login (as net::accountLogin() gives it) and a password as net::hashPassword() keeps it.
+    struct Account {
+        PlayerId playerId = 0;
+        std::string password;
+    };
+    std::optional<Account> findAccount(const std::string& login);
+    std::string loginOf(PlayerId playerId);      // empty: he has no account
+    ActionError createAccount(PlayerId playerId, const std::string& login, const std::string& password, uint64_t nowSec, std::string& msg);
+    bool setPassword(PlayerId playerId, const std::string& password);
+    // The machines a pilot is known on, by the token each one sends. Kept as a digest: whoever reads the
+    // database cannot pass for anyone.
+    bool bindToken(const std::string& token, PlayerId playerId, uint64_t nowSec);
+    PlayerId tokenHolder(const std::string& token);      // 0: nobody
+    bool forgetToken(const std::string& token);
+    bool forgetOtherTokens(PlayerId playerId, const std::string& keep);      // `keep` empty: all of them
+    // Whether he has anything that a new pilot has not.
+    bool hasProgress(PlayerId playerId);
 
     // Server-authoritative player accounts.
     WalletState getOrCreateWallet(PlayerId playerId);

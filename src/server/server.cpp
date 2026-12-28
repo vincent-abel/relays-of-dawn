@@ -16,6 +16,10 @@ namespace wx::server {
 
 namespace {
 
+constexpr uint64_t kHelloWithinMs = 15'000;
+constexpr size_t kMostSignJobs = 32;
+constexpr int kTriesForOneLogin = 5, kTriesFromOnePlace = 20;
+
 constexpr uint64_t kCoopBeaconRateLimitMs = 5000;
 
 template <typename PeerT>
@@ -119,7 +123,13 @@ bool GameServer::start(const ServerConfig& cfg, std::string& error) {
     }
     purgedAt_ = unixNow();
     store_.purgeTaken(purgedAt_);
-    if (!listener_.listen(cfg.bindHost, cfg.port, error)) {
+    const bool kept = cfg.dbPath != ":memory:" && !cfg.dbPath.empty();
+    identity_ = net::TlsIdentity::load(!cfg.keyPath.empty() ? cfg.keyPath : (kept ? cfg.dbPath + ".key" : std::string()), error);
+    if (!identity_) {
+        store_.close();
+        return false;
+    }
+    if (!listener_.listen(cfg.bindHost, cfg.port, identity_, error)) {
         store_.close();
         return false;
     }
@@ -137,6 +147,9 @@ void GameServer::stop() {
     zonePeers_.clear();
     planetPeers_.clear();
     visitorRefuelCooldownMs_.clear();
+    signJobs_.clear();
+    signing_ = {};      // waits for the one being worked on
+    tries_.clear();
     peers_.clear();
     listener_.close();
     store_.close();
@@ -147,7 +160,11 @@ void GameServer::step(int pollTimeoutMs) {
     if (const uint64_t now = unixNow(); now < purgedAt_ || now - purgedAt_ >= 3600) {
         purgedAt_ = now;
         store_.purgeTaken(now);
+        std::erase_if(tries_, [ms = nowMs()](const auto& t) { return ms - t.second.lastMs > 3600'000ull && ms >= t.second.untilMs; });
     }
+
+    stepSigning();
+    dropForgottenMachines();
 
     const size_t existingCount = peers_.size();
     std::vector<pollfd> pfds;
@@ -155,7 +172,7 @@ void GameServer::step(int pollTimeoutMs) {
     pfds.push_back(net::os::pollEntry(listener_.fd(), POLLIN));
     for (const auto& p : peers_) {
         short ev = POLLIN;
-        if (p->socket.hasPendingSend()) ev |= POLLOUT;
+        if (p->socket.wantsWrite()) ev |= POLLOUT;
         pfds.push_back(net::os::pollEntry(p->socket.fd(), ev));
     }
     if (lanResponder_.active()) {
@@ -173,6 +190,9 @@ void GameServer::step(int pollTimeoutMs) {
             if (sock->fd() < 0) continue;
             auto p = std::make_unique<Peer>();
             p->socket = std::move(*sock);
+            p->serial = nextSerial_++;
+            p->acceptedMs = nowMs();
+            p->network = net::os::peerNetwork(p->socket.fd());
             peers_.push_back(std::move(p));
         }
     }
@@ -191,6 +211,8 @@ void GameServer::step(int pollTimeoutMs) {
             }
             if (!alive) peer.dead = true;
         }
+        // Whoever has not said who he is by now never will.
+        if (!peer.handshaked && nowMs() - peer.acceptedMs > kHelloWithinMs) peer.dead = true;
     }
 
     for (auto& p : peers_) {
@@ -268,6 +290,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         }
         peer.handshaked = true;
         peer.playerId = id;
+        if (net::isValidToken(hello.token)) peer.token = hello.token;
         peer.name = hello.playerName.empty() ? ("Pilot-" + std::to_string(peer.playerId)) : hello.playerName.substr(0, kMaxPlayerNameLen);
         peer.avatarVariant = hello.avatarVariant;
         peer.explorerRank = uint8_t(clampRank(hello.explorerRank));
@@ -278,6 +301,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         welcome.hubPlanet = hubPlanet_;
         welcome.serverTimeMs = nowMs();
         welcome.worldClock = worldClock();
+        welcome.login = store_.loginOf(peer.playerId);
         peer.socket.queueFrame(net::MsgType::Welcome, net::encodeWelcome(welcome));
         sendWalletSync(peer, store_.getOrCreateWallet(peer.playerId));
         if (SquadInfo squad; store_.getPlayerSquad(peer.playerId, squad)) peer.squadTag = squad.tag;
@@ -576,6 +600,12 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             // The answer first: the game reads it against the account as it was before.
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, left, msg}));
             sendWalletSync(peer, err == ActionError::Ok ? wallet : store_.getOrCreateWallet(peer.playerId));
+            break;
+        }
+        case net::MsgType::AccountSign: {
+            net::AccountSignMsg req;
+            if (!net::decodeAccountSign(p, n, req)) return;
+            sign(peer, req);
             break;
         }
         case net::MsgType::LeaderboardRequest: {
@@ -1023,6 +1053,174 @@ void GameServer::sendWalletSync(Peer& peer, const WalletState& wallet) {
     msg.contract = wallet.contract;
     msg.tradeLinks = wallet.tradeLinks;
     peer.socket.queueFrame(net::MsgType::WalletSync, net::encodeWalletSync(msg));
+}
+
+// ---- Accounts ------------------------------------------------------------------------------------
+
+bool GameServer::mayTry(const std::string& who) const {
+    const auto it = tries_.find(who);
+    return it == tries_.end() || nowMs() >= it->second.untilMs;
+}
+
+void GameServer::countTry(const std::string& who, int allowed) {
+    Tries& t = tries_[who];
+    const uint64_t now = nowMs();
+    if (now - t.lastMs > 3600'000ull) t.failed = 0;
+    t.lastMs = now;
+    // Half a minute, then twice as long each time, up to a quarter of an hour.
+    if (++t.failed >= allowed) t.untilMs = now + (30'000ull << std::min(t.failed - allowed, 5));
+}
+
+void GameServer::takeBackTry(const std::string& who, int allowed) {
+    const auto it = tries_.find(who);
+    if (it == tries_.end()) return;
+    if (--it->second.failed < allowed) it->second.untilMs = 0;
+    if (it->second.failed <= 0) tries_.erase(it);
+}
+
+// The password was reset or changed: a machine that is no longer known as this pilot stops being him,
+// even while it plays. Whoever runs the server resets it from another process, so the database is asked.
+void GameServer::dropForgottenMachines() {
+    if (nowMs() - machinesCheckedMs_ < 2000) return;
+    machinesCheckedMs_ = nowMs();
+    for (auto& p : peers_) {
+        if (p->dead || !p->handshaked || p->token.empty() || store_.tokenHolder(p->token) == p->playerId) continue;
+        p->socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({0, ActionError::PermissionDenied, 0, "the password was changed: sign in again"}));
+        p->socket.flushSend();
+        p->dead = true;
+    }
+}
+
+void GameServer::answerSign(Peer& peer, uint32_t requestId, ActionError error, const std::string& why, uint64_t detail) {
+    peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({requestId, error, detail, why}));
+}
+
+void GameServer::sign(Peer& peer, net::AccountSignMsg& request) {
+    auto refuse = [&](ActionError error, const std::string& why, uint64_t detail = 0) { answerSign(peer, request.requestId, error, why, detail); };
+    if (peer.signing) return refuse(ActionError::QuotaExceeded, "one thing at a time");
+    const std::string own = store_.loginOf(peer.playerId);
+    request.login = net::accountLogin(request.login);
+    SignJob job;
+    job.peer = peer.serial;
+    job.playerId = peer.playerId;
+    std::string login = own;      // whose password is tried
+    switch (request.op) {
+        case net::SignOp::SignOut:
+            if (own.empty()) return refuse(ActionError::PermissionDenied, "this pilot has no account: he would be lost");
+            if (!store_.forgetToken(peer.token)) return refuse(ActionError::InternalError, "the server cannot do it now");
+            peer.token.clear();
+            return answerSign(peer, request.requestId, ActionError::Ok, {});
+        case net::SignOp::Create:
+            if (!own.empty()) return refuse(ActionError::AlreadyExists, "this pilot has an account already");
+            if (request.login.empty()) return refuse(ActionError::InvalidArgument, "a login has 3 to 24 letters without accents, digits, - or _");
+            if (const std::string problem = net::passwordProblem(request.password, request.login); !problem.empty()) return refuse(ActionError::InvalidArgument, problem);
+            if (!mayTry("from " + peer.network)) return refuse(ActionError::QuotaExceeded, "too many tries: wait a few minutes");
+            if (store_.findAccount(request.login)) {
+                countTry("from " + peer.network, kTriesFromOnePlace);
+                return refuse(ActionError::AlreadyExists, "this login is taken");
+            }
+            break;
+        case net::SignOp::SignIn: {
+            if (peer.token.empty()) return refuse(ActionError::PermissionDenied, "this game keeps no identity: a guest cannot sign in");
+            if (!own.empty()) return refuse(ActionError::AlreadyExists, "sign out first");
+            login = request.login;
+            const std::optional<WorldStore::Account> account = store_.findAccount(login);
+            if (account) job.account = account->playerId;
+            // A login nobody has takes as long to refuse as a wrong password, and is refused alike.
+            static const std::string nobody = net::hashPassword(net::randomHex(16));
+            job.kept = account ? account->password : nobody;
+            break;
+        }
+        case net::SignOp::ChangePassword: {
+            const std::optional<WorldStore::Account> account = store_.findAccount(own);
+            if (!account) return refuse(ActionError::PermissionDenied, "this pilot has no account");
+            if (const std::string problem = net::passwordProblem(request.newPassword, own); !problem.empty()) return refuse(ActionError::InvalidArgument, problem);
+            job.account = account->playerId;
+            job.kept = account->password;
+            break;
+        }
+    }
+    if (!mayTry("from " + peer.network) || (!job.kept.empty() && !mayTry("login " + login))) {
+        return refuse(ActionError::QuotaExceeded, "too many tries: wait a few minutes");
+    }
+    if (signJobs_.size() >= kMostSignJobs) return refuse(ActionError::QuotaExceeded, "the server is busy: try again");
+    if (request.op == net::SignOp::ChangePassword) request.login = own;
+    countTry("from " + peer.network, kTriesFromOnePlace);
+    if (!job.kept.empty()) countTry("login " + login, kTriesForOneLogin);
+    job.network = peer.network;
+    job.request = std::move(request);
+    peer.signing = true;
+    signJobs_.push_back(std::move(job));
+}
+
+void GameServer::stepSigning() {
+    if (signing_.valid()) {
+        if (signing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        finishSigning(signJob_, signing_.get());
+        signJob_ = {};
+    }
+    // Those who have left without waiting are not worth the work.
+    auto gone = [&](const SignJob& job) {
+        return std::none_of(peers_.begin(), peers_.end(), [&](const auto& p) { return p->serial == job.peer && !p->dead; });
+    };
+    while (!signJobs_.empty() && gone(signJobs_.front())) signJobs_.pop_front();
+    if (signJobs_.empty()) return;
+    signJob_ = std::move(signJobs_.front());
+    signJobs_.pop_front();
+    signing_ = std::async(std::launch::async, [kept = signJob_.kept, request = signJob_.request] {
+        SignResult result;
+        result.matches = kept.empty() || net::checkPassword(request.password, kept);
+        if (request.op == net::SignOp::Create) result.made = net::hashPassword(request.password);
+        if (request.op == net::SignOp::ChangePassword && result.matches) result.made = net::hashPassword(request.newPassword);
+        return result;
+    });
+}
+
+void GameServer::finishSigning(const SignJob& job, const SignResult& result) {
+    const auto it = std::find_if(peers_.begin(), peers_.end(), [&](const auto& p) { return p->serial == job.peer; });
+    Peer* peer = it != peers_.end() && !(*it)->dead ? it->get() : nullptr;
+    const net::AccountSignMsg& request = job.request;
+    if (peer) peer->signing = false;
+    if (!result.matches) {
+        if (peer) answerSign(*peer, request.requestId, ActionError::PermissionDenied, request.op == net::SignOp::SignIn ? "wrong login or password" : "wrong password");
+        return;
+    }
+    if (request.op != net::SignOp::Create) {      // nobody needs many accounts: those stay counted
+        tries_.erase("login " + request.login);
+        takeBackTry("from " + job.network, kTriesFromOnePlace);
+    }
+    if (!peer) return;
+    ActionError error = ActionError::InternalError;
+    std::string why = "the server cannot do it now";
+    uint64_t detail = 0;
+    switch (request.op) {
+        case net::SignOp::Create:
+            if (!result.made.empty()) error = store_.createAccount(job.playerId, request.login, result.made, unixNow(), why);
+            break;
+        case net::SignOp::ChangePassword:
+            // It may have been reset while the old one was being checked.
+            if (const auto account = store_.findAccount(request.login); !account || account->password != job.kept) {
+                error = ActionError::PermissionDenied;
+                why = "wrong password";
+            } else if (store_.setPassword(job.account, result.made) && store_.forgetOtherTokens(job.account, peer->token)) error = ActionError::Ok;
+            break;
+        case net::SignOp::SignIn:
+            // The password may have been changed while this one was being checked.
+            if (const auto account = store_.findAccount(request.login); !account || account->password != job.kept) {
+                error = ActionError::PermissionDenied;
+                why = "wrong login or password";
+            } else if (!request.leavePilot && store_.loginOf(job.playerId).empty() && store_.hasProgress(job.playerId)) {
+                error = ActionError::PermissionDenied;
+                why = "the pilot who is playing has no account and would be lost";
+                detail = net::kPilotWouldBeLost;
+            } else if (store_.bindToken(peer->token, job.account, unixNow())) {
+                peer->token.clear();      // this connection is not that pilot's yet: the next one is
+                error = ActionError::Ok;
+            }
+            break;
+        case net::SignOp::SignOut: break;
+    }
+    answerSign(*peer, request.requestId, error, error == ActionError::Ok ? std::string() : why, detail);
 }
 
 }  // namespace wx::server

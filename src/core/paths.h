@@ -27,6 +27,9 @@ std::FILE* openFile(const std::string& path, const char* mode);
 // Reads a whole file into `out`. False when it cannot be opened or read, or holds more than `maxBytes`;
 // `error` then says why.
 bool readWholeFile(const std::string& path, std::vector<uint8_t>& out, std::string& error, size_t maxBytes = size_t(1) << 30);
+// Writes a file only its owner can read (elsewhere than on Windows, where the user's folders are his
+// alone): aside first, then put in place, so that a failure leaves the old one whole.
+bool writePrivateFile(const std::string& path, const std::string& content);
 // The program's arguments in UTF-8, argv[0] first. On Windows they are read again from the wide command
 // line, since argv holds them in the local code page; elsewhere they are argv as it is.
 std::vector<std::string> utf8Arguments(int argc, char** argv);

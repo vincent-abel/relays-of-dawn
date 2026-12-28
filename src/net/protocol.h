@@ -33,7 +33,9 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 14: a pilot keeps his identity from one connection to the next (HelloMsg::token), the server keeps
 // his whole account (upgrades, rare resources, contract, trade links in WalletSync), and what he buys,
 // earns, mines or crafts goes through it (AccountAction).
-constexpr uint16_t kProtoVersion = 14;
+// v15: everything goes through an encrypted connection (net/tls.h), and a pilot may have an account on
+// the server, a login and a password, to be found again from another machine (AccountSign).
+constexpr uint16_t kProtoVersion = 15;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -83,6 +85,7 @@ enum class MsgType : uint16_t {
     CommunityEventSync = 95,   // server -> clients: current Galactic Community Event state & completion sync
     WalletSync = 96,           // server -> client: all that the server keeps of the pilot's account
     AccountAction = 97,        // client -> server: a purchase, a reward, ore mined, something crafted; answered by ActionResult
+    AccountSign = 98,          // client -> server: the login and password of the pilot; answered by ActionResult
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -105,7 +108,32 @@ struct WelcomeMsg {
     PlanetKey hubPlanet;
     uint64_t serverTimeMs = 0;
     double worldClock = 0;     // the world's clock at that moment, in game seconds: it turns the planets (galaxy/spin.h)
+    std::string login{};        // of the pilot's account on this server; empty: he has none
 };
+
+// The account of a pilot: a login and a password by which he is found again from any machine. Without
+// one he is known by the secret of this machine alone (HelloMsg::token), and lost with it.
+enum class SignOp : uint8_t {
+    Create = 0,            // gives the pilot who is playing that login and password
+    SignIn = 1,            // from the next connection on, this machine is the pilot of that login
+    ChangePassword = 2,    // the other machines have to sign in again
+    SignOut = 3,           // from the next connection on, this machine is a new pilot
+};
+struct AccountSignMsg {
+    uint32_t requestId = 0;
+    SignOp op = SignOp::Create;
+    std::string login;            // Create, SignIn
+    std::string password;         // Create, SignIn; ChangePassword: the one he has
+    std::string newPassword;      // ChangePassword
+    bool leavePilot = false;      // SignIn: even if the pilot who is playing has no account and would be lost
+};
+// The ActionResult to a SignIn refused because the pilot who is playing would be lost: its createdId.
+constexpr uint64_t kPilotWouldBeLost = 1;
+constexpr size_t kLoginMin = 3, kLoginMax = 24, kPasswordMin = 8, kPasswordMax = 128;
+// The login as it is kept: in small letters. Empty when it is not one (letters without accents, digits, - and _).
+std::string accountLogin(const std::string& typed);
+// Why this cannot be the password of that login; empty when it can.
+std::string passwordProblem(const std::string& password, const std::string& login);
 
 struct PlayerLeftMsg {
     PlayerId playerId = 0;
@@ -575,6 +603,8 @@ bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyn
 std::vector<uint8_t> encodeWalletSync(const WalletSyncMsg& m);
 bool decodeWalletSync(const uint8_t* data, size_t len, WalletSyncMsg& out);
 
+std::vector<uint8_t> encodeAccountSign(const AccountSignMsg& m);
+bool decodeAccountSign(const uint8_t* data, size_t len, AccountSignMsg& out);
 std::vector<uint8_t> encodeAccountAction(const AccountActionMsg& m);
 bool decodeAccountAction(const uint8_t* data, size_t len, AccountActionMsg& out);
 

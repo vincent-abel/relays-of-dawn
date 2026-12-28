@@ -1,5 +1,7 @@
 #include "server/world_store.h"
 
+#include "net/tls.h"
+
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -139,6 +141,7 @@ bool WorldStore::open(const std::string& dbPath, uint64_t seed, std::string& err
         return false;
     }
 
+    sqlite3_busy_timeout(db_, 2000);      // a password is reset while the server runs
     if (!execSql(db_, "PRAGMA foreign_keys = ON;", error)) {
         close();
         return false;
@@ -327,6 +330,18 @@ bool WorldStore::initSchema(std::string& error) {
             name TEXT NOT NULL,
             seen_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS player_tokens (
+            token_digest TEXT PRIMARY KEY,
+            player_id INTEGER NOT NULL,
+            seen_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_player_tokens_player ON player_tokens(player_id);
+        CREATE TABLE IF NOT EXISTS accounts (
+            player_id INTEGER PRIMARY KEY,
+            login TEXT NOT NULL UNIQUE,
+            password TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS player_claims (
             player_id INTEGER NOT NULL,
             claim TEXT NOT NULL,
@@ -362,6 +377,21 @@ bool WorldStore::initSchema(std::string& error) {
         );
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
+
+    // Databases made just before kept the tokens themselves, one for each pilot.
+    std::vector<std::pair<std::string, PlayerId>> plainTokens;
+    {
+        Stmt q;
+        if (!q.prepare(db_, "SELECT token, id FROM players WHERE token IS NOT NULL;", error)) return false;
+        while (sqlite3_step(q.get()) == SQLITE_ROW) plainTokens.emplace_back(colText(q.get(), 0), toUnsigned64(sqlite3_column_int64(q.get(), 1)));
+    }
+    for (const auto& [token, id] : plainTokens) {
+        if (!bindToken(token, id, 0)) {
+            error = "cannot keep the pilots of this database";
+            return false;
+        }
+    }
+    if (!plainTokens.empty() && !execSql(db_, "UPDATE players SET token=NULL;", error)) return false;
 
     // Backwards-compatible migration for existing DBs created before parcels.style / access_policy / last_yield_epoch existed.
     bool hasStyleCol = false;
@@ -2459,22 +2489,138 @@ PlayerId WorldStore::playerForToken(const std::string& token, const std::string&
     std::string sqlErr;
     const bool known = net::isValidToken(token);
     if (known) {
-        Stmt q;
-        if (!q.prepare(db_, "UPDATE players SET name=?, seen_at=? WHERE token=? RETURNING id;", sqlErr)) return 0;
-        bindText(q.get(), 1, name);
-        sqlite3_bind_int64(q.get(), 2, toSigned64(nowSec));
-        bindText(q.get(), 3, token);
-        PlayerId id = 0;
-        // Stepped to its end, or the change would not be kept.
-        while (sqlite3_step(q.get()) == SQLITE_ROW) id = toUnsigned64(sqlite3_column_int64(q.get(), 0));
-        if (id != 0) return id;
+        if (const PlayerId id = tokenHolder(token); id != 0) {
+            Stmt upd;
+            if (!upd.prepare(db_, "UPDATE players SET name=?, seen_at=? WHERE id=?;", sqlErr)) return 0;
+            bindText(upd.get(), 1, name);
+            sqlite3_bind_int64(upd.get(), 2, toSigned64(nowSec));
+            sqlite3_bind_int64(upd.get(), 3, toSigned64(id));
+            return sqlite3_step(upd.get()) == SQLITE_DONE ? id : 0;
+        }
     }
     Stmt ins;
-    if (!ins.prepare(db_, "INSERT INTO players (token, name, seen_at) VALUES (?,?,?);", sqlErr)) return 0;
-    if (known) bindText(ins.get(), 1, token);      // a guest has none
-    bindText(ins.get(), 2, name);
+    if (!ins.prepare(db_, "INSERT INTO players (name, seen_at) VALUES (?,?);", sqlErr)) return 0;
+    bindText(ins.get(), 1, name);
+    sqlite3_bind_int64(ins.get(), 2, toSigned64(nowSec));
+    if (sqlite3_step(ins.get()) != SQLITE_DONE) return 0;
+    const PlayerId id = toUnsigned64(sqlite3_last_insert_rowid(db_));
+    // A guest has no token: nobody can come back to him.
+    return !known || bindToken(token, id, nowSec) ? id : 0;
+}
+
+// ---- Accounts and machines ------------------------------------------------------------------------
+
+std::optional<WorldStore::Account> WorldStore::findAccount(const std::string& login) {
+    std::string sqlErr;
+    Stmt q;
+    if (!db_ || login.empty() || !q.prepare(db_, "SELECT player_id, password FROM accounts WHERE login=?;", sqlErr)) return std::nullopt;
+    bindText(q.get(), 1, login);
+    if (sqlite3_step(q.get()) != SQLITE_ROW) return std::nullopt;
+    return Account{toUnsigned64(sqlite3_column_int64(q.get(), 0)), colText(q.get(), 1)};
+}
+
+std::string WorldStore::loginOf(PlayerId playerId) {
+    std::string sqlErr;
+    Stmt q;
+    if (!db_ || !q.prepare(db_, "SELECT login FROM accounts WHERE player_id=?;", sqlErr)) return {};
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    return sqlite3_step(q.get()) == SQLITE_ROW ? colText(q.get(), 0) : std::string();
+}
+
+ActionError WorldStore::createAccount(PlayerId playerId, const std::string& login, const std::string& password, uint64_t nowSec, std::string& msg) {
+    if (playerId == 0 || login.empty() || password.empty()) {
+        msg = "not a login and a password";
+        return ActionError::InvalidArgument;
+    }
+    if (!loginOf(playerId).empty()) {
+        msg = "this pilot has an account already";
+        return ActionError::AlreadyExists;
+    }
+    if (findAccount(login)) {
+        msg = "this login is taken";
+        return ActionError::AlreadyExists;
+    }
+    std::string sqlErr;
+    Stmt ins;
+    if (!ins.prepare(db_, "INSERT INTO accounts (player_id, login, password, created_at) VALUES (?,?,?,?);", sqlErr)) {
+        msg = "the server cannot keep the account";
+        return ActionError::InternalError;
+    }
+    sqlite3_bind_int64(ins.get(), 1, toSigned64(playerId));
+    bindText(ins.get(), 2, login);
+    bindText(ins.get(), 3, password);
+    sqlite3_bind_int64(ins.get(), 4, toSigned64(nowSec));
+    if (sqlite3_step(ins.get()) != SQLITE_DONE) {
+        msg = "the server cannot keep the account";
+        return ActionError::InternalError;
+    }
+    return ActionError::Ok;
+}
+
+bool WorldStore::setPassword(PlayerId playerId, const std::string& password) {
+    std::string sqlErr;
+    Stmt upd;
+    if (!db_ || password.empty() || !upd.prepare(db_, "UPDATE accounts SET password=? WHERE player_id=?;", sqlErr)) return false;
+    bindText(upd.get(), 1, password);
+    sqlite3_bind_int64(upd.get(), 2, toSigned64(playerId));
+    return sqlite3_step(upd.get()) == SQLITE_DONE && sqlite3_changes(db_) == 1;
+}
+
+bool WorldStore::bindToken(const std::string& token, PlayerId playerId, uint64_t nowSec) {
+    std::string sqlErr;
+    Stmt ins;
+    if (!db_ || !net::isValidToken(token) ||
+        !ins.prepare(db_, "INSERT OR REPLACE INTO player_tokens (token_digest, player_id, seen_at) VALUES (?,?,?);", sqlErr)) {
+        return false;
+    }
+    bindText(ins.get(), 1, net::sha256Hex(token));
+    sqlite3_bind_int64(ins.get(), 2, toSigned64(playerId));
     sqlite3_bind_int64(ins.get(), 3, toSigned64(nowSec));
-    return sqlite3_step(ins.get()) == SQLITE_DONE ? toUnsigned64(sqlite3_last_insert_rowid(db_)) : 0;
+    return sqlite3_step(ins.get()) == SQLITE_DONE;
+}
+
+PlayerId WorldStore::tokenHolder(const std::string& token) {
+    std::string sqlErr;
+    Stmt q;
+    if (!db_ || !q.prepare(db_, "SELECT player_id FROM player_tokens WHERE token_digest=?;", sqlErr)) return 0;
+    bindText(q.get(), 1, net::sha256Hex(token));
+    return sqlite3_step(q.get()) == SQLITE_ROW ? toUnsigned64(sqlite3_column_int64(q.get(), 0)) : 0;
+}
+
+bool WorldStore::forgetToken(const std::string& token) {
+    std::string sqlErr;
+    Stmt del;
+    if (!db_ || !del.prepare(db_, "DELETE FROM player_tokens WHERE token_digest=?;", sqlErr)) return false;
+    bindText(del.get(), 1, net::sha256Hex(token));
+    return sqlite3_step(del.get()) == SQLITE_DONE;
+}
+
+bool WorldStore::forgetOtherTokens(PlayerId playerId, const std::string& keep) {
+    std::string sqlErr;
+    Stmt del;
+    if (!db_ || !del.prepare(db_, "DELETE FROM player_tokens WHERE player_id=? AND token_digest<>?;", sqlErr)) return false;
+    sqlite3_bind_int64(del.get(), 1, toSigned64(playerId));
+    bindText(del.get(), 2, keep.empty() ? std::string() : net::sha256Hex(keep));
+    return sqlite3_step(del.get()) == SQLITE_DONE;
+}
+
+bool WorldStore::hasProgress(PlayerId playerId) {
+    const WalletState now = getOrCreateWallet(playerId);
+    const WalletState fresh;
+    if (now.credits != fresh.credits || now.materials != fresh.materials || now.cores != 0 || now.contract || !now.rare.empty() ||
+        now.cargo != fresh.cargo) {
+        return true;
+    }
+    std::string sqlErr;
+    Stmt q;
+    if (!q.prepare(db_,
+                   "SELECT EXISTS(SELECT 1 FROM parcels WHERE owner_id=?1) OR EXISTS(SELECT 1 FROM player_claims WHERE player_id=?1) "
+                   "OR EXISTS(SELECT 1 FROM player_links WHERE player_id=?1) OR EXISTS(SELECT 1 FROM squad_members WHERE player_id=?1);",
+                   sqlErr)) {
+        return true;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    return sqlite3_step(q.get()) != SQLITE_ROW || sqlite3_column_int(q.get(), 0) != 0;
 }
 
 bool WorldStore::hasTradeLink(PlayerId playerId, const PlanetKey& planet) {

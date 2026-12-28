@@ -1,5 +1,7 @@
 #include "net/socket_os.h"
 
+#include <algorithm>
+
 #include <cerrno>
 #include <cstring>
 
@@ -254,5 +256,21 @@ uint16_t localPort(int fd) {
 int pollSockets(pollfd* fds, size_t count, int timeoutMs) { return ::poll(fds, nfds_t(count), timeoutMs); }
 
 #endif
+
+std::string peerNetwork(int fd) {
+    sockaddr_storage ss{};
+    socklen_t length = sizeof(ss);
+#ifdef _WIN32
+    if (::getpeername(SOCKET(fd), reinterpret_cast<sockaddr*>(&ss), &length) != 0) return {};
+#else
+    if (::getpeername(fd, reinterpret_cast<sockaddr*>(&ss), &length) != 0) return {};
+#endif
+    if (ss.ss_family == AF_INET6) {
+        auto* v6 = reinterpret_cast<sockaddr_in6*>(&ss);
+        v6->sin6_scope_id = 0;
+        if (!IN6_IS_ADDR_V4MAPPED(&v6->sin6_addr)) std::fill(v6->sin6_addr.s6_addr + 8, v6->sin6_addr.s6_addr + 16, uint8_t(0));
+    }
+    return formatAddress(reinterpret_cast<const sockaddr*>(&ss));
+}
 
 }  // namespace wx::net::os

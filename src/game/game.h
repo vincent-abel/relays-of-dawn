@@ -1153,6 +1153,8 @@ private:
         void gateEvent(const net::GateEventMsg& event) override;
         void planetSnapshot(const net::PlanetSnapshotMsg& snapshot) override;
         void planetDeltas(const std::vector<net::DeltaBroadcastMsg>& deltas) override;
+        bool serverKey(const std::string& key, std::string& token, std::string& error) override;
+        void signAnswered(net::SignOp op, ActionError answer, bool wouldLosePilot, const std::string& why) override;
         void worldBegins() override;
         void gateChanged(const GateRecord& gate) override;
         void resourceTaken(const TakenRecord& taken) override;
@@ -1182,6 +1184,17 @@ private:
     std::optional<net::WalletSyncMsg> account_;      // as last told
     net::AccountActionMsg minedOre_;                 // in the hold, not told to the server yet
     double minedSentAt_ = -1e9, deliveryAskedAt_ = -1e9;
+    // The account on the server, as the menu shows it.
+    void askSign(net::AccountSignMsg request);
+    void pasteInMenu();
+    std::string accountStatus_;
+    std::string askedLogin_;                         // of the last SignIn
+    std::string leavesPilotFor_;                     // the login he was warned about: asked again, it is done
+    bool rejoin_ = false;                            // signed in or out: the server is to be joined again
+    std::string identityPath_;                       // game/server_identity.h; empty: a guest everywhere
+    bool serverVerified_ = false;                    // its key is the one it should be: a password may be sent
+    std::string guestNote_;                          // why he is a guest, told once he has joined
+    std::string changedKey_;                         // of the server that was not joined because of it
     bool earthToClaim_ = false;                      // not known to be paid by the server yet
     double earthAskedAt_ = -1e9;
     bool deliveryRefused_ = false;                   // and said so
