@@ -101,6 +101,33 @@ double extractorYieldMultiplier(const ShipUpgrades& u) {
     return 1.0 + 0.18 * double(lvl);
 }
 
+int* upgradeSlot(ShipUpgrades& u, int which) {
+    switch (which) {
+        case 0: return &u.fuelEfficiency;
+        case 1: return &u.cargoCapacity;
+        case 2: return &u.scannerSpeed;
+        case 3: return &u.hyperdriveRange;
+        case 4: return &u.probeStrength;
+        case 5: return &u.thrusterOverdrive;
+        case 6: return &u.fuelScoop;
+        case 7: return &u.extractorRig;
+        default: return nullptr;
+    }
+}
+
+int64_t upgradeBaseCost(int which) {
+    static constexpr int64_t kCosts[kUpgradeCount] = {
+        kFuelUpgradeBaseCost,          kCargoUpgradeBaseCost,     kScannerUpgradeBaseCost, kHyperdriveUpgradeBaseCost,
+        kProbeStrengthUpgradeBaseCost, kThrusterOverdriveBaseCost, kFuelScoopBaseCost,     kExtractorRigBaseCost};
+    return which >= 0 && which < kUpgradeCount ? kCosts[which] : 0;
+}
+
+const char* upgradeName(int which) {
+    static constexpr const char* kNames[kUpgradeCount] = {"Fuel efficiency", "Cargo capacity",     "Scanner speed",    "Hyperdrive range",
+                                                          "Probe strength",  "Thruster overdrive", "Solar fuel scoop", "Extractor rig"};
+    return which >= 0 && which < kUpgradeCount ? kNames[which] : "";
+}
+
 int64_t upgradeCost(int currentLevel, int64_t baseCost) {
     if (currentLevel < 0 || currentLevel >= ShipUpgrades::kMaxLevel) return -1;
     return baseCost * int64_t(currentLevel + 1) * int64_t(currentLevel + 1);

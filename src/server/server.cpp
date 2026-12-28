@@ -252,8 +252,22 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             peer.dead = true;
             return;
         }
+        const PlayerId id = store_.playerForToken(hello.token, hello.playerName.substr(0, kMaxPlayerNameLen), unixNow());
+        if (id == 0) {
+            peer.dead = true;
+            return;
+        }
+        // One pilot, one connection: the older one is closed. Most often it is a link that broke without
+        // the server having heard of it yet.
+        for (auto& other : peers_) {
+            if (other.get() == &peer || other->dead || !other->handshaked || other->playerId != id) continue;
+            other->socket.queueFrame(net::MsgType::ActionResult,
+                                     net::encodeActionResult({0, ActionError::AlreadyExists, 0, "this pilot has connected from elsewhere"}));
+            other->socket.flushSend();
+            other->dead = true;
+        }
         peer.handshaked = true;
-        peer.playerId = nextPlayerId_++;
+        peer.playerId = id;
         peer.name = hello.playerName.empty() ? ("Pilot-" + std::to_string(peer.playerId)) : hello.playerName.substr(0, kMaxPlayerNameLen);
         peer.avatarVariant = hello.avatarVariant;
         peer.explorerRank = uint8_t(clampRank(hello.explorerRank));
@@ -266,6 +280,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         welcome.worldClock = worldClock();
         peer.socket.queueFrame(net::MsgType::Welcome, net::encodeWelcome(welcome));
         sendWalletSync(peer, store_.getOrCreateWallet(peer.playerId));
+        if (SquadInfo squad; store_.getPlayerSquad(peer.playerId, squad)) peer.squadTag = squad.tag;
         sendWorld(peer);
         sendCommunityEvent(peer, false);
         return;
@@ -470,9 +485,17 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             if (!net::decodeInstallCore(p, n, req)) return;
             GateRecord rec;
             std::string msg;
-            const ActionError err = store_.installCore(req.gate, peer.name, unixNow(), rec, msg);
+            // One of his own cores, at the gate itself.
+            ActionError err = ActionError::PermissionDenied;
+            if (peer.zone.planetKey() != req.gate) msg = "you are not at this gate";
+            else if (store_.getOrCreateWallet(peer.playerId).cores <= 0) msg = "no energy core in the hold";
+            else err = store_.installCore(req.gate, peer.name, unixNow(), rec, msg);
+            if (err == ActionError::Ok) store_.addCores(peer.playerId, -1);
             if (err == ActionError::Ok) broadcastWorld({{rec}, {}});
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, 0, msg}));
+            // The bounty for a gate lit: on a server each gate is lit once, by one pilot.
+            if (err == ActionError::Ok && rec.lit()) store_.adjustWallet(peer.playerId, kRelayReigniteBaseCredits + kRelayReigniteFirstBonusCredits, 0.0);
+            sendWalletSync(peer, store_.getOrCreateWallet(peer.playerId));
             if (err == ActionError::Ok && rec.lit()) {
                 const ZoneKey gateZone{req.gate.galaxy, true, req.gate.star, req.gate.planet};
                 ChatMessage announce;
@@ -527,9 +550,32 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             if (!net::decodeTakeResource(p, n, req)) return;
             TakenRecord rec;
             std::string msg;
-            const ActionError err = store_.takeResource(req.planet, req.resource, peer.name, unixNow(), rec, msg);
+            const bool core = req.resource < kFirstDepositId;
+            ActionError err = ActionError::PermissionDenied;
+            if (peer.zone.planetKey() != req.planet) msg = "you are not there";
+            else if (core && store_.getOrCreateWallet(peer.playerId).cores >= play::kCoresHeld) msg = "the hold takes no more energy cores";
+            else err = store_.takeResource(req.planet, req.resource, peer.name, unixNow(), rec, msg);
             if (err == ActionError::Ok) broadcastWorld({{}, {rec}});
             peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, 0, msg}));
+            if (err == ActionError::Ok) {
+                if (core) store_.addCores(peer.playerId, 1);
+                else store_.awardEmptiedDeposit(peer.playerId, req.planet, req.resource);
+            }
+            sendWalletSync(peer, store_.getOrCreateWallet(peer.playerId));
+            break;
+        }
+        case net::MsgType::AccountAction: {
+            net::AccountActionMsg req;
+            if (!net::decodeAccountAction(p, n, req)) return;
+            WalletState wallet;
+            std::string msg;
+            const ActionError err = store_.applyAccountAction(peer.playerId, req, peer.zone, peer.explorerRank, unixNow(), wallet, msg);
+            uint64_t left = 0;
+            if (err == ActionError::Ok && req.kind == net::AccountActionKind::MineDeposit)
+                left = uint64_t(std::llround(store_.depositLeft(peer.playerId, req.planet, req.a) * net::kLeftScale));
+            // The answer first: the game reads it against the account as it was before.
+            peer.socket.queueFrame(net::MsgType::ActionResult, net::encodeActionResult({req.requestId, err, left, msg}));
+            sendWalletSync(peer, err == ActionError::Ok ? wallet : store_.getOrCreateWallet(peer.playerId));
             break;
         }
         case net::MsgType::LeaderboardRequest: {
@@ -557,11 +603,12 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         case net::MsgType::MarketTrade: {
             net::MarketTradeMsg req;
             if (!net::decodeMarketTrade(p, n, req)) return;
-            int64_t unitPrice = 0;
+            int64_t total = 0;
+            const double bonus = store_.beaconTradeBonus(peer.playerId, req.planet);
             std::string msg;
             const uint64_t now = unixNow();
             const ActionError previewErr =
-                store_.previewMarketTrade(req.planet, req.commodityId, req.quantity, req.isBuy, now, unitPrice, msg);
+                store_.previewMarketTrade(req.planet, req.commodityId, req.quantity, req.isBuy, now, total, msg, bonus);
             if (previewErr != ActionError::Ok) {
                 if (previewErr == ActionError::OutOfBounds) {
                     net::MarketSnapshotMsg snap;
@@ -578,7 +625,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             WalletState wallet;
             std::string walletReason;
             if (!store_.executeAuthoritativeTrade(peer.playerId, req.planet, req.commodityId, req.quantity, req.isBuy,
-                                                  double(unitPrice), &wallet, &walletReason)) {
+                                                  total, &wallet, &walletReason)) {
                 peer.socket.queueFrame(
                     net::MsgType::ActionResult,
                     net::encodeActionResult({req.requestId, ActionError::InvalidArgument, 0, walletReason}));
@@ -588,10 +635,9 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
             net::MarketUpdateMsg upd;
             const ActionError err =
                 store_.executeMarketTrade(req.planet, req.commodityId, req.quantity, req.isBuy, peer.name, now, upd,
-                                          unitPrice, msg);
+                                          total, msg, bonus);
             if (err == ActionError::Ok) {
                 broadcastMarketUpdate(req.planet, upd, &peer);
-                sendWalletSync(peer, wallet);
                 if (req.quantity > 0) {
                     advanceCommunityEvent(CommunityGoalKind::TradeVolume, uint32_t(req.quantity));
                 }
@@ -599,7 +645,7 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                 // Market mutation failed after wallet adjustment: roll back the wallet trade.
                 std::string rollbackReason;
                 store_.executeAuthoritativeTrade(peer.playerId, req.planet, req.commodityId, req.quantity, !req.isBuy,
-                                                 double(unitPrice), nullptr, &rollbackReason);
+                                                 total, nullptr, &rollbackReason);
                 if (err == ActionError::OutOfBounds) {
                     net::MarketSnapshotMsg snap;
                     std::string snapMsg;
@@ -609,7 +655,8 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
                 }
             }
             peer.socket.queueFrame(net::MsgType::ActionResult,
-                                   net::encodeActionResult({req.requestId, err, uint64_t(std::max<int64_t>(0, unitPrice)), msg}));
+                                   net::encodeActionResult({req.requestId, err, uint64_t(std::max<int64_t>(0, total)), msg}));
+            if (err == ActionError::Ok) sendWalletSync(peer, wallet);      // after the answer, as for AccountAction
             break;
         }
         case net::MsgType::CoopBeacon: {
@@ -645,11 +692,12 @@ void GameServer::handleFrame(Peer& peer, const net::Frame& frame) {
         case net::MsgType::VisitorRefuel: {
             net::VisitorRefuelMsg req;
             if (!net::decodeVisitorRefuel(p, n, req)) return;
-            if (req.parcelId == 0 || req.ownerId == 0 || req.ownerId == peer.playerId) return;
+            if (req.parcelId == 0 || req.ownerId == 0 || req.ownerId == peer.playerId || peer.zone.planetKey() != req.planet) return;
             std::string msg;
             if (store_.validateVisitorRefuel(req.planet, req.parcelId, req.ownerId, msg) != ActionError::Ok) return;
             const uint64_t now = nowMs();
-            const VisitorCooldownKey key{peer.playerId, req.parcelId};
+            // One for the outpost, whoever comes: a visitor who leaves and joins as somebody else gives no more.
+            const ParcelId key = req.parcelId;
             constexpr uint64_t kCooldownMs = build::kVisitorRefuelCooldownSec * 1000ull;
             if (const auto it = visitorRefuelCooldownMs_.find(key); it != visitorRefuelCooldownMs_.end()) {
                 if (now >= it->second && (now - it->second) < kCooldownMs) return;
@@ -969,6 +1017,11 @@ void GameServer::sendWalletSync(Peer& peer, const WalletState& wallet) {
     msg.credits = wallet.credits;
     msg.materials = wallet.materials;
     msg.cargo = wallet.cargo;
+    msg.cores = wallet.cores;
+    msg.rare = wallet.rare.counts;
+    msg.upgrades = wallet.upgrades;
+    msg.contract = wallet.contract;
+    msg.tradeLinks = wallet.tradeLinks;
     peer.socket.queueFrame(net::MsgType::WalletSync, net::encodeWalletSync(msg));
 }
 

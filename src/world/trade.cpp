@@ -71,20 +71,8 @@ double localStockJitter(uint64_t universeSeed, const PlanetKey& key, int idx) {
     return rng.range(0.80, 1.20);
 }
 
-double effectiveProfileMult(MarketProfile profile, int outpostModules, int idx) {
-    double mult = kProfilePriceMult[profileIndex(profile)][idx];
-    if (profile == MarketProfile::PlayerOutpost) {
-        const double scaled = std::clamp(double(outpostModules), 0.0, kMaxOutpostModules);
-        const Commodity c = Commodity(idx);
-        // Growing player outposts have rising frontier demand for building materials & energy cores.
-        if (c == Commodity::RawOre || c == Commodity::RefinedAlloys || c == Commodity::EnergyCores) {
-            mult += scaled * 0.012;   // up to +0.384x at 32 modules
-        } else if (c == Commodity::Electronics || c == Commodity::MedicalSupplies) {
-            mult += scaled * 0.004;   // mild support demand
-        }
-    }
-    return mult;
-}
+// The modules of an outpost have no say in it: its owner could buy, build, sell dearer and take down again.
+double profileMult(MarketProfile profile, int idx) { return kProfilePriceMult[profileIndex(profile)][idx]; }
 
 int computeTargetStock(uint64_t universeSeed, const PlanetKey& key, MarketProfile profile,
                        int outpostModules, int idx) {
@@ -99,11 +87,15 @@ int computeTargetStock(uint64_t universeSeed, const PlanetKey& key, MarketProfil
 
 double midPriceDouble(const MarketState& market, uint64_t universeSeed, int idx) {
     const double base = double(kSpecs[size_t(idx)].basePrice);
-    const double prof = effectiveProfileMult(market.profile, market.outpostModules, idx);
+    const double prof = profileMult(market.profile, idx);
     const double jitter = localPriceJitter(universeSeed, market.key, idx);
     const double dyn = std::clamp(market.items[size_t(idx)].priceFactor, kMinPriceFactor, kMaxPriceFactor);
     return base * prof * jitter * dyn;
 }
+
+// The merchant's margin on each side of the middle price, less what the beacon pylons take off it.
+double buySpread(double marginBonus) { return 1.0 + (kBuySpread - 1.0) * build::beaconSpreadShare(marginBonus); }
+double sellSpread(double marginBonus) { return 1.0 - (1.0 - kSellSpread) * build::beaconSpreadShare(marginBonus); }
 
 }  // namespace
 
@@ -212,18 +204,35 @@ void recoverMarket(MarketState& market, uint64_t nowSec) {
     market.lastUpdateSec = nowSec;
 }
 
+int marketDepth(const MarketState& market, uint64_t universeSeed, Commodity c) {
+    return computeTargetStock(universeSeed, market.key, market.profile, 0, commodityIndex(c));
+}
+
 int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus) {
     const double mid = midPriceDouble(market, universeSeed, commodityIndex(c));
-    const int64_t baseBuy = std::max<int64_t>(1, int64_t(std::llround(mid * kBuySpread)));
-    return marginBonus > 0.0 ? build::applyBeaconBuyDiscount(baseBuy, marginBonus) : baseBuy;
+    return std::max<int64_t>(1, int64_t(std::llround(mid * buySpread(marginBonus))));
 }
 
 int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus) {
     const double mid = midPriceDouble(market, universeSeed, commodityIndex(c));
-    const int64_t buy = std::max<int64_t>(1, int64_t(std::llround(mid * kBuySpread)));
-    const int64_t sell = std::max<int64_t>(1, int64_t(std::llround(mid * kSellSpread)));
-    const int64_t baseSell = std::min(sell, buy);
-    return marginBonus > 0.0 ? build::applyBeaconSellBonus(baseSell, marginBonus) : baseSell;
+    return std::max<int64_t>(1, int64_t(std::llround(mid * sellSpread(marginBonus))));
+}
+
+int64_t marketOrderTotal(const MarketState& market, uint64_t universeSeed, Commodity c, int qty, bool isBuy, double marginBonus) {
+    if (qty <= 0) return 0;
+    const int idx = commodityIndex(c);
+    const MarketCommodityState& item = market.items[size_t(idx)];
+    const double now = std::clamp(item.priceFactor, kMinPriceFactor, kMaxPriceFactor);
+    // The mean of the price factor while the order moves it, a part of the order at the limit included.
+    const double shift = marketPriceShiftStep(marketDepth(market, universeSeed, c), qty);
+    const double room = isBuy ? kMaxPriceFactor - now : now - kMinPriceFactor;
+    const double moving = std::min(1.0, room / shift);
+    const double moved = std::min(shift, room), sign = isBuy ? 1.0 : -1.0;
+    const double mean = moving * (now + sign * moved / 2.0) + (1.0 - moving) * (now + sign * moved);
+    const double value = midPriceDouble(market, universeSeed, idx) / now * mean * double(qty);
+    // Rounded against the trader, so that many small orders gain nothing over a large one.
+    if (isBuy) return std::max<int64_t>(1, int64_t(std::ceil(value * buySpread(marginBonus) - 1e-6)));
+    return std::max<int64_t>(1, int64_t(std::floor(value * sellSpread(marginBonus) + 1e-6)));
 }
 
 double marketPriceRatio(const MarketState& market, uint64_t universeSeed, Commodity c) {
@@ -294,8 +303,7 @@ TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c
         return res;
     }
 
-    const int64_t unitPrice = marketBuyPrice(market, universeSeed, c, marginBonus);
-    const int64_t totalCost = unitPrice * int64_t(qty);
+    const int64_t totalCost = marketOrderTotal(market, universeSeed, c, qty, true, marginBonus);
     if (credits < totalCost) {
         res.status = TradeStatus::InsufficientFunds;
         return res;
@@ -305,7 +313,7 @@ TradeResult buyCommodity(MarketState& market, uint64_t universeSeed, Commodity c
     cargo.units[size_t(idx)] += qty;
     cargo.costBasis[size_t(idx)] += totalCost;
     item.stock -= qty;
-    item.priceFactor = std::clamp(item.priceFactor + marketPriceShiftStep(item.targetStock, qty),
+    item.priceFactor = std::clamp(item.priceFactor + marketPriceShiftStep(marketDepth(market, universeSeed, c), qty),
                                   kMinPriceFactor, kMaxPriceFactor);
     if (nowSec > 0) market.lastUpdateSec = nowSec;
 
@@ -331,8 +339,7 @@ TradeResult sellCommodity(MarketState& market, uint64_t universeSeed, Commodity 
         return res;
     }
 
-    const int64_t unitPrice = marketSellPrice(market, universeSeed, c, marginBonus);
-    const int64_t totalEarned = unitPrice * int64_t(qty);
+    const int64_t totalEarned = marketOrderTotal(market, universeSeed, c, qty, false, marginBonus);
     const int held = cargo.units[size_t(idx)];
     const int64_t basisRemoved = (qty == held)
                                      ? cargo.costBasis[size_t(idx)]
@@ -345,7 +352,7 @@ TradeResult sellCommodity(MarketState& market, uint64_t universeSeed, Commodity 
     MarketCommodityState& item = market.items[size_t(idx)];
     const int maxStock = std::max(item.targetStock * 3, 10);
     item.stock = std::min(maxStock, item.stock + qty);
-    item.priceFactor = std::clamp(item.priceFactor - marketPriceShiftStep(item.targetStock, qty),
+    item.priceFactor = std::clamp(item.priceFactor - marketPriceShiftStep(marketDepth(market, universeSeed, c), qty),
                                   kMinPriceFactor, kMaxPriceFactor);
     if (nowSec > 0) market.lastUpdateSec = nowSec;
 

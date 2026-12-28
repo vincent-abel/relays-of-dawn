@@ -19,7 +19,7 @@ public:
     NetClient() = default;
 
     bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error,
-                 uint8_t explorerRank = 0);
+                 uint8_t explorerRank = 0, const std::string& token = {});      // `token`: HelloMsg::token
     void disconnect();
     void poll(double dtSec);
 
@@ -55,6 +55,7 @@ public:
     bool requestLeaderboard(uint32_t maxEntries = 32);
     // Shared planet/outpost commodity market: query live snapshot, or execute a buy/sell trade (0 when offline).
     bool queryMarket(const PlanetKey& planet);
+    uint32_t accountAction(AccountActionMsg action);      // its request id is written here
     uint32_t marketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy);
     // Co-op waypoint beacon broadcast and online players roster query.
     bool sendCoopBeacon(const CoopBeaconMsg& beacon);
@@ -93,6 +94,7 @@ private:
     std::string playerName_ = "Pilot";
     uint8_t avatarVariant_ = 0;
     uint8_t explorerRank_ = 0;
+    std::string token_;
 
     PlayerId localPlayerId_ = 0;
     uint64_t universeSeed_ = kOfficialSeed;

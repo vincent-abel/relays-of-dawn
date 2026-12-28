@@ -79,7 +79,7 @@ dvec3 orthogonalUnit(const dvec3& dir) {
 
 void testProtocolRoundTrip() {
     {
-        HelloMsg in{kProtoVersion, "Astra", 3}, out;
+        HelloMsg in{kProtoVersion, "Astra", 3, 0, std::string(64, 'f')}, out;
         auto bytes = encodeHello(in);
         CHECK(decodeHello(bytes.data(), bytes.size(), out));
         CHECK(out.version == in.version && out.playerName == in.playerName && out.avatarVariant == in.avatarVariant);
@@ -1473,7 +1473,7 @@ void testLiveMultiplayerMarketSync() {
     CHECK(bSnaps.back().items[size_t(Commodity::Electronics)].stock == stockAfterAlice);
 
     // Bob sells 3 Electronics -> Alice receives live MarketUpdate
-    CHECK(server.store().executeAuthoritativeTrade(bob.localPlayerId(), hub, uint8_t(Commodity::Electronics), 3, true, 0.0));
+    CHECK(server.store().executeAuthoritativeTrade(bob.localPlayerId(), hub, uint8_t(Commodity::Electronics), 3, true, 0));
     aUpd.clear();
     bRes.clear();
     const uint32_t sellReqId = bob.marketTrade(hub, uint8_t(Commodity::Electronics), 3, false);

@@ -61,7 +61,9 @@ public:
     virtual void marketSnapshot(const net::MarketSnapshotMsg& snapshot) = 0;
     virtual void marketUpdate(const net::MarketUpdateMsg& update) = 0;
     virtual void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
-                                     bool accepted, int64_t unitPrice, const std::string& why) = 0;
+                                     bool accepted, int64_t total, const std::string& why) = 0;
+    // The answer to accountAction() (of MineDeposit, `units` is then what is left of the deposit), told before the account as it is after it (walletSync).
+    virtual void accountAnswered(const net::AccountActionMsg& action, bool accepted, const std::string& why) = 0;
     // Co-op waypoint beacon broadcast from a peer (or echoed by the server).
     virtual void coopBeacon(const net::CoopBeaconMsg& beacon) = 0;
     // Multiplayer co-op relay reignition bonus & visitor outpost LandingPad tip.
@@ -71,7 +73,7 @@ public:
     virtual void outpostYieldResult(const net::OutpostYieldResultMsg& result) = 0;
     // Galactic Community Event state sync & completion broadcast.
     virtual void communityEventSync(const net::CommunityEventSyncMsg& ev) = 0;
-    // Server-authoritative player wallet sync (Protocol v13).
+    // All that the server keeps of the pilot's account: on joining, then whenever it changes.
     virtual void walletSync(const net::WalletSyncMsg& wallet) = 0;
 
 protected:
@@ -96,7 +98,8 @@ public:
     NetSession& operator=(const NetSession&) = delete;
 
     // The connection. connect() drops the one there was; disconnect() says so, close() is silent.
-    bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank = 0);
+    bool connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank = 0,
+                 const std::string& token = {});      // `token`: what the server knows him by (game/server_identity.h)
     void disconnect();
     void close();
     bool active() const { return client_ != nullptr; }      // a server was asked for, whatever came of it
@@ -134,6 +137,10 @@ public:
     bool takeResource(const PlanetKey& planet, uint32_t resource);
     // Shared online commodity market: fetch snapshot, or execute a buy/sell trade (answered by marketTradeAnswered).
     void queryMarket(const PlanetKey& planet);
+    // Something that changes the pilot's account, which the server decides (net::AccountActionKind);
+    // answered by NetHost::accountAnswered. False when nothing was sent (not online).
+    bool accountAction(const net::AccountActionMsg& action);
+    bool accountPending(net::AccountActionKind kind) const;      // one of that kind waits for its answer
     bool marketTrade(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy);
     // Broadcast a co-op waypoint beacon to connected peers.
     bool sendCoopBeacon(const net::CoopBeaconMsg& beacon);
@@ -217,6 +224,7 @@ private:
     std::vector<TakeRequest> takeRequests_;
     std::vector<NameRequest> nameRequests_;
     std::vector<MarketTradeRequest> marketTradeRequests_;
+    std::vector<net::AccountActionMsg> accountRequests_;
     std::unordered_map<PlanetKey, DiscoveryRecord, PlanetKeyHash> names_;
     bool directoryOpen_ = false;
     DirectoryTab directoryTab_ = DirectoryTab::Worlds;

@@ -366,7 +366,13 @@ std::vector<uint8_t> encodeHello(const HelloMsg& m) {
     w.str(m.playerName, kMaxPlayerNameLen);
     w.u8(m.avatarVariant);
     w.u8(m.explorerRank);
+    w.str(m.token, kTokenMax);
     return w.take();
+}
+
+bool isValidToken(const std::string& token) {
+    return token.size() >= kTokenMin && token.size() <= kTokenMax &&
+           std::all_of(token.begin(), token.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
 bool decodeHello(const uint8_t* data, size_t len, HelloMsg& out) {
@@ -375,6 +381,7 @@ bool decodeHello(const uint8_t* data, size_t len, HelloMsg& out) {
     out.playerName = r.str(kMaxPlayerNameLen);
     out.avatarVariant = r.u8();
     out.explorerRank = r.u8();
+    out.token = r.str(kTokenMax);
     return r.done();
 }
 
@@ -1288,11 +1295,84 @@ bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyn
     return r.done();
 }
 
+namespace {
+
+void writeContract(ByteWriter& w, const Contract& c) {
+    w.u64(c.id);
+    w.planetKey(c.from);
+    w.planetKey(c.to);
+    w.str(c.fromName, kMaxTitleLen);
+    w.str(c.toName, kMaxTitleLen);
+    w.str(c.cargo, kMaxTitleLen);
+    w.f64(c.distanceLy);
+    w.i64(c.reward);
+}
+
+Contract readContract(ByteReader& r) {
+    Contract c;
+    c.id = r.u64();
+    c.from = r.planetKey();
+    c.to = r.planetKey();
+    c.fromName = r.str(kMaxTitleLen);
+    c.toName = r.str(kMaxTitleLen);
+    c.cargo = r.str(kMaxTitleLen);
+    c.distanceLy = r.f64();
+    c.reward = r.i64();
+    return c;
+}
+
+bool saneContract(const Contract& c) { return c.valid() && c.reward >= 0 && std::isfinite(c.distanceLy); }
+
+}  // namespace
+
+std::vector<uint8_t> encodeContract(const Contract& c) {
+    ByteWriter w;
+    writeContract(w, c);
+    return w.take();
+}
+
+bool decodeContract(const uint8_t* data, size_t len, Contract& out) {
+    ByteReader r(data, len);
+    out = readContract(r);
+    return r.done() && saneContract(out);
+}
+
+std::vector<uint8_t> encodeAccountAction(const AccountActionMsg& m) {
+    ByteWriter w;
+    w.u32(m.requestId);
+    w.u8(uint8_t(m.kind));
+    w.planetKey(m.planet);
+    w.u32(m.a);
+    w.u64(m.b);
+    w.f64(m.units);
+    return w.take();
+}
+
+bool decodeAccountAction(const uint8_t* data, size_t len, AccountActionMsg& out) {
+    ByteReader r(data, len);
+    out.requestId = r.u32();
+    out.kind = AccountActionKind(r.u8());      // one the server does not know is refused there
+    out.planet = r.planetKey();
+    out.a = r.u32();
+    out.b = r.u64();
+    out.units = r.f64();
+    return r.done() && std::isfinite(out.units);
+}
+
 std::vector<uint8_t> encodeWalletSync(const WalletSyncMsg& m) {
     ByteWriter w;
     w.i64(m.credits);
     w.f64(m.materials);
     for (int32_t qty : m.cargo) w.i32(qty);
+    for (int32_t qty : m.rare) w.i32(qty);
+    w.i32(m.cores);
+    ShipUpgrades up = m.upgrades;
+    for (int i = 0; i < kUpgradeCount; ++i) w.u8(uint8_t(*upgradeSlot(up, i)));
+    w.bool8(m.contract.has_value());
+    if (m.contract) writeContract(w, *m.contract);
+    const size_t links = std::min(m.tradeLinks.size(), kMaxTradeLinks);
+    w.u16(uint16_t(links));
+    for (size_t i = 0; i < links; ++i) w.planetKey(m.tradeLinks[i]);
     return w.take();
 }
 
@@ -1303,6 +1383,22 @@ bool decodeWalletSync(const uint8_t* data, size_t len, WalletSyncMsg& out) {
     out.materials = r.f64();
     for (size_t i = 0; i < out.cargo.size(); ++i) {
         out.cargo[i] = r.i32();
+    }
+    for (int32_t& qty : out.rare) qty = r.i32();
+    out.cores = r.i32();
+    if (out.cores < 0) return false;
+    for (int i = 0; i < kUpgradeCount; ++i) {
+        const int level = r.u8();
+        if (level > ShipUpgrades::kMaxLevel) return false;
+        *upgradeSlot(out.upgrades, i) = level;
+    }
+    if (r.bool8()) out.contract = readContract(r);
+    const size_t links = r.u16();
+    if (links > kMaxTradeLinks) return false;
+    for (size_t i = 0; i < links && r.ok(); ++i) out.tradeLinks.push_back(r.planetKey());
+    if (out.contract && !saneContract(*out.contract)) return false;
+    for (int32_t qty : out.rare) {
+        if (qty < 0) return false;
     }
     if (!r.ok() || out.credits < 0 || !std::isfinite(out.materials) || out.materials < 0.0) {
         return false;

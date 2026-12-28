@@ -47,7 +47,7 @@ struct FakeGame final : NetHost {
         int quantity;
         bool isBuy;
         bool accepted;
-        int64_t unitPrice;
+        int64_t total;
         std::string why;
     };
     std::vector<TradeAnswer> tradeAnswers;
@@ -70,16 +70,19 @@ struct FakeGame final : NetHost {
     void claimParcel(const std::string& title) override { parcels.push_back(title); }
     void marketSnapshot(const net::MarketSnapshotMsg& s) override { marketSnapshots.push_back(s); }
     void marketUpdate(const net::MarketUpdateMsg& u) override { marketUpdates.push_back(u); }
-    void marketTradeAnswered(const PlanetKey& p, Commodity c, int qty, bool isBuy, bool accepted, int64_t unitPrice,
+    void marketTradeAnswered(const PlanetKey& p, Commodity c, int qty, bool isBuy, bool accepted, int64_t total,
                              const std::string& why) override {
-        tradeAnswers.push_back({p, c, qty, isBuy, accepted, unitPrice, why});
+        tradeAnswers.push_back({p, c, qty, isBuy, accepted, total, why});
     }
     void coopBeacon(const net::CoopBeaconMsg& b) override { coopBeacons.push_back(b); }
     void relayCoopBonus(const net::RelayCoopBonusMsg&) override {}
     void visitorTip(const net::VisitorTipMsg&) override {}
     void outpostYieldResult(const net::OutpostYieldResultMsg&) override {}
     void communityEventSync(const net::CommunityEventSyncMsg&) override {}
-    void walletSync(const net::WalletSyncMsg&) override {}
+    std::vector<std::pair<net::AccountActionKind, bool>> accountAnswers;
+    void accountAnswered(const net::AccountActionMsg& a, bool accepted, const std::string&) override { accountAnswers.emplace_back(a.kind, accepted); }
+    int64_t credits = -1;
+    void walletSync(const net::WalletSyncMsg& w) override { credits = w.credits; }
 
     bool noticed(const std::string& start) const {
         for (const std::string& n : notices)
@@ -310,7 +313,8 @@ void testGateRelit() {
 
     FakeGame adaGame, boGame, cyGame;
     NetSession ada(adaGame), bo(boGame), cy(cyGame);
-    const NetSituation adaAt = nearPlanet(gate), boAt = nearPlanet(server.hubPlanet(), "Bo"), cyAt = nearPlanet(gate, "Cy");
+    NetSituation adaAt = nearPlanet(gate), boAt = nearPlanet(server.hubPlanet(), "Bo");
+    const NetSituation cyAt = nearPlanet(gate, "Cy");
     auto pump = [&](auto&& cond) {
         for (int i = 0; i < 400 && !cond(); ++i) {
             server.step(2);
@@ -324,6 +328,15 @@ void testGateRelit() {
     CHECK(pump([&] { return ada.online() && bo.online(); }));
     CHECK(adaGame.begun == 1 && boGame.begun == 1 && !boGame.world.lit(gate));
 
+    const auto standOn = [](NetSituation& who, const PlanetKey& p) {
+        who.zone = {p.galaxy, true, p.star, p.planet};
+        who.self.zone = who.zone;
+    };
+    const NetSituation adaWas = adaAt, boWas = boAt;
+    standOn(adaAt, gate);
+    standOn(boAt, gate);
+    CHECK(server.store().addCores(ada.localPlayerId(), 3) && server.store().addCores(bo.localPlayerId(), 1));
+    pump([] { return false; });
     for (int i = 1; i <= 3; ++i) {
         CHECK(ada.installCore(gate));
         CHECK(pump([&] { return int(adaGame.coreAnswers.size()) == i; }));
@@ -337,11 +350,19 @@ void testGateRelit() {
 
     // The same core for two pilots: the second is refused.
     const uint64_t now = uint64_t(std::time(nullptr));
+    standOn(adaAt, coreWorld);
+    standOn(boAt, coreWorld);
+    pump([] { return false; });
     CHECK(ada.takeResource(coreWorld, core));
     CHECK(pump([&] { return boGame.world.taken(coreWorld, core, now); }));
     CHECK(bo.takeResource(coreWorld, core) && bo.takeResource(coreWorld, 9999));
     CHECK(pump([&] { return boGame.refusedTakes.size() == 2; }));
     CHECK(boGame.refusedTakes == (std::vector<uint32_t>{core, 9999}) && adaGame.refusedTakes.empty());
+    CHECK(server.store().getOrCreateWallet(ada.localPlayerId()).cores == 1 && server.store().getOrCreateWallet(bo.localPlayerId()).cores == 1);
+    adaAt = adaWas;
+    boAt = boWas;
+    pump([] { return false; });      // each is told of the world he has come back to
+    adaGame.deltas.clear();
 
     // Bo, far away, names the world first; Ada is told so, and learns the name.
     bo.nameWorld(gate, "New  Terra");
@@ -370,7 +391,7 @@ void testGateRelit() {
     CHECK(pump(listed));
 
     // Shared online commodity market via NetSession: Ada buys on hub -> Bo receives live MarketUpdate,
-    // and Ada receives the authoritative unitPrice confirmation.
+    // and Ada receives the authoritative total confirmation.
     const PlanetKey hub = server.hubPlanet();
     NetSession mAda(adaGame), mBo(boGame);
     CHECK(mAda.connect("127.0.0.1", server.localPort(), "MarketAda"));
@@ -392,8 +413,17 @@ void testGateRelit() {
     CHECK(hubInitStock == boGame.marketSnapshots.back().items[size_t(Commodity::Electronics)].stock);
     CHECK(mAda.marketTrade(hub, Commodity::Electronics, 2, true));
     CHECK(pumpMarket([&] { return !adaGame.tradeAnswers.empty() && !boGame.marketUpdates.empty(); }));
-    CHECK(adaGame.tradeAnswers.back().accepted && adaGame.tradeAnswers.back().unitPrice > 0);
+    CHECK(adaGame.tradeAnswers.back().accepted && adaGame.tradeAnswers.back().total > 0);
     CHECK(boGame.marketUpdates.back().stock == hubInitStock - 2);
+
+    // A purchase nobody may make from where he is: refused, and the account comes back as it was.
+    net::AccountActionMsg order;
+    order.kind = net::AccountActionKind::BuyCore;
+    order.planet = PlanetKey{hub.galaxy, hub.star, hub.planet + 1};
+    const int64_t creditsBefore = adaGame.credits;
+    CHECK(creditsBefore > 0 && mAda.accountAction(order) && mAda.accountPending(net::AccountActionKind::BuyCore));
+    CHECK(pumpMarket([&] { return !adaGame.accountAnswers.empty(); }));
+    CHECK(!adaGame.accountAnswers.back().second && !mAda.accountPending(net::AccountActionKind::BuyCore) && adaGame.credits == creditsBefore);
 
     // An unanswered marketTrade is refused when the connection drops.
     const size_t tradeAnswersBefore = adaGame.tradeAnswers.size();

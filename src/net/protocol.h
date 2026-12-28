@@ -4,9 +4,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "world/contracts.h"
 #include "world/gate_state.h"
 #include "world/trade.h"
 #include "world/types.h"
@@ -28,7 +30,10 @@ constexpr uint16_t kFrameMagic = 0x5758;  // "WX"
 // Version 11: parcel access policy (Private/Visitors/OpenBuild) & server-side outpost yield collection.
 // Version 12: Squads/Guilds (SquadAction/SquadUpdate, Squad parcel policy, squad tags) & Galactic Community Events (CommunityEventSync).
 // Version 13: Server-authoritative player wallets & economy validation (WalletSync).
-constexpr uint16_t kProtoVersion = 13;
+// Version 14: a pilot keeps his identity from one connection to the next (HelloMsg::token), the server keeps
+// his whole account (upgrades, rare resources, contract, trade links in WalletSync), and what he buys,
+// earns, mines or crafts goes through it (AccountAction).
+constexpr uint16_t kProtoVersion = 14;
 // The legs of a ship travel as one byte each: from kLegShortestM up, in steps of kLegStepM.
 constexpr double kLegShortestM = -0.25, kLegStepM = 0.005;
 constexpr uint32_t kMaxFrameBytes = 1024u * 1024u;
@@ -76,7 +81,8 @@ enum class MsgType : uint16_t {
     SquadAction = 92,          // client -> server: create/join/leave/query explorer squad
     SquadUpdate = 93,          // server -> client: squad membership state & action response
     CommunityEventSync = 95,   // server -> clients: current Galactic Community Event state & completion sync
-    WalletSync = 96,           // server -> client: authoritative player wallet (credits, materials, cargo)
+    WalletSync = 96,           // server -> client: all that the server keeps of the pilot's account
+    AccountAction = 97,        // client -> server: a purchase, a reward, ore mined, something crafted; answered by ActionResult
 };
 
 enum class FrameStatus : uint8_t { Ok, NeedMoreData, Invalid };
@@ -86,7 +92,12 @@ struct HelloMsg {
     std::string playerName;
     uint8_t avatarVariant = 0;
     uint8_t explorerRank = 0;
+    // The secret by which this server knows the pilot again (game/server_identity.h). It is for the
+    // server alone. Empty or malformed: a guest, whose account nobody can come back to.
+    std::string token;
 };
+constexpr size_t kTokenMin = 32, kTokenMax = 64;
+bool isValidToken(const std::string& token);     // hexadecimal digits, as many as that
 
 struct WelcomeMsg {
     PlayerId playerId = 0;
@@ -398,6 +409,40 @@ struct WalletSyncMsg {
     int64_t credits = 0;
     double materials = 0.0;
     std::array<int32_t, 8> cargo{};
+    std::array<int32_t, 4> rare{};            // by RareResource
+    int32_t cores = 0;                        // energy cores
+    ShipUpgrades upgrades;
+    std::optional<Contract> contract;         // the one being delivered
+    std::vector<PlanetKey> tradeLinks;        // worlds with a paid automated trade link
+};
+constexpr size_t kMaxTradeLinks = 256;
+
+// What a pilot asks of his account. The server knows the prices and the rewards and works them out
+// itself: the message only says what is done, and where (`planet`).
+enum class AccountActionKind : uint8_t {
+    BuyMaterials = 1,
+    BuyCore = 2,
+    BuyUpgrade = 3,          // a: which (upgradeSlot), b: 1 when bought on his own landing pad
+    AcceptContract = 4,      // b: Contract::id, among those offered on that world
+    DeliverContract = 5,
+    FundTradeLink = 6,
+    MineDeposit = 7,         // a: ResourceNode::id, units: what went into the hold
+    Craft = 8,               // a: BlueprintId
+    ClaimMilestone = 20,     // a: MilestoneId            these five are paid once to each pilot
+    ClaimCodex = 21,         // a: CodexEntryKind, b: the entry
+    ClaimLore = 22,          // a: the tablet
+    ClaimWormhole = 23,      // b: OrbitalWormhole::pairId, in the system of `planet`
+    ClaimEarth = 24,
+};
+// The answer to MineDeposit says in ActionResult::createdId what is left of the deposit, in units times this.
+constexpr double kLeftScale = 1000.0;
+struct AccountActionMsg {
+    uint32_t requestId = 0;
+    AccountActionKind kind = AccountActionKind::BuyMaterials;
+    PlanetKey planet;
+    uint32_t a = 0;
+    uint64_t b = 0;
+    double units = 0.0;
 };
 
 // Frame codec: 8-byte header [magic:u16][type:u16][len:u32] + payload.
@@ -529,5 +574,12 @@ bool decodeCommunityEventSync(const uint8_t* data, size_t len, CommunityEventSyn
 
 std::vector<uint8_t> encodeWalletSync(const WalletSyncMsg& m);
 bool decodeWalletSync(const uint8_t* data, size_t len, WalletSyncMsg& out);
+
+std::vector<uint8_t> encodeAccountAction(const AccountActionMsg& m);
+bool decodeAccountAction(const uint8_t* data, size_t len, AccountActionMsg& out);
+
+// A contract by itself: how the server keeps it in its database.
+std::vector<uint8_t> encodeContract(const Contract& c);
+bool decodeContract(const uint8_t* data, size_t len, Contract& out);
 
 }  // namespace wx::net

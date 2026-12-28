@@ -49,6 +49,7 @@ struct StubHost final : NetHost {
     void visitorTip(const net::VisitorTipMsg&) override {}
     void outpostYieldResult(const net::OutpostYieldResultMsg&) override {}
     void communityEventSync(const net::CommunityEventSyncMsg&) override {}
+    void accountAnswered(const net::AccountActionMsg&, bool, const std::string&) override {}
     void walletSync(const net::WalletSyncMsg&) override {}
 };
 

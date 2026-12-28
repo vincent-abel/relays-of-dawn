@@ -64,7 +64,51 @@ void Progress::useFile(const std::string& path) {
     if (!path_.empty()) read();
 }
 
+void Progress::swapPurse() {
+    UniverseProgress& u = here();
+    Purse& p = *ownPurse_;
+    std::swap(u.credits, p.credits);
+    std::swap(u.hold.materials, p.materials);
+    std::swap(u.hold.cores, p.cores);
+    std::swap(u.notes, p.notes);
+    std::swap(u.rareResources, p.rareResources);
+    std::swap(u.upgrades, p.upgrades);
+    std::swap(u.trade.cargo, p.cargo);
+    std::swap(u.activeContract, p.activeContract);
+    std::swap(u.automatedLinks, p.automatedLinks);
+    std::swap(u.outpostCollectEpoch, p.outpostCollectEpoch);
+}
+
+void Progress::openAccount() {
+    if (ownPurse_) return;
+    ownPurse_.emplace();
+    // He knows where things lie, and finds the deposits whole.
+    ownPurse_->notes = here().notes;
+    for (auto& [planet, nodes] : ownPurse_->notes)
+        for (auto& [id, note] : nodes) note.left = -1;
+    swapPurse();
+}
+
+void Progress::closeAccount() {
+    if (!ownPurse_) return;
+    swapPurse();
+    for (const auto& [planet, nodes] : ownPurse_->notes)
+        for (const auto& [id, note] : nodes)
+            if (note.seen) here().notes[planet][id].seen = true;
+    ownPurse_.reset();
+}
+
+bool Progress::save(std::string& error, uint64_t now) {
+    if (!dirty_ || path_.empty()) return true;
+    if (!ownPurse_) return write(error, now);
+    swapPurse();
+    const bool written = write(error, now);
+    swapPurse();
+    return written;
+}
+
 void Progress::follow(uint64_t seed, const PlanetKey& hub) {
+    closeAccount();      // it is of the universe left behind
     seed_ = seed;
     UniverseProgress& u = universes_[seed];
     // The ledger learns which universe it is of, and keeps what was read of it.
@@ -87,8 +131,7 @@ bool Progress::giveName(const DiscoveryRecord& discovery) {
     return true;
 }
 
-bool Progress::save(std::string& error, uint64_t now) {
-    if (!dirty_ || path_.empty()) return true;
+bool Progress::write(std::string& error, uint64_t now) {
     std::error_code ec;
     const std::filesystem::path file = fsPath(path_);
     if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ec);

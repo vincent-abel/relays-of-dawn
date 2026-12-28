@@ -16,6 +16,7 @@ bool Game::rulesHold() const { return tour_ == Tour::Off && (opt_.playRules || (
 void Game::followProgress() {
     const PlanetKey hub = universe_.home().params.isMilkyWay ? kEarthPlanetKey : PlanetKey{};
     progress_.follow(universe_.seed(), hub);
+    if (net_.online()) showAccount();      // another universe has another purse
     naming_.clear();
 }
 
@@ -273,7 +274,7 @@ void Game::checkFindEarthCompletion() {
     FindEarthQuest& q = findEarth();
     if (!q.active || q.earthFound) return;
     if (!checkEarthFound(q, frame_.cell, inSystem_ ? system_.id : StarId{}, nearPlanet_, inSystem_, gal_, unixNow())) return;
-    progress_.here().credits += kFindEarthCreditBonus;
+    earn(kFindEarthCreditBonus);
     keepProgress();
     questCompleteBannerTime_ = time_;
     if (synth_) synth_->trigger(Sound::GateOpen);
@@ -282,7 +283,7 @@ void Game::checkFindEarthCompletion() {
 
 void Game::applyReputationAward(const ReputationAward& award, const std::string& reason, bool showToast) {
     if (award.creditBounty > 0) {
-        progress_.here().credits += award.creditBounty;
+        earn(award.creditBounty);
     }
     keepProgress();
 
@@ -327,7 +328,8 @@ void Game::triggerMilestone(MilestoneId id) {
     if (!rulesHold()) return;
     const int64_t reward = completeMilestone(milestones(), id);
     if (reward <= 0) return;
-    progress_.here().credits += reward;
+    earn(reward);
+    claimReward(net::AccountActionKind::ClaimMilestone, uint32_t(id));
     keepProgress();
     if (synth_) synth_->trigger(Sound::Ping);
     const MilestoneSpec& spec = milestoneSpec(id);
@@ -359,7 +361,8 @@ float Game::drawMilestoneTracker(float x, float y) {
 
 void Game::applyCodexAward(const CodexAward& award) {
     if (!award.isNew || !rulesHold()) return;
-    progress_.here().credits += award.credits;
+    earn(award.credits);
+    claimReward(net::AccountActionKind::ClaimCodex, uint32_t(award.kind), uint64_t(award.entry));
     const ReputationAward rep = awardCodexDiscovery(reputation(), award.xp);
     keepProgress();
     if (synth_) synth_->trigger(Sound::Ping);

@@ -405,6 +405,9 @@ void testLiveServerPolicyAndYield() {
     CHECK(alice.setParcelPolicy(hub, parcelId, uint8_t(ParcelAccessPolicy::Private)) != 0);
     pump(srv, {&alice, &bob}, 20);
     (void)alice.drainVisitorTips();
+    RemotePlayerState atHub;
+    atHub.zone = ZoneKey{hub.galaxy, true, hub.star, hub.planet};
+    bob.sendPlayerState(atHub);
     CHECK(bob.sendVisitorRefuel(hub, parcelId, alice.localPlayerId()));
     pump(srv, {&alice, &bob}, 20);
     CHECK(alice.drainVisitorTips().empty());

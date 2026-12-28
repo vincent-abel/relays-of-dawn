@@ -31,11 +31,22 @@ void Game::checkContractDelivery() {
     if (!rulesHold() || !activeContract() || !atLivingSettlement()) return;
     const PlanetKey here{frame_.cell, system_.id, sitePlanet_};
     if (!(activeContract()->to == here)) return;
+    if (net_.online()) {
+        // Refused, it is asked again now and then: the server may not know yet that he has landed.
+        if (time_ - deliveryAskedAt_ < 5.0 || !askAccount(net::AccountActionKind::DeliverContract)) return;
+        deliveryAskedAt_ = time_;
+        return;
+    }
+    contractDelivered();
+}
+
+void Game::contractDelivered() {
+    if (!activeContract()) return;
     const ExplorerRankInfo rank = explorerRank();
     const int64_t baseReward = activeContract()->reward;
     const int64_t reward = int64_t(std::llround(double(baseReward) * contractPayoutMultiplier(rank.index)));
     const std::string cargo = activeContract()->cargo;
-    progress_.here().credits += reward;
+    earn(reward);
     progress_.here().activeContract.reset();
     const ReputationAward award = awardContractComplete(reputation());
     applyReputationAward(award, "Contract Completed", false);
@@ -71,6 +82,10 @@ void Game::acceptContract(int index) {
         notify("Deliver your active contract first");
         return;
     }
+    if (net_.online()) {
+        askAccount(net::AccountActionKind::AcceptContract, 0, availableContracts_[size_t(index)].id);
+        return;
+    }
     progress_.here().activeContract = availableContracts_[size_t(index)];
     keepProgress();
     synth_->trigger(Sound::Click);
@@ -90,6 +105,10 @@ void Game::buyMaterials() {
     }
     if (credits() < kMaterialsPackCost) {
         notify(fmt("Need %lld credits", static_cast<long long>(kMaterialsPackCost)));
+        return;
+    }
+    if (net_.online()) {
+        askAccount(net::AccountActionKind::BuyMaterials);
         return;
     }
     progress_.here().credits -= kMaterialsPackCost;
@@ -112,6 +131,10 @@ void Game::buyCore() {
         notify(fmt("Need %lld credits", static_cast<long long>(kEnergyCoreCost)));
         return;
     }
+    if (net_.online()) {
+        askAccount(net::AccountActionKind::BuyCore);
+        return;
+    }
     progress_.here().credits -= kEnergyCoreCost;
     hold().cores = std::min(play::kCoresHeld, hold().cores + 1);
     keepProgress();
@@ -125,22 +148,10 @@ void Game::buyUpgrade(int which) {
         notify("Land at a living city or your outpost Landing Pad to install upgrades");
         return;
     }
-    ShipUpgrades& up = progress_.here().upgrades;
-    int* lvl = nullptr;
-    int64_t base = 0;
-    const char* name = nullptr;
-    switch (which) {
-        case 0: lvl = &up.fuelEfficiency; base = kFuelUpgradeBaseCost; name = "Fuel efficiency"; break;
-        case 1: lvl = &up.cargoCapacity; base = kCargoUpgradeBaseCost; name = "Cargo capacity"; break;
-        case 2: lvl = &up.scannerSpeed; base = kScannerUpgradeBaseCost; name = "Scanner speed"; break;
-        case 3: lvl = &up.hyperdriveRange; base = kHyperdriveUpgradeBaseCost; name = "Hyperdrive range"; break;
-        case 4: lvl = &up.probeStrength; base = kProbeStrengthUpgradeBaseCost; name = "Probe strength"; break;
-        case 5: lvl = &up.thrusterOverdrive; base = kThrusterOverdriveBaseCost; name = "Thruster overdrive"; break;
-        case 6: lvl = &up.fuelScoop; base = kFuelScoopBaseCost; name = "Solar fuel scoop"; break;
-        case 7: lvl = &up.extractorRig; base = kExtractorRigBaseCost; name = "Extractor rig"; break;
-        default: return;
-    }
-    const int64_t cost = effectiveUpgradeCost(*lvl, base, atPad);
+    int* lvl = upgradeSlot(progress_.here().upgrades, which);
+    if (!lvl) return;
+    const char* name = upgradeName(which);
+    const int64_t cost = effectiveUpgradeCost(*lvl, upgradeBaseCost(which), atPad);
     if (cost < 0) {
         notify(std::string(name) + " is already at max level");
         return;
@@ -149,13 +160,22 @@ void Game::buyUpgrade(int which) {
         notify(fmt("Need %lld credits for %s", static_cast<long long>(cost), name));
         return;
     }
+    if (net_.online()) {
+        askAccount(net::AccountActionKind::BuyUpgrade, uint32_t(which), atPad ? 1 : 0);
+        return;
+    }
     progress_.here().credits -= cost;
     ++(*lvl);
+    upgradeInstalled(which, *lvl, cost, atPad);
+}
+
+void Game::upgradeInstalled(int which, int level, int64_t cost, bool atPad) {
+    const char* name = upgradeName(which);
     keepProgress();
     synth_->trigger(Sound::Ping);
     notify(atPad
-               ? fmt("%s upgraded to Lv %d/%d (-%lld cr, -15%% outpost pad)", name, *lvl, ShipUpgrades::kMaxLevel, static_cast<long long>(cost))
-               : fmt("%s upgraded to Lv %d/%d (-%lld cr)", name, *lvl, ShipUpgrades::kMaxLevel, static_cast<long long>(cost)));
+               ? fmt("%s upgraded to Lv %d/%d (-%lld cr, -15%% outpost pad)", name, level, ShipUpgrades::kMaxLevel, static_cast<long long>(cost))
+               : fmt("%s upgraded to Lv %d/%d (-%lld cr)", name, level, ShipUpgrades::kMaxLevel, static_cast<long long>(cost)));
 }
 
 void Game::targetActiveContract() {
@@ -189,10 +209,23 @@ void Game::craftBlueprint(BlueprintId id) {
         notify("Fuel tank is already full");
         return;
     }
+    if (net_.online()) {
+        askAccount(net::AccountActionKind::Craft, uint32_t(id));
+        return;
+    }
     if (!spendBlueprintInputs(id, hold().materials, rareResources())) {
         notify(fmt("Insufficient resources to craft %s", spec.name));
         return;
     }
+    const double before = hold().materials;
+    hold().materials = std::max(before, std::min(maxMaterialsCapacity(upgrades()), before + spec.rewardMaterials));
+    earn(spec.rewardCredits);
+    blueprintCrafted(id, hold().materials - before);
+}
+
+// What it gives besides materials and credits, and the news of it.
+void Game::blueprintCrafted(BlueprintId id, double materialsAdded) {
+    const BlueprintSpec& spec = blueprintSpec(id);
     switch (id) {
         case BlueprintId::EnergyCore:
             hold().cores = std::min(play::kCoresHeld, hold().cores + spec.rewardCores);
@@ -209,17 +242,11 @@ void Game::craftBlueprint(BlueprintId id) {
             notify(fmt("Crafted %s (+%.0f fuel  -  %.0f/%.0f)", spec.name, added, hold().fuel, play::kTank));
             break;
         }
-        case BlueprintId::OutpostPrefabKit: {
-            const double cap = maxMaterialsCapacity(upgrades());
-            const double before = hold().materials;
-            hold().materials = std::min(cap, hold().materials + spec.rewardMaterials);
-            const double added = hold().materials - before;
-            progress_.here().credits += spec.rewardCredits;
+        case BlueprintId::OutpostPrefabKit:
             keepProgress();
             if (synth_) synth_->trigger(Sound::Ping);
-            notify(fmt("Crafted %s (+%.0f mat, +%lld cr)", spec.name, added, static_cast<long long>(spec.rewardCredits)));
+            notify(fmt("Crafted %s (+%.0f mat, +%lld cr)", spec.name, materialsAdded, static_cast<long long>(spec.rewardCredits)));
             break;
-        }
         case BlueprintId::SurveyProbePack:
             probeBoostSec_ = spec.rewardProbeBoostSec;
             keepProgress();

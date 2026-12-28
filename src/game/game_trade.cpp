@@ -122,7 +122,7 @@ void Game::applyOnlineMarketUpdate(const net::MarketUpdateMsg& upd) {
 }
 
 void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool isBuy,
-                                 bool accepted, int64_t unitPrice, const std::string& why) {
+                                 bool accepted, int64_t total, const std::string& why) {
     if (!accepted) {
         notify("Trade failed: " + (why.empty() ? std::string("rejected by server") : why));
         return;
@@ -130,7 +130,7 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
     const int idx = std::clamp(int(c), 0, kCommodityCount - 1);
     TradeCargo& cargo = trade().cargo;
     if (isBuy) {
-        const int64_t totalCost = std::max<int64_t>(0, unitPrice) * int64_t(qty);
+        const int64_t totalCost = std::max<int64_t>(0, total);
         progress_.here().credits = std::max<int64_t>(0, progress_.here().credits - totalCost);
         cargo.units[size_t(idx)] += qty;
         cargo.costBasis[size_t(idx)] += totalCost;
@@ -143,7 +143,7 @@ void Game::onOnlineTradeAnswered(const PlanetKey&, Commodity c, int qty, bool is
         const int held = cargo.units[size_t(idx)];
         const int soldQty = std::min(qty, held);
         if (soldQty <= 0) return;
-        const int64_t totalEarned = std::max<int64_t>(0, unitPrice) * int64_t(soldQty);
+        const int64_t totalEarned = std::max<int64_t>(0, total);
         const int64_t basisRemoved = (soldQty == held)
                                          ? cargo.costBasis[size_t(idx)]
                                          : (cargo.costBasis[size_t(idx)] * int64_t(soldQty)) / int64_t(held);
@@ -197,7 +197,7 @@ void Game::tradeBuy(int qty) {
             notify(tradeStatusMessage(TradeStatus::InsufficientCargoSpace));
             return;
         }
-        const int64_t estCost = marketBuyPrice(*m, universe_.seed(), c, beaconBonus) * int64_t(qty);
+        const int64_t estCost = marketOrderTotal(*m, universe_.seed(), c, qty, true, beaconBonus);
         if (progress_.here().credits < estCost) {
             notify(tradeStatusMessage(TradeStatus::InsufficientFunds));
             return;
@@ -341,7 +341,7 @@ void Game::drawTradeUi() {
             info += fmt(", %d mod", market->outpostModules);
         }
         if (beaconBonus > 0.0) {
-            info += fmt(", +%d%% Beacon", int(std::llround(beaconBonus * 100.0)));
+            info += fmt(", margin -%d%% (pylons)", int(std::llround((1.0 - build::beaconSpreadShare(beaconBonus)) * 100.0)));
         }
         info += ")";
         ui.text(inside.x + inside.w, y, info, Type::Small, ui.tone(Tone::Text), ui::Align::Right);

@@ -246,12 +246,10 @@ void testWatchtowerScanIntegration() {
 }
 
 void testBeaconTradeAndNavIntegration() {
-    CHECK(applyBeaconBuyDiscount(100, 0.04) == 96);
-    CHECK(applyBeaconBuyDiscount(100, 0.16) == 84);
-    CHECK(applyBeaconBuyDiscount(100, 0.50) == 84);  // clamped to 16%
-    CHECK(applyBeaconSellBonus(100, 0.04) == 104);
-    CHECK(applyBeaconSellBonus(100, 0.16) == 116);
-    CHECK(applyBeaconSellBonus(100, 0.50) == 116);   // clamped to 16%
+    CHECK(beaconSpreadShare(0.0) == 1.0);
+    CHECK(std::fabs(beaconSpreadShare(0.08) - 0.625) < 1e-9);
+    CHECK(std::fabs(beaconSpreadShare(0.16) - 0.25) < 1e-9);
+    CHECK(beaconSpreadShare(0.50) == beaconSpreadShare(0.16));      // no more than four pylons count
 
     const PlanetKey key{{0, 0, 0}, {{1, 1, 0, 0}, 0}, 1};
     const uint64_t seed = 987654321ull;

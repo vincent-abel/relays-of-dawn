@@ -170,14 +170,7 @@ bool Game::inCrystalCavern(int planet, const dvec3& bodyDir) const {
     if (!inSystem_ || planet < 0 || size_t(planet) >= system_.planets.size()) return false;
     const Planet& p = system_.planets[size_t(planet)];
     if (!isLandable(p.type)) return false;
-    const double radiusM = p.radiusKm * 1000.0;
-    const std::vector<SurfaceLandmark> nearby = generatePlanetLandmarks(p.seed, p.type, radiusM, bodyDir, 60.0);
-    for (const SurfaceLandmark& lm : nearby) {
-        if (lm.kind != LandmarkKind::CrystalCavern) continue;
-        const double distM = std::acos(clampd(dot(lm.unitDir, normalize(bodyDir)), -1.0, 1.0)) * radiusM;
-        if (distM <= lm.radiusM) return true;
-    }
-    return false;
+    return wx::inCrystalCavern(p.seed, p.type, p.radiusKm * 1000.0, bodyDir);
 }
 
 bool Game::insideClaimedParcel(const dvec3& bodyPosKm, double bufferM) const {

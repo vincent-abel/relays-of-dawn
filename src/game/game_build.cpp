@@ -56,6 +56,7 @@ void Game::BuildLink::requestParcelStyle(const PlanetKey& planet, ParcelId parce
 }
 
 void Game::BuildLink::requestPlacement(const PlanetKey& planet, const StructureRecord& structure) {
+    game_.sendMinedOre();      // it may take the ore just mined
     game_.net_.placeStructure(planet, structure);
 }
 
@@ -209,10 +210,14 @@ bool Game::fundAutomatedTradeLink() {
         return true;
     }
     if (rulesHold()) {
-        if (progress_.here().credits < kAutomatedTradeLinkCost) {
+        if (credits() < kAutomatedTradeLinkCost) {
             notify(fmt("Need %lld cr to fund Auto-Trade Link (have %lld cr)",
                        static_cast<long long>(kAutomatedTradeLinkCost),
-                       static_cast<long long>(progress_.here().credits)));
+                       static_cast<long long>(credits())));
+            return true;
+        }
+        if (net_.online()) {
+            askAccount(net::AccountActionKind::FundTradeLink);
             return true;
         }
         progress_.here().credits -= kAutomatedTradeLinkCost;
@@ -315,6 +320,14 @@ bool Game::cycleOutpostPolicy() {
 
 double Game::currentBeaconTradeBonus() const {
     if (!inSystem_) return 0.0;
+    if (net_.online()) {
+        // As the server counts it: the best of his own outposts on this world.
+        double best = 0.0;
+        for (const ActiveParcel& p : builder_.parcels()) {
+            if (p.record.ownerId == localOwnerId()) best = std::max(best, build::computeOutpostCapabilities(p.structures).beaconTradeBonus);
+        }
+        return best;
+    }
     const build::OutpostCapabilities localCaps = currentOutpostCapabilities();
     const build::OutpostCapabilities sysCaps = systemOutpostCapabilities();
     return std::max(localCaps.beaconTradeBonus, sysCaps.beaconTradeBonus);

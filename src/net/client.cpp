@@ -21,12 +21,13 @@ std::vector<T> takeQueue(std::vector<T>& q) {
 }  // namespace
 
 bool NetClient::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t avatarVariant, std::string& error,
-                        uint8_t explorerRank) {
+                        uint8_t explorerRank, const std::string& token) {
     disconnect();
 
     playerName_ = playerName.empty() ? "Pilot" : playerName.substr(0, kMaxPlayerNameLen);
     avatarVariant_ = avatarVariant;
     explorerRank_ = explorerRank;
+    token_ = token;
 
     if (!socket_.connectNonBlocking(host, port, error)) {
         state_ = ConnectionState::Failed;
@@ -47,6 +48,7 @@ bool NetClient::connect(const std::string& host, uint16_t port, const std::strin
 }
 
 void NetClient::disconnect() {
+    if (state_ == ConnectionState::Connected) socket_.flushSend();      // what was said last
     socket_.close();
     state_ = ConnectionState::Disconnected;
     lastError_.clear();
@@ -84,6 +86,7 @@ bool NetClient::sendHello() {
     m.playerName = playerName_;
     m.avatarVariant = avatarVariant_;
     m.explorerRank = explorerRank_;
+    m.token = token_;
     if (!socket_.queueFrame(MsgType::Hello, encodeHello(m)) || !socket_.flushSend()) {
         state_ = ConnectionState::Failed;
         lastError_ = socket_.lastError().empty() ? "failed to send Hello" : socket_.lastError();
@@ -390,6 +393,12 @@ bool NetClient::requestDirectory(uint32_t maxEntries) {
 bool NetClient::queryMarket(const PlanetKey& planet) {
     if (state_ != ConnectionState::Connected) return false;
     return socket_.queueFrame(MsgType::MarketQuery, encodeMarketQuery({planet}));
+}
+
+uint32_t NetClient::accountAction(AccountActionMsg action) {
+    if (state_ != ConnectionState::Connected) return 0;
+    action.requestId = nextRequestId_++;
+    return socket_.queueFrame(MsgType::AccountAction, encodeAccountAction(action)) ? action.requestId : 0;
 }
 
 uint32_t NetClient::marketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy) {

@@ -188,7 +188,10 @@ void Gathering::mine(double dt, const GatherSituation& at) {
     n.left -= actualDrain;
     harvested_ += yield;
     host_.notes()[worldOf(n)][n.node.id].left = n.left;
-    if (yield > 0) host_.holdChanged();
+    if (yield > 0) {
+        host_.holdChanged();
+        host_.mined(worldOf(n), n.node.id, yield);
+    }
     mined_ += yield;
     if (mined_ >= 1.0) {
         mined_ -= 1.0;

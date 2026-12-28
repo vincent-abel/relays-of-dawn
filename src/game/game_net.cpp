@@ -1,6 +1,7 @@
 // The game on a server: connecting, what the session reports (game/net_session.h), and the
 // multiplayer overlay.
 #include "game/game.h"
+#include "game/server_identity.h"
 
 namespace wx {
 
@@ -18,19 +19,31 @@ void Game::connectToServer(bool fromCommandLine) {
         return;
     }
     endTutorial();
+    sendMinedOre();
     net_.disconnect();
+    updateAccount();
     opt_.serverHost = host;
     opt_.serverPort = port;
     opt_.playerName = settings_.playerName.empty() ? std::string("Pilot") : settings_.playerName;
     const uint8_t rank = uint8_t(rankForXp(reputation().xp).index);
-    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName, rank);
+    std::string error;
+    const std::string path = !opt_.identityFile.empty() ? opt_.identityFile : (opt_.hidden ? std::string() : defaultIdentityPath());
+    const std::string token = serverIdentity(path, host, port, error);
+    if (!error.empty()) notify("Joining as a guest, nothing will be kept: " + error);
+    net_.connect(opt_.serverHost, opt_.serverPort, opt_.playerName, rank, token);
 }
 
-void Game::disconnectFromServer() { net_.disconnect(); }
+void Game::disconnectFromServer() {
+    sendMinedOre();
+    net_.disconnect();
+    updateAccount();
+}
 
 Game::~Game() {
+    sendMinedOre();
     net_.close();          // first: what the server did not answer comes back to the pilot
     if (farLightsCancel_) farLightsCancel_->store(true);   // it stops while the rest is put away
+    updateAccount();       // and his own purse
     saveProgress(true);
     loading_.reset();      // waits for the worker threads of a galaxy still being generated
     abandoned_.clear();
@@ -131,15 +144,10 @@ void Game::NetLink::planetDeltas(const std::vector<net::DeltaBroadcastMsg>& delt
             case net::DeltaKind::DiscoveryAdded: break;      // the session keeps the names
             case net::DeltaKind::ParcelAdded: changed |= game_.builder_.addParcel(d.parcel); break;
             case net::DeltaKind::StructureAdded: 
-                // What one builds is paid for once the server has accepted it.
-                if (game_.builder_.addStructure(d.structure)) {
-                    changed = true;
-                    if (d.structure.ownerId == game_.localOwnerId()) game_.buildLink_.useMaterials(moduleCost(d.structure.prefabId));
-                }
+                // What one builds is taken from his account by the server.
+                changed |= game_.builder_.addStructure(d.structure);
                 break;
             case net::DeltaKind::StructureRemoved: 
-                if (const StructureRecord* gone = game_.builder_.structure(d.removedStructureId); gone && gone->ownerId == game_.localOwnerId())
-                    game_.buildLink_.useMaterials(-moduleRefund(gone->prefabId));
                 changed |= game_.builder_.removeStructure(d.removedStructureId);
                 break;
             case net::DeltaKind::ParcelStyleUpdated:
@@ -207,8 +215,12 @@ void Game::NetLink::marketUpdate(const net::MarketUpdateMsg& update) {
 }
 
 void Game::NetLink::marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
-                                        bool accepted, int64_t unitPrice, const std::string& why) {
-    game_.onOnlineTradeAnswered(planet, commodity, quantity, isBuy, accepted, unitPrice, why);
+                                        bool accepted, int64_t total, const std::string& why) {
+    game_.onOnlineTradeAnswered(planet, commodity, quantity, isBuy, accepted, total, why);
+}
+
+void Game::NetLink::accountAnswered(const net::AccountActionMsg& action, bool accepted, const std::string& why) {
+    game_.onAccountAnswered(action, accepted, why);
 }
 
 void Game::NetLink::coopBeacon(const net::CoopBeaconMsg& beacon) {
@@ -235,25 +247,6 @@ void Game::NetLink::walletSync(const net::WalletSyncMsg& wallet) {
     game_.onWalletSync(wallet);
 }
 
-void Game::onWalletSync(const net::WalletSyncMsg& wallet) {
-    progress_.here().credits = std::max<int64_t>(0, wallet.credits);
-    if (std::isfinite(wallet.materials)) {
-        hold().materials = std::max(0.0, wallet.materials);
-    }
-    TradeCargo& cargo = trade().cargo;
-    for (size_t i = 0; i < cargo.units.size() && i < wallet.cargo.size(); ++i) {
-        const int prevUnits = cargo.units[i];
-        const int nextUnits = std::max<int32_t>(0, wallet.cargo[i]);
-        cargo.units[i] = nextUnits;
-        if (nextUnits == 0) {
-            cargo.costBasis[i] = 0;
-        } else if (prevUnits > 0 && nextUnits < prevUnits) {
-            cargo.costBasis[i] = (cargo.costBasis[i] * int64_t(nextUnits)) / int64_t(prevUnits);
-        }
-    }
-    keepProgress();
-}
-
 void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
     if (!rulesHold()) return;
     if (bonus.bonusCredits <= 0 && bonus.bonusXp <= 0) return;
@@ -268,7 +261,7 @@ void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
         return;
     }
     if (award.creditBounty > 0) {
-        progress_.here().credits += award.creditBounty;
+        earn(award.creditBounty);
     }
     keepProgress();
     reputationBannerHeading_ = "CO-OP RELAY BONUS";
@@ -283,7 +276,7 @@ void Game::onRelayCoopBonus(const net::RelayCoopBonusMsg& bonus) {
 
 void Game::onVisitorTip(const net::VisitorTipMsg& tip) {
     if (!rulesHold() || tip.tipCredits <= 0) return;
-    progress_.here().credits += tip.tipCredits;
+    earn(tip.tipCredits);
     keepProgress();
     if (synth_) synth_->trigger(Sound::Ping);
     const std::string visitor = tip.visitorName.empty() ? std::string("A visitor") : tip.visitorName;
@@ -299,11 +292,8 @@ void Game::onOutpostYieldResult(const net::OutpostYieldResultMsg& result) {
     if (result.creditsAwarded <= 0 && result.materialsAwarded < 0.01) return;
 
     progress_.here().outpostCollectEpoch[result.parcelId] = unixNow();
-    progress_.here().credits += result.creditsAwarded;
-    const double maxMat = maxMaterialsCapacity(upgrades());
-    const double beforeMat = hold().materials;
-    hold().materials = clampd(beforeMat + result.materialsAwarded, 0.0, maxMat);
-    const double addedMat = hold().materials - beforeMat;
+    earn(result.creditsAwarded);
+    const double addedMat = clampd(result.materialsAwarded, 0.0, std::max(0.0, maxMaterialsCapacity(upgrades()) - hold().materials));
 
     keepProgress();
     if (synth_) synth_->trigger(Sound::Ping);
@@ -337,7 +327,7 @@ void Game::awardCommunityEventCompletion(int64_t rewardCredits, int32_t rewardXp
         return;
     }
     if (award.creditBounty > 0) {
-        progress_.here().credits += award.creditBounty;
+        earn(award.creditBounty);
     }
     keepProgress();
     reputationBannerHeading_ = "GALACTIC EVENT COMPLETE";

@@ -99,6 +99,7 @@ add_library(wx_core STATIC
   src/build/outpost_ops.cpp
   src/game/savegame.cpp
   src/game/save_state.cpp
+  src/game/server_identity.cpp
   src/game/settings.cpp
   src/game/bookmarks.cpp
   src/game/scanner.cpp
@@ -251,6 +252,7 @@ if(WX_BUILD_GAME)
     src/game/game_settlements.cpp
     src/game/game_bridges.cpp
     src/game/game_net.cpp
+    src/game/game_account.cpp
     src/game/game_progress.cpp
     src/game/game_probes.cpp
     src/game/game_render.cpp
@@ -544,7 +546,7 @@ if(WX_BUILD_SERVER)
   target_link_libraries(test_community_events PRIVATE wx_server)
   add_test(NAME community_events COMMAND test_community_events)
   add_executable(test_server_economy tests/test_server_economy.cpp)
-  target_link_libraries(test_server_economy PRIVATE wx_server)
+  target_link_libraries(test_server_economy PRIVATE wx_server PkgConfig::SQLITE3)
   add_test(NAME server_economy COMMAND test_server_economy)
 endif()
 

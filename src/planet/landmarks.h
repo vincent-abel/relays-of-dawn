@@ -55,4 +55,7 @@ float evaluateGeyserEruption(const SurfaceLandmark& lm, double worldClockSec);
 // sphere across all nearby deterministic landmarks (fast 3x3x3 cell lookup for terrain chunks).
 double evaluateLandmarkFieldKm(uint64_t planetSeed, PlanetType type, double planetRadiusM, const dvec3& dir);
 
+// Whether a place on a planet (unit direction, in the planet's frame) lies inside a crystal cavern.
+bool inCrystalCavern(uint64_t planetSeed, PlanetType type, double planetRadiusM, const dvec3& dir);
+
 }  // namespace wx

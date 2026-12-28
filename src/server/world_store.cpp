@@ -15,11 +15,19 @@
 #include "galaxy/real_stars.h"
 #include "galaxy/system.h"
 #include "planet/civilization.h"
+#include "planet/landmarks.h"
 #include "planet/site.h"
 #include "planet/terrain.h"
 #include "scan/probes.h"
 #include "world/address.h"
+#include "world/codex.h"
+#include "world/crafting.h"
 #include "world/gameplay.h"
+#include "world/lore.h"
+#include "world/milestones.h"
+#include "world/npc_traffic.h"
+#include "world/quest.h"
+#include "world/reputation.h"
 #include "world/resources.h"
 
 namespace wx::server {
@@ -307,7 +315,50 @@ bool WorldStore::initSchema(std::string& error) {
             player_id INTEGER PRIMARY KEY,
             credits INTEGER NOT NULL DEFAULT 1000,
             materials REAL NOT NULL DEFAULT 100.0,
-            cargo_blob TEXT NOT NULL DEFAULT '0,0,0,0,0,0,0,0'
+            cargo_blob TEXT NOT NULL DEFAULT '0,0,0,0,0,0,0,0',
+            rare_blob TEXT NOT NULL DEFAULT '',
+            upgrades_blob TEXT NOT NULL DEFAULT '',
+            contract BLOB,
+            cores INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS players (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token TEXT UNIQUE,
+            name TEXT NOT NULL,
+            seen_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS player_claims (
+            player_id INTEGER NOT NULL,
+            claim TEXT NOT NULL,
+            PRIMARY KEY (player_id, claim)
+        );
+        CREATE TABLE IF NOT EXISTS player_links (
+            player_id INTEGER NOT NULL,
+            galaxy_x INTEGER NOT NULL,
+            galaxy_y INTEGER NOT NULL,
+            galaxy_z INTEGER NOT NULL,
+            cell_level INTEGER NOT NULL,
+            cell_x INTEGER NOT NULL,
+            cell_y INTEGER NOT NULL,
+            cell_z INTEGER NOT NULL,
+            star_idx INTEGER NOT NULL,
+            planet_idx INTEGER NOT NULL,
+            PRIMARY KEY (player_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx)
+        );
+        CREATE TABLE IF NOT EXISTS mined (
+            player_id INTEGER NOT NULL,
+            galaxy_x INTEGER NOT NULL,
+            galaxy_y INTEGER NOT NULL,
+            galaxy_z INTEGER NOT NULL,
+            cell_level INTEGER NOT NULL,
+            cell_x INTEGER NOT NULL,
+            cell_y INTEGER NOT NULL,
+            cell_z INTEGER NOT NULL,
+            star_idx INTEGER NOT NULL,
+            planet_idx INTEGER NOT NULL,
+            resource_id INTEGER NOT NULL,
+            units REAL NOT NULL,
+            PRIMARY KEY (player_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx, resource_id)
         );
     )";
     if (!execSql(db_, kSchemaSql, error)) return false;
@@ -335,7 +386,30 @@ bool WorldStore::initSchema(std::string& error) {
     if (!hasLastYieldEpochCol) {
         if (!execSql(db_, "ALTER TABLE parcels ADD COLUMN last_yield_epoch INTEGER NOT NULL DEFAULT 0;", error)) return false;
     }
-    return true;
+
+    // Accounts of before protocol 14 held no more than credits, materials and cargo.
+    bool hasAccountCols = false;
+    {
+        Stmt info;
+        if (!info.prepare(db_, "PRAGMA table_info(player_wallets);", error)) return false;
+        while (sqlite3_step(info.get()) == SQLITE_ROW) hasAccountCols |= colText(info.get(), 1) == "contract";
+    }
+    if (!hasAccountCols && !execSql(db_,
+                                    "ALTER TABLE player_wallets ADD COLUMN rare_blob TEXT NOT NULL DEFAULT '';"
+                                    "ALTER TABLE player_wallets ADD COLUMN upgrades_blob TEXT NOT NULL DEFAULT '';"
+                                    "ALTER TABLE player_wallets ADD COLUMN contract BLOB;"
+                                    "ALTER TABLE player_wallets ADD COLUMN cores INTEGER NOT NULL DEFAULT 0;",
+                                    error)) {
+        return false;
+    }
+    // Their player numbers started again at 1 with each run of the server: the first number given now
+    // comes after all of those, so that nobody inherits what a stranger left.
+    return execSql(db_,
+                   "INSERT INTO sqlite_sequence (name, seq) SELECT 'players', MAX(id) FROM ("
+                   "SELECT player_id AS id FROM player_wallets UNION ALL SELECT owner_id FROM parcels UNION ALL "
+                   "SELECT owner_id FROM structures UNION ALL SELECT player_id FROM squad_members) "
+                   "WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'players') HAVING MAX(id) > 0;",
+                   error);
 }
 
 PlanetKey WorldStore::findHubPlanet(uint64_t seed) {
@@ -369,15 +443,19 @@ PlanetKey WorldStore::findHubPlanet(uint64_t seed) {
     return PlanetKey{homeDesc.cell, StarId{{1, 398, 0, 0}, 0}, 0};
 }
 
-bool WorldStore::systemOf(const PlanetKey& planet, StarSystem& out) {
-    if (!universe_ || planet.planet < 0 || planet.star.cell.level < 0 || planet.star.cell.level >= kLevels) return false;
-    const auto gal = universe_->galaxyAt(planet.galaxy);
+bool WorldStore::systemAt(const GalaxyCell& galaxy, const StarId& star, StarSystem& out) {
+    if (!universe_ || star.cell.level < 0 || star.cell.level >= kLevels) return false;
+    const auto gal = universe_->galaxyAt(galaxy);
     if (!gal) return false;
     const Galaxy g(gal->params);
-    const std::vector<Star> stars = g.generateCell(planet.star.cell);
-    if (planet.star.index >= stars.size()) return false;
-    out = generateSystem(g, planet.star, stars[planet.star.index]);
-    return size_t(planet.planet) < out.planets.size();
+    const std::vector<Star> stars = g.generateCell(star.cell);
+    if (star.index >= stars.size()) return false;
+    out = generateSystem(g, star, stars[star.index]);
+    return true;
+}
+
+bool WorldStore::systemOf(const PlanetKey& planet, StarSystem& out) {
+    return planet.planet >= 0 && systemAt(planet.galaxy, planet.star, out) && size_t(planet.planet) < out.planets.size();
 }
 
 void WorldStore::setMaxPlanetCacheEntries(size_t maxEntries) {
@@ -914,7 +992,8 @@ ActionError WorldStore::collectParcelYield(const PlanetKey& planet, uint64_t req
         }
     }
 
-    const build::OutpostCapabilities caps = build::computeOutpostCapabilities(structures, parcelId);
+    build::OutpostCapabilities caps = build::computeOutpostCapabilities(structures, parcelId);
+    if (hasTradeLink(requesterId, planet)) caps.creditsPerMin *= kAutomatedTradeLinkYieldBonus;
     if (caps.habitatCount <= 0) {
         outResult.reason = "no habitat pods on this outpost";
         return ActionError::InvalidArgument;
@@ -1558,8 +1637,8 @@ ActionError WorldStore::loadMarketSnapshot(const PlanetKey& planet, uint64_t now
 }
 
 ActionError WorldStore::previewMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
-                                           uint64_t nowSec, int64_t& outUnitPrice, std::string& outMsg) {
-    outUnitPrice = 0;
+                                           uint64_t nowSec, int64_t& outTotal, std::string& outMsg, double marginBonus) {
+    outTotal = 0;
     if (!db_) {
         outMsg = "database unavailable";
         return ActionError::InternalError;
@@ -1584,20 +1663,18 @@ ActionError WorldStore::previewMarketTrade(const PlanetKey& planet, uint8_t comm
             outMsg = "Insufficient market stock";
             return ActionError::OutOfBounds;
         }
-        outUnitPrice = marketBuyPrice(market, seed_, com);
-    } else {
-        outUnitPrice = marketSellPrice(market, seed_, com);
     }
+    outTotal = marketOrderTotal(market, seed_, com, quantity, isBuy, marginBonus);
     outMsg.clear();
     return ActionError::Ok;
 }
 
 ActionError WorldStore::executeMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
                                            const std::string& traderName, uint64_t nowSec,
-                                           net::MarketUpdateMsg& outUpdate, int64_t& outUnitPrice,
-                                           std::string& outMsg) {
+                                           net::MarketUpdateMsg& outUpdate, int64_t& outTotal,
+                                           std::string& outMsg, double marginBonus) {
     outUpdate = net::MarketUpdateMsg{};
-    outUnitPrice = 0;
+    outTotal = 0;
     if (!db_) {
         outMsg = "database unavailable";
         return ActionError::InternalError;
@@ -1617,20 +1694,19 @@ ActionError WorldStore::executeMarketTrade(const PlanetKey& planet, uint8_t comm
 
     const Commodity com = Commodity(commodityId);
     MarketCommodityState& item = market.items[size_t(commodityId)];
+    outTotal = marketOrderTotal(market, seed_, com, quantity, isBuy, marginBonus);
     if (isBuy) {
         if (quantity > item.stock) {
             outMsg = "Insufficient market stock";
             return ActionError::OutOfBounds;
         }
-        outUnitPrice = marketBuyPrice(market, seed_, com);
         item.stock -= quantity;
-        item.priceFactor = std::clamp(item.priceFactor + marketPriceShiftStep(item.targetStock, quantity),
+        item.priceFactor = std::clamp(item.priceFactor + marketPriceShiftStep(marketDepth(market, seed_, com), quantity),
                                       kMinPriceFactor, kMaxPriceFactor);
     } else {
-        outUnitPrice = marketSellPrice(market, seed_, com);
         const int maxStock = std::max(item.targetStock * 3, 10);
         item.stock = std::min(maxStock, item.stock + quantity);
-        item.priceFactor = std::clamp(item.priceFactor - marketPriceShiftStep(item.targetStock, quantity),
+        item.priceFactor = std::clamp(item.priceFactor - marketPriceShiftStep(marketDepth(market, seed_, com), quantity),
                                       kMinPriceFactor, kMaxPriceFactor);
     }
 
@@ -2154,6 +2230,28 @@ std::array<int32_t, 8> parseCargoBlob(const std::string& blob) {
     return out;
 }
 
+// Numbers separated by commas, each within 0..most; those missing are 0.
+template <size_t N>
+std::array<int32_t, N> parseCounts(const std::string& text, int32_t most) {
+    std::array<int32_t, N> out{};
+    const char* p = text.c_str();
+    for (size_t i = 0; i < N && *p; ++i) {
+        char* end = nullptr;
+        const long v = std::strtol(p, &end, 10);
+        if (end == p) break;
+        out[i] = int32_t(std::clamp<long>(v, 0, most));
+        p = *end == ',' ? end + 1 : end;
+    }
+    return out;
+}
+
+template <size_t N>
+std::string writeCounts(const std::array<int32_t, N>& counts) {
+    std::string out;
+    for (int32_t v : counts) out += (out.empty() ? "" : ",") + std::to_string(v);
+    return out;
+}
+
 class WalletSavepoint {
 public:
     explicit WalletSavepoint(sqlite3* db) : db_(db) {
@@ -2204,7 +2302,8 @@ WalletState WorldStore::getOrCreateWallet(PlayerId playerId) {
     }
 
     Stmt q;
-    if (!q.prepare(db_, "SELECT credits, materials, cargo_blob FROM player_wallets WHERE player_id=?;", sqlErr)) {
+    if (!q.prepare(db_, "SELECT credits, materials, cargo_blob, rare_blob, upgrades_blob, contract, cores FROM player_wallets WHERE player_id=?;",
+                   sqlErr)) {
         return out;
     }
     sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
@@ -2213,8 +2312,51 @@ WalletState WorldStore::getOrCreateWallet(PlayerId playerId) {
         const double mat = sqlite3_column_double(q.get(), 1);
         out.materials = (std::isfinite(mat) && mat >= 0.0) ? mat : 0.0;
         out.cargo = parseCargoBlob(colText(q.get(), 2));
+        out.rare.counts = parseCounts<4>(colText(q.get(), 3), kMaxRareResourceCount);
+        const auto levels = parseCounts<size_t(kUpgradeCount)>(colText(q.get(), 4), ShipUpgrades::kMaxLevel);
+        for (int i = 0; i < kUpgradeCount; ++i) *upgradeSlot(out.upgrades, i) = levels[size_t(i)];
+        out.cores = std::clamp(sqlite3_column_int(q.get(), 6), 0, play::kCoresHeld);
+        if (const void* blob = sqlite3_column_blob(q.get(), 5)) {
+            Contract c;
+            if (net::decodeContract(static_cast<const uint8_t*>(blob), size_t(sqlite3_column_bytes(q.get(), 5)), c)) out.contract = std::move(c);
+        }
+    }
+    Stmt links;
+    if (links.prepare(db_,
+                      "SELECT galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, star_idx, planet_idx "
+                      "FROM player_links WHERE player_id=?;",
+                      sqlErr)) {
+        sqlite3_bind_int64(links.get(), 1, toSigned64(playerId));
+        while (sqlite3_step(links.get()) == SQLITE_ROW) out.tradeLinks.push_back(colPlanet(links.get(), 0));
     }
     return out;
+}
+
+bool WorldStore::saveWallet(const WalletState& w) {
+    std::string sqlErr;
+    Stmt upd;
+    if (!upd.prepare(db_,
+                     "UPDATE player_wallets SET credits=?, materials=?, cargo_blob=?, rare_blob=?, upgrades_blob=?, contract=?, cores=? WHERE player_id=?;",
+                     sqlErr)) {
+        return false;
+    }
+    sqlite3_bind_int64(upd.get(), 1, w.credits);
+    sqlite3_bind_double(upd.get(), 2, w.materials);
+    bindText(upd.get(), 3, serializeCargoBlob(w.cargo));
+    bindText(upd.get(), 4, writeCounts(w.rare.counts));
+    ShipUpgrades up = w.upgrades;
+    std::array<int32_t, size_t(kUpgradeCount)> levels{};
+    for (int i = 0; i < kUpgradeCount; ++i) levels[size_t(i)] = *upgradeSlot(up, i);
+    bindText(upd.get(), 5, writeCounts(levels));
+    if (w.contract) {
+        const std::vector<uint8_t> blob = net::encodeContract(*w.contract);
+        sqlite3_bind_blob(upd.get(), 6, blob.data(), int(blob.size()), SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(upd.get(), 6);
+    }
+    sqlite3_bind_int(upd.get(), 7, w.cores);
+    sqlite3_bind_int64(upd.get(), 8, toSigned64(w.playerId));
+    return sqlite3_step(upd.get()) == SQLITE_DONE;
 }
 
 bool WorldStore::adjustWallet(PlayerId playerId, int64_t deltaCredits, double deltaMaterials, WalletState* outWallet) {
@@ -2239,25 +2381,15 @@ bool WorldStore::adjustWallet(PlayerId playerId, int64_t deltaCredits, double de
         return false;
     }
     w.credits = nextCredits;
-    w.materials = nextMaterials < 0.0 ? 0.0 : nextMaterials;
-
-    std::string sqlErr;
-    Stmt upd;
-    if (!upd.prepare(db_, "UPDATE player_wallets SET credits=?, materials=? WHERE player_id=?;", sqlErr)) {
-        return false;
-    }
-    sqlite3_bind_int64(upd.get(), 1, w.credits);
-    sqlite3_bind_double(upd.get(), 2, w.materials);
-    sqlite3_bind_int64(upd.get(), 3, toSigned64(playerId));
-    if (sqlite3_step(upd.get()) != SQLITE_DONE) return false;
-
-    if (!sp.commit()) return false;
+    // What does not fit in the hold is lost, as in a game played alone.
+    w.materials = deltaMaterials > 0.0 ? std::max(w.materials, std::min(nextMaterials, maxMaterialsCapacity(w.upgrades))) : std::max(0.0, nextMaterials);
+    if (!saveWallet(w) || !sp.commit()) return false;
     if (outWallet) *outWallet = w;
     return true;
 }
 
 bool WorldStore::executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& planet, uint8_t commodity,
-                                           int32_t quantity, bool isBuy, double pricePerUnit, WalletState* outWallet,
+                                           int32_t quantity, bool isBuy, int64_t totalCredits, WalletState* outWallet,
                                            std::string* outReason) {
     (void)planet;
     auto fail = [&](const char* reason) -> bool {
@@ -2269,13 +2401,7 @@ bool WorldStore::executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& p
     if (playerId == 0) return fail("invalid player");
     if (!isValidCommodityId(commodity)) return fail("Invalid commodity");
     if (quantity <= 0 || quantity > kMaxAuthoritativeTradeQty) return fail("Invalid trade quantity");
-    if (!std::isfinite(pricePerUnit) || pricePerUnit < 0.0) return fail("Invalid trade price");
-
-    const double rawTotal = pricePerUnit * double(quantity);
-    if (!std::isfinite(rawTotal) || rawTotal > double(std::numeric_limits<int64_t>::max() / 2)) {
-        return fail("Trade value overflow");
-    }
-    const int64_t totalCredits = int64_t(std::llround(rawTotal));
+    if (totalCredits < 0) return fail("Invalid trade price");
 
     WalletSavepoint sp(db_);
     if (!sp.active()) return fail("database transaction error");
@@ -2285,6 +2411,9 @@ bool WorldStore::executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& p
     if (isBuy) {
         if (w.credits < totalCredits) return fail("Insufficient credits");
         if (w.cargo[idx] > std::numeric_limits<int32_t>::max() - quantity) return fail("Cargo overflow");
+        double volume = commoditySpec(Commodity(commodity)).unitVolume * double(quantity);
+        for (size_t i = 0; i < w.cargo.size(); ++i) volume += commoditySpec(Commodity(i)).unitVolume * double(w.cargo[i]);
+        if (volume > maxTradeCargoVolume(w.upgrades) + 1e-6) return fail(tradeStatusMessage(TradeStatus::InsufficientCargoSpace));
         w.credits -= totalCredits;
         w.cargo[idx] += quantity;
     } else {
@@ -2294,16 +2423,7 @@ bool WorldStore::executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& p
         w.credits += totalCredits;
     }
 
-    std::string sqlErr;
-    Stmt upd;
-    if (!upd.prepare(db_, "UPDATE player_wallets SET credits=?, cargo_blob=? WHERE player_id=?;", sqlErr)) {
-        return fail("database update failed");
-    }
-    sqlite3_bind_int64(upd.get(), 1, w.credits);
-    bindText(upd.get(), 2, serializeCargoBlob(w.cargo));
-    sqlite3_bind_int64(upd.get(), 3, toSigned64(playerId));
-    if (sqlite3_step(upd.get()) != SQLITE_DONE) return fail("database write failed");
-
+    if (!saveWallet(w)) return fail("database write failed");
     if (!sp.commit()) return fail("database commit failed");
     if (outWallet) *outWallet = w;
     if (outReason) outReason->clear();
@@ -2330,6 +2450,327 @@ bool WorldStore::refundStructureMaterials(PlayerId playerId, double refund, Wall
         return true;
     }
     return adjustWallet(playerId, 0, refund, outWallet);
+}
+
+// ---- Who is who, and what each may do with his account -------------------------------------------
+
+PlayerId WorldStore::playerForToken(const std::string& token, const std::string& name, uint64_t nowSec) {
+    if (!db_) return 0;
+    std::string sqlErr;
+    const bool known = net::isValidToken(token);
+    if (known) {
+        Stmt q;
+        if (!q.prepare(db_, "UPDATE players SET name=?, seen_at=? WHERE token=? RETURNING id;", sqlErr)) return 0;
+        bindText(q.get(), 1, name);
+        sqlite3_bind_int64(q.get(), 2, toSigned64(nowSec));
+        bindText(q.get(), 3, token);
+        PlayerId id = 0;
+        // Stepped to its end, or the change would not be kept.
+        while (sqlite3_step(q.get()) == SQLITE_ROW) id = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        if (id != 0) return id;
+    }
+    Stmt ins;
+    if (!ins.prepare(db_, "INSERT INTO players (token, name, seen_at) VALUES (?,?,?);", sqlErr)) return 0;
+    if (known) bindText(ins.get(), 1, token);      // a guest has none
+    bindText(ins.get(), 2, name);
+    sqlite3_bind_int64(ins.get(), 3, toSigned64(nowSec));
+    return sqlite3_step(ins.get()) == SQLITE_DONE ? toUnsigned64(sqlite3_last_insert_rowid(db_)) : 0;
+}
+
+bool WorldStore::hasTradeLink(PlayerId playerId, const PlanetKey& planet) {
+    std::string sqlErr;
+    Stmt q;
+    if (!q.prepare(db_,
+                   "SELECT 1 FROM player_links WHERE player_id=? AND galaxy_x=? AND galaxy_y=? AND galaxy_z=? AND cell_level=? "
+                   "AND cell_x=? AND cell_y=? AND cell_z=? AND star_idx=? AND planet_idx=?;",
+                   sqlErr)) {
+        return false;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    bindPlanet(q.get(), 2, planet);
+    return sqlite3_step(q.get()) == SQLITE_ROW;
+}
+
+std::vector<build::OutpostCapabilities> WorldStore::outpostsOf(PlayerId playerId, const PlanetKey& planet) {
+    std::vector<build::OutpostCapabilities> out;
+    std::string sqlErr;
+    Stmt q;
+    if (!db_ || !q.prepare(db_,
+                           "SELECT s.parcel_id, s.prefab_id FROM structures s JOIN parcels p ON s.parcel_id = p.id "
+                           "WHERE p.owner_id=? AND p.galaxy_x=? AND p.galaxy_y=? AND p.galaxy_z=? AND p.cell_level=? "
+                           "AND p.cell_x=? AND p.cell_y=? AND p.cell_z=? AND p.star_idx=? AND p.planet_idx=? ORDER BY s.parcel_id;",
+                           sqlErr)) {
+        return out;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    bindPlanet(q.get(), 2, planet);
+    std::vector<StructureRecord> of;      // the structures of one parcel
+    auto close = [&] {
+        if (!of.empty()) out.push_back(build::computeOutpostCapabilities(of));
+        of.clear();
+    };
+    while (sqlite3_step(q.get()) == SQLITE_ROW) {
+        StructureRecord s;
+        s.parcelId = toUnsigned64(sqlite3_column_int64(q.get(), 0));
+        s.prefabId = uint16_t(sqlite3_column_int(q.get(), 1));
+        if (!of.empty() && of.back().parcelId != s.parcelId) close();
+        of.push_back(s);
+    }
+    close();
+    return out;
+}
+
+double WorldStore::beaconTradeBonus(PlayerId playerId, const PlanetKey& planet) {
+    double best = 0.0;
+    for (const build::OutpostCapabilities& caps : outpostsOf(playerId, planet)) best = std::max(best, caps.beaconTradeBonus);
+    return best;
+}
+
+bool WorldStore::firstClaim(PlayerId playerId, const std::string& claim) {
+    std::string sqlErr;
+    Stmt ins;
+    if (!ins.prepare(db_, "INSERT OR IGNORE INTO player_claims (player_id, claim) VALUES (?,?);", sqlErr)) return false;
+    sqlite3_bind_int64(ins.get(), 1, toSigned64(playerId));
+    bindText(ins.get(), 2, claim);
+    return sqlite3_step(ins.get()) == SQLITE_DONE && sqlite3_changes(db_) == 1;
+}
+
+// What goes into the hold of a deposit he mines: no more than there is left of it for him. What each has
+// dug out is kept, or he would find the deposit whole again by coming back.
+bool WorldStore::mineDeposit(WalletState& w, const PlanetKey& planet, uint32_t resource, double units) {
+    const double rig = std::max(1.0, extractorYieldMultiplier(w.upgrades));
+    std::string sqlErr;
+    const double dug = minedOf(w.playerId, planet, resource);      // units of the deposit; the rig makes more of each
+    const double room = std::max(0.0, maxMaterialsCapacity(w.upgrades) - w.materials);
+    const double yield = std::min({units, room, std::max(0.0, play::kDeposit - dug) * rig});
+    w.materials += yield;
+    Stmt ins;
+    if (!ins.prepare(db_,
+                     "INSERT OR REPLACE INTO mined (player_id, galaxy_x, galaxy_y, galaxy_z, cell_level, cell_x, cell_y, cell_z, "
+                     "star_idx, planet_idx, resource_id, units) VALUES (?,?,?,?,?,?,?,?,?,?,?,?);",
+                     sqlErr)) {
+        return false;
+    }
+    sqlite3_bind_int64(ins.get(), 1, toSigned64(w.playerId));
+    bindPlanet(ins.get(), 2, planet);
+    sqlite3_bind_int64(ins.get(), 11, int64_t(resource));
+    sqlite3_bind_double(ins.get(), 12, dug + yield / rig);
+    return sqlite3_step(ins.get()) == SQLITE_DONE;
+}
+
+bool WorldStore::addCores(PlayerId playerId, int count) {
+    WalletSavepoint sp(db_);
+    if (!sp.active() || playerId == 0) return false;
+    WalletState w = getOrCreateWallet(playerId);
+    if (w.cores + count < 0 || w.cores + count > play::kCoresHeld) return false;
+    w.cores += count;
+    return saveWallet(w) && sp.commit();
+}
+
+double WorldStore::minedOf(PlayerId playerId, const PlanetKey& planet, uint32_t resource) {
+    std::string sqlErr;
+    Stmt q;
+    if (!q.prepare(db_,
+                   "SELECT units FROM mined WHERE player_id=? AND galaxy_x=? AND galaxy_y=? AND galaxy_z=? AND cell_level=? "
+                   "AND cell_x=? AND cell_y=? AND cell_z=? AND star_idx=? AND planet_idx=? AND resource_id=?;",
+                   sqlErr)) {
+        return 0.0;
+    }
+    sqlite3_bind_int64(q.get(), 1, toSigned64(playerId));
+    bindPlanet(q.get(), 2, planet);
+    sqlite3_bind_int64(q.get(), 11, int64_t(resource));
+    return sqlite3_step(q.get()) == SQLITE_ROW ? sqlite3_column_double(q.get(), 0) : 0.0;
+}
+
+double WorldStore::depositLeft(PlayerId playerId, const PlanetKey& planet, uint32_t resource) {
+    return std::max(0.0, play::kDeposit - minedOf(playerId, planet, resource));
+}
+
+bool WorldStore::awardEmptiedDeposit(PlayerId playerId, const PlanetKey& planet, uint32_t resource) {
+    StarSystem sys;
+    if (playerId == 0 || resource < kFirstDepositId || !systemOf(planet, sys)) return false;
+    WalletSavepoint sp(db_);
+    if (!sp.active()) return false;
+    const Planet& p = sys.planets[size_t(planet.planet)];
+    const bool ruins = classifyPlanet(p, planet == hub_).state == SettlementState::Ruins;
+    // Where the deposits lie does not depend on the gate, which only has a say in the cores.
+    for (const ResourceNode& n : systemResources(sys, planet.galaxy, hub_, true)) {
+        if (n.planet != planet.planet || n.id != resource) continue;
+        if (minedOf(playerId, planet, resource) < play::kDeposit - 1.0) break;      // it was not he who dug it out
+        WalletState w = getOrCreateWallet(playerId);
+        const RareYield y = rareYieldOfDeposit(p.type, ruins || n.kind == ResourceKind::Debris, inCrystalCavern(p.seed, p.type, p.radiusKm * 1000.0, n.dir),
+                                               extractorYieldMultiplier(w.upgrades));
+        w.rare.add(y.resource, y.quantity);
+        if (!saveWallet(w)) return false;
+        break;
+    }
+    // Whole again for everyone when it comes back.
+    std::string sqlErr;
+    Stmt del;
+    if (!del.prepare(db_,
+                     "DELETE FROM mined WHERE galaxy_x=? AND galaxy_y=? AND galaxy_z=? AND cell_level=? AND cell_x=? AND cell_y=? "
+                     "AND cell_z=? AND star_idx=? AND planet_idx=? AND resource_id=?;",
+                     sqlErr)) {
+        return false;
+    }
+    bindPlanet(del.get(), 1, planet);
+    sqlite3_bind_int64(del.get(), 10, int64_t(resource));
+    return sqlite3_step(del.get()) == SQLITE_DONE && sp.commit();
+}
+
+ActionError WorldStore::applyAccountAction(PlayerId playerId, const net::AccountActionMsg& action, const ZoneKey& at, int rank, uint64_t nowSec,
+                                           WalletState& out, std::string& outMsg) {
+    using Kind = net::AccountActionKind;
+    outMsg.clear();
+    auto refuse = [&](ActionError error, const char* why) {
+        outMsg = why;
+        return error;
+    };
+    if (!db_ || playerId == 0) return refuse(ActionError::InternalError, "database unavailable");
+    WalletSavepoint sp(db_);      // refused half-way through, nothing of it stays
+    if (!sp.active()) return refuse(ActionError::InternalError, "database unavailable");
+    WalletState w = getOrCreateWallet(playerId);
+    const PlanetKey& planet = action.planet;
+
+    // All but crafting and the rewards for what he knows takes being there.
+    const bool there = at.inSystem && planet.planet >= 0 && at.planetKey() == planet;
+    StarSystem sys;
+    auto settlement = [&] {
+        if (!there || !systemOf(planet, sys)) return false;
+        const SettlementState state = classifyPlanet(sys.planets[size_t(planet.planet)], planet == hub_).state;
+        return state == SettlementState::Outpost || state == SettlementState::Metropolis;
+    };
+    auto pay = [&](int64_t price) {
+        if (price < 0 || w.credits < price) return false;
+        w.credits -= price;
+        return true;
+    };
+    auto earn = [&](int64_t credits) { w.credits += std::min(credits, std::numeric_limits<int64_t>::max() - w.credits); };
+    constexpr const char* kPoor = "Insufficient credits";
+    constexpr const char* kNoSettlement = "no living settlement here";
+    constexpr const char* kPaidAlready = "this reward was already paid here";
+
+    switch (action.kind) {
+        case Kind::BuyMaterials: {
+            if (!settlement()) return refuse(ActionError::PermissionDenied, kNoSettlement);
+            const double cap = maxMaterialsCapacity(w.upgrades);
+            if (w.materials >= cap - 1e-6) return refuse(ActionError::QuotaExceeded, "the materials hold is full");
+            if (!pay(kMaterialsPackCost)) return refuse(ActionError::InvalidArgument, kPoor);
+            w.materials = std::min(cap, w.materials + kMaterialsPackAmount);
+            break;
+        }
+        case Kind::BuyCore:
+            if (!settlement()) return refuse(ActionError::PermissionDenied, kNoSettlement);
+            if (w.cores >= play::kCoresHeld) return refuse(ActionError::QuotaExceeded, "the hold takes no more energy cores");
+            if (!pay(kEnergyCoreCost)) return refuse(ActionError::InvalidArgument, kPoor);
+            ++w.cores;
+            break;
+        case Kind::BuyUpgrade: {
+            int* level = action.a < uint32_t(kUpgradeCount) ? upgradeSlot(w.upgrades, int(action.a)) : nullptr;
+            if (!level) return refuse(ActionError::InvalidArgument, "no such upgrade");
+            const bool onPad = action.b == 1;
+            if (onPad) {
+                const auto mine = there ? outpostsOf(playerId, planet) : std::vector<build::OutpostCapabilities>{};
+                if (std::none_of(mine.begin(), mine.end(), [](const auto& caps) { return caps.hasLandingPad; }))
+                    return refuse(ActionError::PermissionDenied, "you have no landing pad here");
+            } else if (!settlement()) {
+                return refuse(ActionError::PermissionDenied, kNoSettlement);
+            }
+            const int64_t cost = effectiveUpgradeCost(*level, upgradeBaseCost(int(action.a)), onPad);
+            if (cost < 0) return refuse(ActionError::QuotaExceeded, "already at max level");
+            if (!pay(cost)) return refuse(ActionError::InvalidArgument, kPoor);
+            ++*level;
+            break;
+        }
+        case Kind::AcceptContract: {
+            if (w.contract) return refuse(ActionError::AlreadyExists, "deliver your active contract first");
+            if (!settlement()) return refuse(ActionError::PermissionDenied, kNoSettlement);
+            const auto gal = universe_->galaxyAt(planet.galaxy);
+            if (!gal) return refuse(ActionError::NotFound, "no such contract");
+            const std::vector<Contract> offered = generateSettlementContracts(Galaxy(gal->params), planet.galaxy, sys, planet.planet, hub_, 3);
+            const auto it = std::find_if(offered.begin(), offered.end(), [&](const Contract& c) { return c.id == action.b; });
+            if (it == offered.end()) return refuse(ActionError::NotFound, "no such contract");
+            w.contract = *it;
+            break;
+        }
+        case Kind::DeliverContract:
+            if (!w.contract) return refuse(ActionError::NotFound, "no contract was accepted on this server");
+            if (!there || w.contract->to != planet) return refuse(ActionError::PermissionDenied, "the delivery is due elsewhere");
+            earn(int64_t(std::llround(double(w.contract->reward) * contractPayoutMultiplier(rank))));
+            w.contract.reset();
+            break;
+        case Kind::FundTradeLink: {
+            if (!there) return refuse(ActionError::PermissionDenied, "you are not there");
+            if (hasTradeLink(playerId, planet)) return refuse(ActionError::AlreadyExists, "this world has its trade link");
+            if (w.tradeLinks.size() >= net::kMaxTradeLinks) return refuse(ActionError::QuotaExceeded, "too many trade links");
+            const auto mine = outpostsOf(playerId, planet);
+            if (std::none_of(mine.begin(), mine.end(), canEstablishAutomatedLink))
+                return refuse(ActionError::PermissionDenied, "it takes a LandingPad and a BeaconPylon");
+            if (!pay(kAutomatedTradeLinkCost)) return refuse(ActionError::InvalidArgument, kPoor);
+            Stmt ins;
+            if (!ins.prepare(db_, "INSERT INTO player_links VALUES (?,?,?,?,?,?,?,?,?,?);", outMsg)) return ActionError::InternalError;
+            sqlite3_bind_int64(ins.get(), 1, toSigned64(playerId));
+            bindPlanet(ins.get(), 2, planet);
+            if (sqlite3_step(ins.get()) != SQLITE_DONE) return refuse(ActionError::InternalError, "database write failed");
+            w.tradeLinks.push_back(planet);
+            break;
+        }
+        case Kind::MineDeposit:
+            if (!there) return refuse(ActionError::PermissionDenied, "you are not there");
+            if (action.a < kFirstDepositId || !resourceExists(planet, action.a)) return refuse(ActionError::NotFound, "nothing of the kind lies there");
+            if (ledger_.taken(planet, action.a, nowSec)) return refuse(ActionError::AlreadyExists, "someone has emptied it already");
+            if (!(action.units > 0.0)) return refuse(ActionError::InvalidArgument, "nothing was mined");
+            if (!mineDeposit(w, planet, action.a, action.units)) return refuse(ActionError::InternalError, "database write failed");
+            break;
+        case Kind::Craft: {
+            if (action.a >= uint32_t(kBlueprintCount)) return refuse(ActionError::InvalidArgument, "no such blueprint");
+            const BlueprintId id = BlueprintId(action.a);
+            if (blueprintSpec(id).rewardCores > 0 && w.cores >= play::kCoresHeld) return refuse(ActionError::QuotaExceeded, "the hold takes no more energy cores");
+            if (!spendBlueprintInputs(id, w.materials, w.rare)) return refuse(ActionError::InvalidArgument, "insufficient resources");
+            const BlueprintSpec& spec = blueprintSpec(id);
+            w.materials = std::max(w.materials, std::min(maxMaterialsCapacity(w.upgrades), w.materials + spec.rewardMaterials));
+            earn(spec.rewardCredits);
+            w.cores = std::min(play::kCoresHeld, w.cores + spec.rewardCores);
+            break;
+        }
+        case Kind::ClaimMilestone:
+            if (action.a >= uint32_t(kMilestoneCount)) return refuse(ActionError::InvalidArgument, "no such reward");
+            if (!firstClaim(playerId, "milestone " + std::to_string(action.a))) return refuse(ActionError::AlreadyExists, kPaidAlready);
+            earn(milestoneSpec(MilestoneId(action.a)).rewardCredits);
+            break;
+        case Kind::ClaimCodex: {
+            const CodexEntryKind kind = CodexEntryKind(std::min<uint32_t>(action.a, 255));
+            if (action.a > uint32_t(CodexEntryKind::Phenomenon) || action.b >= uint64_t(CodexState{}.totalEntries(kind)))
+                return refuse(ActionError::InvalidArgument, "no such reward");
+            if (!firstClaim(playerId, "codex " + std::to_string(action.a) + " " + std::to_string(action.b)))
+                return refuse(ActionError::AlreadyExists, kPaidAlready);
+            earn(kCodexDiscoveryCredits);
+            break;
+        }
+        case Kind::ClaimLore:
+            if (action.a >= uint32_t(kLoreTabletCount)) return refuse(ActionError::InvalidArgument, "no such reward");
+            if (!firstClaim(playerId, "lore " + std::to_string(action.a))) return refuse(ActionError::AlreadyExists, kPaidAlready);
+            earn(kLoreDecodeCredits);
+            break;
+        case Kind::ClaimWormhole:
+            if (!at.inSystem || at.galaxy != planet.galaxy || at.star != planet.star || !systemAt(planet.galaxy, planet.star, sys) || !sys.wormhole ||
+                action.b == 0 || sys.wormhole->pairId != action.b)
+                return refuse(ActionError::NotFound, "no such wormhole here");
+            if (!firstClaim(playerId, "wormhole " + std::to_string(action.b))) return refuse(ActionError::AlreadyExists, kPaidAlready);
+            earn(kWormholeFirstTraversalCredits);
+            break;
+        case Kind::ClaimEarth:
+            // Whoever comes into the system of the Sun has found it.
+            if (!at.inSystem || at.galaxy != kEarthPlanetKey.galaxy || at.star != kEarthPlanetKey.star)
+                return refuse(ActionError::PermissionDenied, "this is not Earth");
+            if (!firstClaim(playerId, "earth")) return refuse(ActionError::AlreadyExists, kPaidAlready);
+            earn(kFindEarthCreditBonus);
+            break;
+        default: return refuse(ActionError::InvalidArgument, "unknown request");
+    }
+    if (!saveWallet(w) || !sp.commit()) return refuse(ActionError::InternalError, "database write failed");
+    out = std::move(w);
+    return ActionError::Ok;
 }
 
 }  // namespace wx::server

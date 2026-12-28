@@ -11,10 +11,13 @@
 #include <utility>
 #include <vector>
 
+#include "build/outpost_ops.h"
 #include "galaxy/system.h"
 #include "galaxy/universe.h"
 #include "net/protocol.h"
 #include "world/community_event.h"
+#include "world/contracts.h"
+#include "world/crafting.h"
 #include "world/gate_state.h"
 #include "world/trade.h"
 #include "world/types.h"
@@ -50,6 +53,11 @@ struct WalletState {
     int64_t credits = kDefaultWalletCredits;
     double materials = kDefaultWalletMaterials;
     std::array<int32_t, 8> cargo{};
+    int cores = 0;
+    ResourcePouch rare;
+    ShipUpgrades upgrades;
+    std::optional<Contract> contract;
+    std::vector<PlanetKey> tradeLinks;
 };
 
 class WorldStore {
@@ -122,11 +130,12 @@ public:
     // Applies time-based mean reversion on read and persists bounded supply/demand shifts on trade.
     ActionError loadMarketSnapshot(const PlanetKey& planet, uint64_t nowSec, net::MarketSnapshotMsg& out,
                                    std::string& outMsg);
+    // `outTotal`: what the whole order costs or brings (marketOrderTotal), in both.
     ActionError previewMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
-                                   uint64_t nowSec, int64_t& outUnitPrice, std::string& outMsg);
+                                   uint64_t nowSec, int64_t& outTotal, std::string& outMsg, double marginBonus = 0.0);
     ActionError executeMarketTrade(const PlanetKey& planet, uint8_t commodityId, int32_t quantity, bool isBuy,
                                    const std::string& traderName, uint64_t nowSec, net::MarketUpdateMsg& outUpdate,
-                                   int64_t& outUnitPrice, std::string& outMsg);
+                                   int64_t& outTotal, std::string& outMsg, double marginBonus = 0.0);
 
     // Human-readable star system name for server-side announcements.
     std::string systemNameOf(const PlanetKey& planet);
@@ -147,19 +156,42 @@ public:
     bool loadCommunityEvent(CommunityEventState& out, std::string& error);
     bool saveCommunityEvent(const CommunityEventState& ev, std::string& error);
 
-    // Server-authoritative player wallets & economy validation (Protocol v13).
+    // The number of the pilot who holds this token, the same at each connection: a new one the first
+    // time it is seen, and each time for a guest, who has none. 0 when the database fails.
+    PlayerId playerForToken(const std::string& token, const std::string& name, uint64_t nowSec);
+
+    // Server-authoritative player accounts.
     WalletState getOrCreateWallet(PlayerId playerId);
     bool adjustWallet(PlayerId playerId, int64_t deltaCredits, double deltaMaterials,
                       WalletState* outWallet = nullptr);
     bool executeAuthoritativeTrade(PlayerId playerId, const PlanetKey& planet, uint8_t commodity, int32_t quantity,
-                                   bool isBuy, double pricePerUnit, WalletState* outWallet = nullptr,
+                                   bool isBuy, int64_t totalCredits, WalletState* outWallet = nullptr,
                                    std::string* outReason = nullptr);
     bool spendStructureMaterials(PlayerId playerId, double cost, WalletState* outWallet = nullptr);
     bool refundStructureMaterials(PlayerId playerId, double refund, WalletState* outWallet = nullptr);
+    // A purchase, a reward, ore mined or something crafted (net::AccountActionKind), by a pilot who is `at`
+    // that place with that explorer rank. Done entirely, or refused with the reason and nothing changed.
+    ActionError applyAccountAction(PlayerId playerId, const net::AccountActionMsg& action, const ZoneKey& at, int rank, uint64_t nowSec,
+                                   WalletState& out, std::string& outMsg);
+    // Energy cores put in his hold, or taken from it (negative). False when it does not hold as many.
+    bool addCores(PlayerId playerId, int count);
+    // The rare resources of a deposit he has just emptied, when it was he who mined it.
+    bool awardEmptiedDeposit(PlayerId playerId, const PlanetKey& planet, uint32_t resource);
+    // What is left for him of a deposit, in units.
+    double depositLeft(PlayerId playerId, const PlanetKey& planet, uint32_t resource);
+    // What the beacon pylons of his outposts on that world take off a merchant's margin there.
+    double beaconTradeBonus(PlayerId playerId, const PlanetKey& planet);
 
 private:
     bool initSchema(std::string& error);
     bool loadLedger(std::string& error);
+    bool saveWallet(const WalletState& w);
+    bool hasTradeLink(PlayerId playerId, const PlanetKey& planet);
+    std::vector<build::OutpostCapabilities> outpostsOf(PlayerId playerId, const PlanetKey& planet);   // one for each of his parcels
+    bool firstClaim(PlayerId playerId, const std::string& claim);      // false when it was made before
+    double minedOf(PlayerId playerId, const PlanetKey& planet, uint32_t resource);
+    bool mineDeposit(WalletState& w, const PlanetKey& planet, uint32_t resource, double units);
+    bool systemAt(const GalaxyCell& galaxy, const StarId& star, StarSystem& out);
     // The system of a world, made again from the seed; false when there is none or it has no such planet.
     bool systemOf(const PlanetKey& planet, StarSystem& out);
     bool resourceExists(const PlanetKey& planet, uint32_t resource);

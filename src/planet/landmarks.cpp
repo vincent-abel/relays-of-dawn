@@ -276,4 +276,13 @@ double evaluateLandmarkFieldKm(uint64_t planetSeed, PlanetType type, double plan
     return totalDeltaM / 1000.0;
 }
 
+bool inCrystalCavern(uint64_t planetSeed, PlanetType type, double planetRadiusM, const dvec3& dir) {
+    const dvec3 at = normalize(dir);
+    for (const SurfaceLandmark& lm : generatePlanetLandmarks(planetSeed, type, planetRadiusM, at, 60.0)) {
+        if (lm.kind != LandmarkKind::CrystalCavern) continue;
+        if (std::acos(clampd(dot(lm.unitDir, at), -1.0, 1.0)) * planetRadiusM <= lm.radiusM) return true;
+    }
+    return false;
+}
+
 }  // namespace wx

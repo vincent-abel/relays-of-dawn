@@ -547,7 +547,8 @@ bool Game::interactLoreMonolith() {
     if (res.isNew) {
         ReputationAward rep;
         if (rulesHold()) {
-            progress_.here().credits += res.credits;
+            earn(res.credits);
+            claimReward(net::AccountActionKind::ClaimLore, mono.tabletId);
             rep = awardCodexDiscovery(reputation(), res.xp);
             keepProgress();
         }

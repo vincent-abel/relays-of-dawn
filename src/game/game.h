@@ -336,6 +336,7 @@ private:
         NodeNotes& notes() override;
         Hold& hold() override;
         void holdChanged() override;
+        void mined(const PlanetKey& planet, uint32_t id, double units) override;
         double maxMaterials() const override;
         double extractorMultiplier() const override;
         std::optional<std::pair<RareResource, int>> awardRareResource(const ResourceNode& node, double extractorMult) override;
@@ -1162,7 +1163,8 @@ private:
         void marketSnapshot(const net::MarketSnapshotMsg& snapshot) override;
         void marketUpdate(const net::MarketUpdateMsg& update) override;
         void marketTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
-                                 bool accepted, int64_t unitPrice, const std::string& why) override;
+                                 bool accepted, int64_t total, const std::string& why) override;
+        void accountAnswered(const net::AccountActionMsg& action, bool accepted, const std::string& why) override;
         void coopBeacon(const net::CoopBeaconMsg& beacon) override;
         void relayCoopBonus(const net::RelayCoopBonusMsg& bonus) override;
         void visitorTip(const net::VisitorTipMsg& tip) override;
@@ -1175,6 +1177,24 @@ private:
     };
     NetLink netLink_{*this};
     NetSession net_{netLink_};
+    // On a server, his account is the server's (game_account.cpp): what the pilot buys, earns and mines
+    // is asked of it, and what it says of the account replaces what is shown.
+    std::optional<net::WalletSyncMsg> account_;      // as last told
+    net::AccountActionMsg minedOre_;                 // in the hold, not told to the server yet
+    double minedSentAt_ = -1e9, deliveryAskedAt_ = -1e9;
+    bool earthToClaim_ = false;                      // not known to be paid by the server yet
+    double earthAskedAt_ = -1e9;
+    bool deliveryRefused_ = false;                   // and said so
+    void earn(int64_t credits);                      // paid here when alone; on a server, by the server
+    void claimReward(net::AccountActionKind kind, uint32_t a = 0, uint64_t b = 0);   // a reward paid once
+    bool askAccount(net::AccountActionKind kind, uint32_t a = 0, uint64_t b = 0);    // false while the same is asked already
+    void sendMinedOre();
+    void updateAccount();                            // each frame
+    void showAccount();                              // `account_`, in the hold and the purse
+    void onAccountAnswered(const net::AccountActionMsg& action, bool accepted, const std::string& why);
+    void contractDelivered();
+    void blueprintCrafted(BlueprintId id, double materialsAdded);
+    void upgradeInstalled(int which, int level, int64_t cost, bool atPad);
     NetSituation netSituation() const;       // where the player is, for the session
     struct ActiveCoopBeacon {
         net::CoopBeaconMsg msg;
@@ -1282,7 +1302,7 @@ private:
     void applyOnlineMarketSnapshot(const net::MarketSnapshotMsg& snapshot);
     void applyOnlineMarketUpdate(const net::MarketUpdateMsg& update);
     void onOnlineTradeAnswered(const PlanetKey& planet, Commodity commodity, int quantity, bool isBuy,
-                               bool accepted, int64_t unitPrice, const std::string& why);
+                               bool accepted, int64_t total, const std::string& why);
     void tradeBuy(int qty);
     void tradeSell(int qty);
     bool tradeUiKey(int key);

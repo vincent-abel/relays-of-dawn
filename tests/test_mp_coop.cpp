@@ -254,6 +254,11 @@ void testServerCoopRelayAndVisitorRefuel() {
     (void)ada.drainRelayCoopBonuses();
     (void)kai.drainRelayCoopBonuses();
 
+    // Not without a core in the hold.
+    CHECK(ada.installCore(dormantGate) != 0);
+    pump(srv, {&ada, &kai}, 15);
+    CHECK(srv.store().getOrCreateWallet(ada.localPlayerId()).credits == 1000);
+    CHECK(srv.store().addCores(ada.localPlayerId(), play::kCoresPerGate));
     for (int i = 0; i < play::kCoresPerGate; ++i) {
         CHECK(ada.installCore(dormantGate) != 0);
         pump(srv, {&ada, &kai}, 15);
@@ -294,8 +299,14 @@ void testServerCoopRelayAndVisitorRefuel() {
         CHECK(kaiBonuses[0].bonusXp == 100);
     }
 
+    // The bounty for the gate, once, and the cores are gone.
+    CHECK(srv.store().getOrCreateWallet(ada.localPlayerId()).cores == 0);
+    CHECK(srv.store().getOrCreateWallet(ada.localPlayerId()).credits == 1000 + 250 + kRelayReigniteBaseCredits + kRelayReigniteFirstBonusCredits);
+
     // 2) Visitor Outpost LandingPad Refuel + Tip + Cooldown.
     const PlanetKey hub = srv.hubPlanet();
+    ps.zone = ZoneKey{hub.galaxy, true, hub.star, hub.planet};
+    kai.sendPlayerState(ps);
     const server::PlanetGeometry geom = srv.store().resolvePlanet(hub);
     CHECK(geom.valid && geom.landable);
     // Pick an anchor direction opposite the gate site so it is well outside the protected plaza.

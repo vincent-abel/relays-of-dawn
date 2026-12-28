@@ -82,6 +82,8 @@ void usage() {
         "  --probes N[,STEP]     for scripted checks: launch the probes and scan N times from radius step STEP,\n"
         "                        each time centred on the best signature one step tighter\n"
         "  --progress-file PATH  file where the fuel, the cores, the materials, the gates lit and the names are kept\n"
+        "  --identity-file PATH  file of the secrets by which the servers know the pilot: one for each pilot\n"
+        "                        who plays on this machine\n"
         "  --press LIST          for scripted checks: keys pressed by themselves, as in interact@5,jump@8 or interact@3+20 (held);\n"
         "                      also click, enter and key:X, for a digit or a capital letter\n"
         "  --play-rules          for scripted checks: a scene plays by the rules (dormant gates, fuel, materials)\n"
@@ -252,6 +254,7 @@ int main(int argc, char** argv) {
         else if (a == "--settings-file") opt.settingsFile = value();
         else if (a == "--bookmarks-file") opt.bookmarksFile = value();
         else if (a == "--known-file") opt.knownFile = value();
+        else if (a == "--identity-file") opt.identityFile = value();
         else if (a == "--progress-file") opt.progressFile = value();
         else if (a == "--press") {
             // "interact@5,fast@2+3": the action, when, and how long it stays down.

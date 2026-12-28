@@ -5,14 +5,15 @@
 
 namespace wx {
 
-bool NetSession::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank) {
+bool NetSession::connect(const std::string& host, uint16_t port, const std::string& playerName, uint8_t explorerRank,
+                         const std::string& token) {
     disconnect();
     serverHost_ = host;
     playerName_ = playerName;
     client_ = std::make_unique<net::NetClient>();
     lastState_ = net::ConnectionState::Disconnected;
     std::string err;
-    if (client_->connect(host, port, playerName, 0, err, explorerRank)) return true;
+    if (client_->connect(host, port, playerName, 0, err, explorerRank, token)) return true;
     host_.notify("Offline: " + err);
     return false;
 }
@@ -224,6 +225,14 @@ bool NetSession::answered(const net::ActionResultMsg& r) {
                                   int64_t(r.createdId), r.message);
         return true;
     }
+    for (auto it = accountRequests_.begin(); it != accountRequests_.end(); ++it) {
+        if (it->requestId != r.requestId) continue;
+        net::AccountActionMsg action = *it;
+        if (action.kind == net::AccountActionKind::MineDeposit) action.units = double(r.createdId) / net::kLeftScale;
+        accountRequests_.erase(it);
+        host_.accountAnswered(action, ok, r.message);
+        return true;
+    }
     return false;
 }
 
@@ -235,6 +244,7 @@ void NetSession::dropRequests() {
     for (const MarketTradeRequest& m : std::exchange(marketTradeRequests_, {})) {
         host_.marketTradeAnswered(m.planet, m.commodity, m.quantity, m.isBuy, false, 0, why);
     }
+    for (const net::AccountActionMsg& a : std::exchange(accountRequests_, {})) host_.accountAnswered(a, false, why);
     nameRequests_.clear();
 }
 
@@ -335,6 +345,16 @@ bool NetSession::marketTrade(const PlanetKey& planet, Commodity commodity, int q
     const uint32_t id = online() ? client_->marketTrade(planet, uint8_t(commodity), int32_t(quantity), isBuy) : 0;
     if (id) marketTradeRequests_.push_back({id, planet, commodity, quantity, isBuy});
     return id != 0;
+}
+
+bool NetSession::accountAction(const net::AccountActionMsg& action) {
+    const uint32_t id = online() ? client_->accountAction(action) : 0;
+    if (id) accountRequests_.emplace_back(action).requestId = id;
+    return id != 0;
+}
+
+bool NetSession::accountPending(net::AccountActionKind kind) const {
+    return std::any_of(accountRequests_.begin(), accountRequests_.end(), [&](const net::AccountActionMsg& a) { return a.kind == kind; });
 }
 
 bool NetSession::sendCoopBeacon(const net::CoopBeaconMsg& beacon) {

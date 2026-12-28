@@ -15,7 +15,7 @@ An open-universe 3D space exploration, base-building, and persistent multiplayer
 - **Living Worlds, Volumetric Weather & Survival** — 4 civilization eras (**Prehistoric** to **Sci-Fi Metropolis**), volumetric planetary weather with 3D precipitation/fog, and **suit thermal survival** with `HabitatPod` shelter.
 - **Functional Outposts & Crafting** — Claim parcels (`P`), build (`K`) 14 prefabs in 3 styles (**Orbital Clean**, **Frontier Composite**, **Basalt Monolith**, `Y`), balance **Power/Storage Grids** (`SolarArray`, `StorageCrate`), gather biome resources, and craft blueprints (`M`).
 - **Dynamic Economy & Audio** — 8 trade commodities, courier contracts, procedural 12-theme contextual score & onboard radio (`Esc > Audio`), per-surface Foley footsteps, **EN/FR localization**, and **gamepad support**.
-- **Persistent Multiplayer (Protocol v12)** — Dedicated TCP + SQLite server with real-time ships & liveries, Explorer Ranks, **Co-op Beacons (`Shift+B`)**, **Squads (`/squad`)**, **Parcel Permissions (`Shift+P`)**, **Galactic Community Events**, visitor `LandingPad` refueling, and **LAN UDP Auto-Discovery**.
+- **Persistent Multiplayer (Protocol v14)** — Dedicated TCP + SQLite server with real-time ships & liveries, Explorer Ranks, **Co-op Beacons (`Shift+B`)**, **Squads (`/squad`)**, **Parcel Permissions (`Shift+P`)**, **Galactic Community Events**, visitor `LandingPad` refueling, and **LAN UDP Auto-Discovery**.
 
 ---
 
@@ -95,6 +95,6 @@ Full gamepad controls are supported for flight, on-foot traversal, and menus. Ru
 - `src/world/` — Crockford addresses, relays, wormholes, codex, lore, crafting, trade, reputation, community events
 - `src/build/` — Modular parcel claims, 14 prefabs, 3 architectural styles, power/storage grid, OBB placement
 - `src/render/` — OpenGL 4.5 PBR renderer, glTF loader, shadows, SSAO, bloom, auroras, water, cockpits, 3D routes
-- `src/net/` & `src/server/` — Non-blocking TCP Protocol v12, LAN UDP discovery, SQLite persistent world server
+- `src/net/` & `src/server/` — Non-blocking TCP Protocol v14, LAN UDP discovery, SQLite persistent world server
 - `src/audio/` — Pure procedural synthesizer (12-theme soundtrack, Foley footsteps, weather & relay audio)
 - `tools/` — Blender PBR `.glb` generators and CC0 Poly Haven asset fetch scripts

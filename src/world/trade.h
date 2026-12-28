@@ -99,13 +99,22 @@ void recoverCommodity(MarketCommodityState& item, uint64_t lastUpdateSec, uint64
 // Advances dynamic stock & priceFactor toward equilibrium based on elapsed time.
 void recoverMarket(MarketState& market, uint64_t nowSec);
 
-// Bounded dynamic priceFactor delta for a trade of `qty` units against `targetStock`.
+// How much of it the market deals in, which says how far an order moves its price. The modules of an
+// outpost make its stock larger, not this: built between a purchase and a sale they would make a gain.
+int marketDepth(const MarketState& market, uint64_t universeSeed, Commodity c);
+
+// Bounded dynamic priceFactor delta for a trade of `qty` units against `targetStock` (marketDepth()).
 double marketPriceShiftStep(int targetStock, int qty);
 
 // Current unit prices (credits) for buying from or selling to `market`.
-// Optional `marginBonus` (e.g. from BeaconPylon outposts, 0..0.16) discounts buy price and boosts sell price.
+// The price of the next unit. Optional `marginBonus` (from BeaconPylon outposts, 0..0.16) takes off a part
+// of the merchant's margin, never all of it: what is bought here always sells here for less.
 int64_t marketBuyPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus = 0.0);
 int64_t marketSellPrice(const MarketState& market, uint64_t universeSeed, Commodity c, double marginBonus = 0.0);
+// What a whole order costs or brings: each unit moves the price, and is paid at the price it finds.
+// Buying then selling back, in any number of orders, therefore loses the margin.
+int64_t marketOrderTotal(const MarketState& market, uint64_t universeSeed, Commodity c, int qty, bool isBuy,
+                         double marginBonus = 0.0);
 
 // Ratio of current mid-price to the commodity's galactic basePrice (<1 cheap, >1 expensive).
 double marketPriceRatio(const MarketState& market, uint64_t universeSeed, Commodity c);

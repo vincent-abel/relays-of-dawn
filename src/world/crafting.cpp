@@ -99,6 +99,15 @@ int rareYieldForDeposit(double extractorMult) {
     return std::max(1, int(std::lround(3.0 * mult)));
 }
 
+RareYield rareYieldOfDeposit(PlanetType type, bool nearRuins, bool inCavern, double extractorMult) {
+    RareYield y{rareResourceForPlanet(type, nearRuins), rareYieldForDeposit(extractorMult)};
+    if (inCavern) {
+        if (y.resource != RareResource::Silicates) y.resource = RareResource::ExoticShards;
+        y.quantity = std::max(y.quantity + 1, int(std::lround(double(y.quantity) * 1.5)));
+    }
+    return y;
+}
+
 const BlueprintSpec& blueprintSpec(BlueprintId id) {
     static const std::array<BlueprintSpec, kBlueprintCount> kSpecs = {{
         {

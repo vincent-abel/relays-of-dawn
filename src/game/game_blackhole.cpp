@@ -71,7 +71,8 @@ void Game::updateWormhole(double dt) {
             applyCodexAward(codex().recordPhenomenon(CodexPhenomenon::OrbitalWormhole));
             if (wh.pairId != 0 && progress_.here().traversedWormholes.insert(wh.pairId).second) {
                 firstTraversal = true;
-                progress_.here().credits += kWormholeFirstTraversalCredits;
+                earn(kWormholeFirstTraversalCredits);
+                claimReward(net::AccountActionKind::ClaimWormhole, 0, wh.pairId);
                 const ReputationAward rep = awardCodexDiscovery(reputation(), kWormholeFirstTraversalXp);
                 keepProgress();
                 if (rep.rankedUp) {

@@ -79,6 +79,7 @@ public:
     virtual NodeNotes& notes() = 0;               // what is remembered of the nodes of this universe
     virtual Hold& hold() = 0;
     virtual void holdChanged() = 0;               // or the notes
+    virtual void mined(const PlanetKey& /*planet*/, uint32_t /*id*/, double /*units*/) {}   // went into the hold
     virtual double maxMaterials() const { return play::kMaterialsHeld; }
     virtual double extractorMultiplier() const { return 1.0; }
     virtual std::optional<std::pair<RareResource, int>> awardRareResource(const ResourceNode& /*node*/, double /*extractorMult*/) {

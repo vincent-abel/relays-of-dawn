@@ -73,13 +73,15 @@ int phenomenonBitIndex(CodexPhenomenon p) {
     return -1;
 }
 
-CodexAward recordBit(uint32_t& mask, int bitIndex, const char* title) {
+CodexAward recordBit(uint32_t& mask, CodexEntryKind kind, int bitIndex, const char* title) {
     CodexAward award;
     if (bitIndex < 0 || bitIndex >= 32) return award;
     const uint32_t bit = 1u << unsigned(bitIndex);
     if ((mask & bit) != 0u) return award;
     mask |= bit;
     award.isNew = true;
+    award.kind = kind;
+    award.entry = bitIndex;
     award.title = title ? title : "";
     award.credits = kCodexDiscoveryCredits;
     award.xp = kCodexDiscoveryXp;
@@ -155,19 +157,19 @@ const char* codexPhenomenonTitle(CodexPhenomenon phenomenon) {
 }
 
 CodexAward CodexState::recordBiome(PlanetType type) {
-    return recordBit(biomesMask, biomeBitIndex(type), codexBiomeTitle(type));
+    return recordBit(biomesMask, CodexEntryKind::Biome, biomeBitIndex(type), codexBiomeTitle(type));
 }
 
 CodexAward CodexState::recordEra(CivilizationEra era) {
-    return recordBit(erasMask, eraBitIndex(era), codexEraTitle(era));
+    return recordBit(erasMask, CodexEntryKind::Era, eraBitIndex(era), codexEraTitle(era));
 }
 
 CodexAward CodexState::recordStarClass(StarClass cls) {
-    return recordBit(starClassesMask, starClassBitIndex(cls), codexStarClassTitle(cls));
+    return recordBit(starClassesMask, CodexEntryKind::StarClass, starClassBitIndex(cls), codexStarClassTitle(cls));
 }
 
 CodexAward CodexState::recordPhenomenon(CodexPhenomenon phenomenon) {
-    return recordBit(phenomenaMask, phenomenonBitIndex(phenomenon), codexPhenomenonTitle(phenomenon));
+    return recordBit(phenomenaMask, CodexEntryKind::Phenomenon, phenomenonBitIndex(phenomenon), codexPhenomenonTitle(phenomenon));
 }
 
 void CodexState::recordSystemVisit(double jumpLy) {

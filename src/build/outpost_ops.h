@@ -51,7 +51,8 @@ inline constexpr double kLandingPadRefuelCooldownSec = 5.0;
 inline constexpr int64_t kVisitorRefuelTipCredits = 25;
 inline constexpr uint64_t kVisitorRefuelCooldownSec = 60;
 
-// BeaconPylon trade margin bonus (+4% sell / -4% buy per pylon, capped at +16%).
+// BeaconPylon trade bonus: 0.04 per pylon, at most 0.16, where kBeaconSpreadCut of the merchant's margin is gone.
+inline constexpr double kBeaconSpreadCut = 0.75;
 inline constexpr double kBeaconTradeBonusPer = 0.04;
 inline constexpr double kBeaconTradeBonusCap = 0.16;
 
@@ -127,9 +128,9 @@ bool canVisitorLandingPadRefuel(const ParcelRecord& parcel, const OutpostCapabil
                                 double nowSec, double lastRefuelSec,
                                 double cooldownSec = kLandingPadRefuelCooldownSec);
 
-// Applies BeaconPylon trade margin bonus (-bonus on buy, +bonus on sell), clamped to valid bounds.
-int64_t applyBeaconBuyDiscount(int64_t baseBuyPrice, double beaconTradeBonus);
-int64_t applyBeaconSellBonus(int64_t baseSellPrice, double beaconTradeBonus);
+// The share of the merchant's margin still paid with that bonus: 1 without pylons, down to
+// 1 - kBeaconSpreadCut with four. It never reaches 0, or a market would pay for what it has just sold.
+double beaconSpreadShare(double beaconTradeBonus);
 
 struct OutpostYieldSnapshot {
     int64_t credits = 0;

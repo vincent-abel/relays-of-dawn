@@ -45,6 +45,8 @@ inline constexpr uint32_t kAllPhenomenaMask = (1u << kCodexPhenomenonCount) - 1u
 
 struct CodexAward {
     bool isNew = false;
+    CodexEntryKind kind = CodexEntryKind::Biome;   // which entry it is for: its kind, and its place among them
+    int entry = 0;
     std::string title;
     int64_t credits = 0;
     int xp = 0;

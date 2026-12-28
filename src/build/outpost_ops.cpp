@@ -150,16 +150,8 @@ bool canVisitorLandingPadRefuel(const ParcelRecord& parcel, const OutpostCapabil
     return canLandingPadRefuel(caps, currentFuel, maxFuel, nowSec, lastRefuelSec, cooldownSec);
 }
 
-int64_t applyBeaconBuyDiscount(int64_t baseBuyPrice, double beaconTradeBonus) {
-    if (baseBuyPrice <= 1) return std::max<int64_t>(1, baseBuyPrice);
-    const double bonus = std::clamp(beaconTradeBonus, 0.0, kBeaconTradeBonusCap);
-    return std::max<int64_t>(1, int64_t(std::llround(double(baseBuyPrice) * (1.0 - bonus))));
-}
-
-int64_t applyBeaconSellBonus(int64_t baseSellPrice, double beaconTradeBonus) {
-    if (baseSellPrice <= 0) return 0;
-    const double bonus = std::clamp(beaconTradeBonus, 0.0, kBeaconTradeBonusCap);
-    return std::max<int64_t>(1, int64_t(std::llround(double(baseSellPrice) * (1.0 + bonus))));
+double beaconSpreadShare(double beaconTradeBonus) {
+    return 1.0 - kBeaconSpreadCut * std::clamp(beaconTradeBonus, 0.0, kBeaconTradeBonusCap) / kBeaconTradeBonusCap;
 }
 
 OutpostYieldSnapshot computeOutpostYield(const OutpostCapabilities& caps, double elapsedSec) {

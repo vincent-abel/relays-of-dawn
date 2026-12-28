@@ -63,6 +63,12 @@ double fuelScoopRate(const ShipUpgrades& u);
 double computeSolarScoopProximity(double starDistM, double starRadiusM);
 double computeSolarScoopRate(const ShipUpgrades& u, double starDistM, double starRadiusM);
 double extractorYieldMultiplier(const ShipUpgrades& u);
+// The upgrades by number, 0 to kUpgradeCount - 1, in the order of ShipUpgrades: how the market lists
+// them and how a server is asked for one. upgradeSlot() is null outside that range.
+inline constexpr int kUpgradeCount = 8;
+int* upgradeSlot(ShipUpgrades& u, int which);
+int64_t upgradeBaseCost(int which);      // 0 outside the range
+const char* upgradeName(int which);
 int64_t upgradeCost(int currentLevel, int64_t baseCost);   // -1 when already at max level
 int64_t effectiveUpgradeCost(int currentLevel, int64_t baseCost, bool atOwnedOutpostPad);
 

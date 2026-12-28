@@ -60,6 +60,20 @@ struct UniverseProgress {
     std::unordered_set<PlanetKey, PlanetKeyHash> automatedLinks;  // planets with funded automated outpost trade links
 };
 
+// What a pilot owns that a server keeps an account of its own for.
+struct Purse {
+    int64_t credits = 0;
+    double materials = 0;
+    int cores = 0;
+    ResourcePouch rareResources;
+    ShipUpgrades upgrades;
+    TradeCargo cargo;
+    std::optional<Contract> activeContract;
+    std::unordered_set<PlanetKey, PlanetKeyHash> automatedLinks;
+    NodeNotes notes;                         // what is left of the deposits is not the same there
+    std::unordered_map<ParcelId, uint64_t> outpostCollectEpoch;      // the servers number their parcels too
+};
+
 class Progress {
 public:
     // Where it is kept; empty: nowhere (a scripted run). Reads what is there.
@@ -70,6 +84,12 @@ public:
 
     UniverseProgress& here() { return universes_[seed_]; }
     const UniverseProgress& here() const;
+
+    // On a server the pilot has the purse this server keeps for him. His own is set aside when the
+    // server's is first told, and given back when he leaves; the file never holds any other than his own.
+    void openAccount();                      // here() has an empty purse from now on; no effect when one is open
+    void closeAccount();
+    bool accountOpen() const { return ownPurse_.has_value(); }
 
     // Something changed that must not be lost: written at the next save().
     void touch() { dirty_ = true; }
@@ -82,10 +102,13 @@ public:
 
 private:
     void read();
+    bool write(std::string& error, uint64_t now);
+    void swapPurse();                        // that of here() and the one set aside
 
     std::string path_;
     uint64_t seed_ = 0;
     bool dirty_ = false;
+    std::optional<Purse> ownPurse_;          // set aside while on a server
     std::map<uint64_t, UniverseProgress> universes_;   // in order, so that the file is always written alike
 };
 

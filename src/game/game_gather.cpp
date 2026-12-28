@@ -56,6 +56,7 @@ GatherSituation Game::gatherSituation() const {
 // Everything taken from the ground goes through here, the ledger being the pilot's own or the server's.
 void Game::takeResource(const PlanetKey& planet, uint32_t id) {
     ledger().take(planet, id, unixNow());
+    sendMinedOre();      // before the deposit is gone
     if (net_.online()) net_.takeResource(planet, id);      // refused, it comes back through NetLink::takeRefused
     keepProgress();
     triggerMilestone(MilestoneId::FrontierHauler);
@@ -105,6 +106,16 @@ Hold& Game::GatherLink::hold() { return game_.hold(); }
 
 void Game::GatherLink::holdChanged() { game_.progress_.touch(); }
 
+void Game::GatherLink::mined(const PlanetKey& planet, uint32_t id, double units) {
+    if (!game_.net_.online()) return;
+    net::AccountActionMsg& ore = game_.minedOre_;
+    if (ore.units > 0 && (ore.planet != planet || ore.a != id)) game_.sendMinedOre();
+    ore.kind = net::AccountActionKind::MineDeposit;
+    ore.planet = planet;
+    ore.a = id;
+    ore.units += units;
+}
+
 double Game::GatherLink::maxMaterials() const { return maxMaterialsCapacity(game_.upgrades()); }
 
 double Game::GatherLink::extractorMultiplier() const { return extractorYieldMultiplier(game_.upgrades()); }
@@ -114,19 +125,13 @@ std::optional<std::pair<RareResource, int>> Game::GatherLink::awardRareResource(
     const Planet& p = game_.system_.planets[size_t(node.planet)];
     const bool nearRuins = node.kind == ResourceKind::Debris ||
                            game_.planetCivilization(node.planet).state == SettlementState::Ruins;
-    RareResource res = rareResourceForPlanet(p.type, nearRuins);
-    int qty = rareYieldForDeposit(extractorMult);
-    // Gathering inside a Crystal Cavern geological landmark grants a +50% rare ExoticShards/Silicates bonus.
-    if (game_.inCrystalCavern(node.planet, node.dir)) {
-        if (res != RareResource::ExoticShards && res != RareResource::Silicates) {
-            res = RareResource::ExoticShards;
-        }
-        qty = std::max(qty + 1, int(std::lround(double(qty) * 1.5)));
-        game_.notify(fmt("Crystal Cavern bonus: +50%% %s (+%d)", rareResourceName(res), qty));
-    }
-    game_.rareResources().add(res, qty);
+    // Gathering inside a crystal cavern gives half as much again.
+    const bool inCavern = game_.inCrystalCavern(node.planet, node.dir);
+    const RareYield y = rareYieldOfDeposit(p.type, nearRuins, inCavern, extractorMult);
+    if (inCavern) game_.notify(fmt("Crystal Cavern bonus: +50%% %s (+%d)", rareResourceName(y.resource), y.quantity));
+    game_.rareResources().add(y.resource, y.quantity);      // on a server, until it tells the account
     game_.progress_.touch();
-    return std::make_pair(res, qty);
+    return std::make_pair(y.resource, y.quantity);
 }
 
 std::string Game::GatherLink::keyName(Action action) const { return wx::keyName(game_.settings_.key[int(action)]); }

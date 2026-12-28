@@ -25,7 +25,9 @@ void Game::startLesson(Lesson lesson) {
     }
     showLoading("Preparing the lesson");
     if (!ownGame_) {
+        sendMinedOre();
         net_.disconnect();
+        updateAccount();      // his own purse again, before his game is put aside
         coreAsked_ = false;
         const SaveGame save = currentSave();
         saveProgress(true);

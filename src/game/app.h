@@ -35,6 +35,7 @@ struct Options {
     std::string knownFile;        // file what the probes found is kept in; empty: beside the saved position
     int probeScans = 0;           // for scripted checks: launch the probes and scan this many times, following the best signature down the radius steps
     int probeStep = 0;            // the radius step the first of those scans uses
+    std::string identityFile;     // file of the secrets by which the servers know the pilot; empty: beside the saved position
     std::string progressFile;     // file what the pilot gathered is kept in; empty: beside the saved position
     bool playRules = false;       // a scripted scene plays by the rules: dormant gates, fuel, materials
     struct KeyPress {

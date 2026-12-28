@@ -42,6 +42,14 @@ RareResource rareResourceForPlanet(PlanetType type, bool nearRuins);
 // Number of rare resource units awarded on exhausting a planetary deposit, scaled by extractor rig multiplier.
 int rareYieldForDeposit(double extractorMult);
 
+// What a deposit gives of rare resources once it is emptied. In a crystal cavern: crystals, and half as
+// much again. The game and the server work it out alike.
+struct RareYield {
+    RareResource resource = RareResource::Silicates;
+    int quantity = 0;
+};
+RareYield rareYieldOfDeposit(PlanetType type, bool nearRuins, bool inCavern, double extractorMult);
+
 enum class BlueprintId : uint8_t {
     EnergyCore = 0,
     HyperdriveFuelCell = 1,

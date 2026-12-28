@@ -164,22 +164,73 @@ void testBuySellInvariantsAndRejections() {
 
     // Profitable cross-era buy & sell
     const int64_t relicUnitBuy = marketBuyPrice(mPre, seed, Commodity::CulturalRelics);
+    const int64_t relicOrder = marketOrderTotal(mPre, seed, Commodity::CulturalRelics, 5, true);
     const int64_t creditsBefore = credits;
     const TradeResult bRes = buyCommodity(mPre, seed, Commodity::CulturalRelics, 5, credits, cargo, up, 1000);
     CHECK(bRes.status == TradeStatus::Ok);
-    CHECK(bRes.totalCredits == relicUnitBuy * 5);
+    CHECK(bRes.totalCredits == relicOrder);
+    CHECK(relicOrder >= relicUnitBuy * 5 - 5);      // each unit makes the next one dearer
     CHECK(credits == creditsBefore - bRes.totalCredits);
     CHECK(cargo.units[size_t(Commodity::CulturalRelics)] == 5);
-    CHECK(cargo.averageBuyPrice(Commodity::CulturalRelics) == relicUnitBuy);
+    CHECK(cargo.averageBuyPrice(Commodity::CulturalRelics) == relicOrder / 5);
 
     const int64_t relicUnitSell = marketSellPrice(mSci, seed, Commodity::CulturalRelics);
+    const int64_t relicSale = marketOrderTotal(mSci, seed, Commodity::CulturalRelics, 5, false);
     const TradeResult sRes = sellCommodity(mSci, seed, Commodity::CulturalRelics, 5, credits, cargo, 1000);
     CHECK(sRes.status == TradeStatus::Ok);
-    CHECK(sRes.totalCredits == relicUnitSell * 5);
-    CHECK(sRes.profit == (relicUnitSell - relicUnitBuy) * 5);
+    CHECK(sRes.totalCredits == relicSale);
+    CHECK(relicSale <= relicUnitSell * 5 + 5);
+    CHECK(sRes.profit == relicSale - relicOrder);
     CHECK(sRes.profit > 0);
     CHECK(cargo.units[size_t(Commodity::CulturalRelics)] == 0);
     CHECK(cargo.costBasis[size_t(Commodity::CulturalRelics)] == 0);
+}
+
+// Buying and selling back in one market never earns anything, whatever the market, the quantities, the way
+// they are split, the order, and the pylons.
+void testNoGainWithinOneMarket() {
+    constexpr uint64_t seed = 4242;
+    ShipUpgrades up;
+    up.cargoCapacity = ShipUpgrades::kMaxLevel;
+    const MarketProfile profiles[] = {MarketProfile::Prehistoric, MarketProfile::Medieval, MarketProfile::Industrial, MarketProfile::SciFiMetropolis, MarketProfile::PlayerOutpost};
+    int tried = 0;
+    for (const MarketProfile profile : profiles) {
+        for (int modules = 0; modules <= 8; modules += 4) {
+            for (const double bonus : {0.0, 0.04, 0.16}) {
+                for (int c = 0; c < kCommodityCount; ++c) {
+                    for (const int lots : {1, 2, 5}) {
+                        for (const int units : {1, 3, 12, 25}) {
+                            for (const double factor : {kMinPriceFactor, 1.0, kMaxPriceFactor}) {
+                                MarketState m = generateMarket(seed, makeKey(3, c, 0, 1, 0), "Round trip", profile, modules, 1000);
+                                m.items[size_t(c)].priceFactor = factor;
+                                TradeCargo cargo;
+                                cargo.units[size_t(c)] = 200;      // he comes with some, to sell first
+                                const Commodity what = Commodity(c);
+                                const int64_t start = 10'000'000;
+                                int64_t credits = start;
+                                bool done = true;
+                                for (int i = 0; i < lots; ++i) done &= sellCommodity(m, seed, what, units, credits, cargo, 1000, bonus).status == TradeStatus::Ok;
+                                done &= m.items[size_t(c)].stock >= units * lots &&
+                                        buyCommodity(m, seed, what, units * lots, credits, cargo, up, 1000, bonus).status == TradeStatus::Ok;
+                                if (done) CHECK(credits < start);
+                                // And the other way round, from an empty hold.
+                                MarketState n = generateMarket(seed, makeKey(3, c, 0, 1, 0), "Round trip", profile, modules, 1000);
+                                n.items[size_t(c)].priceFactor = factor;
+                                TradeCargo empty;
+                                int64_t purse = start;
+                                if (buyCommodity(n, seed, what, units, purse, empty, up, 1000, bonus).status != TradeStatus::Ok) continue;
+                                for (int left = units; left > 0; left -= std::min(left, lots))
+                                    CHECK(sellCommodity(n, seed, what, std::min(left, lots), purse, empty, 1000, bonus).status == TradeStatus::Ok);
+                                CHECK(purse < start);
+                                ++tried;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CHECK(tried > 1000);
 }
 
 void testDynamicPriceShiftAndRecovery() {
@@ -231,14 +282,25 @@ void testOutpostDepotScaling() {
     MarketState small = generateMarket(seed, key, "Frontier Alpha", MarketProfile::PlayerOutpost, 1, 500);
     MarketState large = generateMarket(seed, key, "Frontier Alpha", MarketProfile::PlayerOutpost, 20, 500);
 
-    // Larger outpost has higher demand prices for building materials & energy cores and deeper stock
-    CHECK(marketSellPrice(large, seed, Commodity::RawOre) > marketSellPrice(small, seed, Commodity::RawOre));
-    CHECK(marketSellPrice(large, seed, Commodity::RefinedAlloys) > marketSellPrice(small, seed, Commodity::RefinedAlloys));
-    CHECK(marketSellPrice(large, seed, Commodity::EnergyCores) > marketSellPrice(small, seed, Commodity::EnergyCores));
+    // A larger outpost has a deeper stock, at the same prices
+    for (int c = 0; c < kCommodityCount; ++c) {
+        CHECK(marketSellPrice(large, seed, Commodity(c)) == marketSellPrice(small, seed, Commodity(c)));
+        CHECK(marketOrderTotal(large, seed, Commodity(c), 7, false) == marketOrderTotal(small, seed, Commodity(c), 7, false));
+        // so that nothing is gained by building between a purchase and a sale.
+        MarketState m = small;
+        TradeCargo cargo;
+        ShipUpgrades up;
+        int64_t purse = 1'000'000;
+        const int qty = std::min(8, m.items[size_t(c)].stock);
+        CHECK(buyCommodity(m, seed, Commodity(c), qty, purse, cargo, up, 500, 0.16).status == TradeStatus::Ok);
+        updateOutpostModules(m, seed, 32);
+        CHECK(sellCommodity(m, seed, Commodity(c), qty, purse, cargo, 500, 0.16).status == TradeStatus::Ok);
+        CHECK(purse < 1'000'000);
+    }
     CHECK(large.items[size_t(Commodity::RefinedAlloys)].targetStock >
           small.items[size_t(Commodity::RefinedAlloys)].targetStock);
 
-    // Expanding an existing outpost updates targetStock & prices while preserving dynamic priceFactor
+    // Expanding an existing outpost updates targetStock while preserving dynamic priceFactor
     small.items[size_t(Commodity::RawOre)].priceFactor = 1.25;
     updateOutpostModules(small, seed, 20);
     CHECK(small.outpostModules == 20);
@@ -387,6 +449,7 @@ int main() {
     testCommodityCatalog();
     testEraPriceDifferentials();
     testBuySellInvariantsAndRejections();
+    testNoGainWithinOneMarket();
     testDynamicPriceShiftAndRecovery();
     testOutpostDepotScaling();
     testBestTradeRoutes();
